@@ -181,6 +181,7 @@ fn env_in(root: &std::path::Path, name: Option<&str>, cwd: &str) -> Env {
         root: root.to_path_buf(),
         cwd: root.join(cwd),
         name: name.map(str::to_owned),
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     }
 }
 

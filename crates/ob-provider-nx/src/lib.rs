@@ -37,6 +37,7 @@ pub const PROVIDER: Provider = Provider {
                 many: &["affected", "run-many"],
                 one: "run",
             }],
+            request_runners: &["nx"],
             ..ToolFacts::NONE
         },
         ..Facts::NONE

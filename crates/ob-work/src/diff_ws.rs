@@ -66,6 +66,7 @@ mod tests {
             root: dir.path().to_path_buf(),
             cwd: dir.path().to_path_buf(),
             name: name.map(str::to_owned),
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
 
         std::fs::create_dir_all(env.meta()).expect("meta");

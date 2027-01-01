@@ -95,10 +95,13 @@ impl Settings {
     /// Read from the root config under `root`; the defaults when it cannot be read.
     #[must_use]
     pub fn load(root: &Path) -> Self {
-        load_root_layers(&root.join(ROOT_CONFIG_FILE))
-            .ok()
-            .and_then(|layers| layers.to_json().get("ghBulk").map(Self::from_json))
-            .unwrap_or_else(|| Self::from_json(&Value::Null))
+        load_root_layers(
+            &root.join(ROOT_CONFIG_FILE),
+            crate::providers::PROVIDERS.vocabulary(),
+        )
+        .ok()
+        .and_then(|layers| layers.to_json().get("ghBulk").map(Self::from_json))
+        .unwrap_or_else(|| Self::from_json(&Value::Null))
     }
 }
 

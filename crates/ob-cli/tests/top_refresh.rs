@@ -188,6 +188,7 @@ fn check(fixture: &str, out: &str, ws: &str) {
         cwd: root.clone(),
         root: root.clone(),
         name: None,
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
     let gh = FileGh {
         dir: golden().join("top-pr-gh"),
@@ -255,6 +256,7 @@ fn served(
         cwd: root.clone(),
         root: root.clone(),
         name: None,
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
     let gh = FileGh {
         dir: root.join("no-gh"),
@@ -353,6 +355,7 @@ fn the_no_pr_refresh_writes_what_typescript_writes(
         cwd: root.clone(),
         root: root.clone(),
         name: None,
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
     let args: Vec<String> = args.iter().map(|arg| (*arg).to_owned()).collect();
     let mut logged = Vec::new();
@@ -409,6 +412,7 @@ fn a_refresh_records_each_claimed_pr_in_the_outcome_record() {
         cwd: root.clone(),
         root,
         name: None,
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
     let gh = FileGh {
         dir: golden().join("top-pr-gh"),
@@ -465,6 +469,7 @@ fn a_rule_needing_the_work_list_keeps_the_last_class_while_it_is_unknown() {
         cwd: root.clone(),
         root,
         name: None,
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
     let gh = FileGh {
         dir: golden().join("top-pr-gh"),
@@ -493,6 +498,7 @@ fn a_list_refresh_saves_nothing_when_the_held_list_cannot_be_read() {
         cwd: root.clone(),
         root,
         name: None,
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
     let args = ["prs".to_owned(), "refresh".to_owned()];
     let mut logged = Vec::new();
@@ -531,6 +537,7 @@ fn a_command_it_does_not_serve_is_left_to_typescript() {
         cwd: root.clone(),
         root,
         name: None,
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
     let args = ["top".to_owned(), "refresh".to_owned()];
 
@@ -559,6 +566,7 @@ fn a_top_refresh_saves_nothing_when_the_held_data_cannot_be_read() {
         cwd: root.clone(),
         root,
         name: Some("alpha".to_owned()),
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
     let args = ["top".to_owned(), "refresh".to_owned()];
     let mut logged = Vec::new();

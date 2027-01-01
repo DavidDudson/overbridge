@@ -308,6 +308,7 @@ mod tests {
             root: dir.path().to_path_buf(),
             cwd: dir.path().to_path_buf(),
             name: None,
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
         let ran = Mutex::new(Vec::new());
         let machine = Machine {

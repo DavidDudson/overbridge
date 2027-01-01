@@ -13,6 +13,7 @@ publish.workspace = true
 name = "ob_cli"
 
 [dependencies]
+ob-shellview = { path = "../ob-shellview" }
 ob-termtext = { path = "../ob-termtext" }
 ob-argv = { path = "../ob-argv" }
 ob-automation = { path = "../ob-automation" }
@@ -43,6 +44,7 @@ toml.workspace = true
 url.workspace = true
 
 [dev-dependencies]
+ob-provider-all = { path = "../ob-provider-all" }
 pretty_assertions.workspace = true
 rstest.workspace = true
 tempfile.workspace = true

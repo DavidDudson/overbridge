@@ -671,6 +671,7 @@ mod tests {
             cwd: dir.path().to_owned(),
             root: dir.path().to_owned(),
             name: None,
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
         let flags = Flags {
             all: true,

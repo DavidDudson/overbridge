@@ -48,6 +48,7 @@ fn judges_the_spec_and_leaves_the_worktree(#[case] script: &str, #[case] code: i
         root: root.path().canonicalize().unwrap(),
         cwd: dir.clone(),
         name: Some("ws".to_owned()),
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
     let args: Vec<String> = ["--base", &base, "--", "sh", "-c", script]
         .iter()

@@ -48,6 +48,7 @@ fn outcomes_write_what_typescript_wrote() {
             root: root.path().to_path_buf(),
             cwd,
             name: Some("alpha".to_owned()),
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
         let mut args = vec!["outcome", rev.to_str().expect("path")];
         args.extend(
@@ -175,6 +176,7 @@ fn a_skipped_default_keeps_a_reason_and_replaces_a_backed_out_fix() {
         root: root.path().to_path_buf(),
         cwd: root.path().to_path_buf(),
         name: Some("alpha".to_owned()),
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let exit = run_as(
@@ -263,6 +265,7 @@ fn a_decision_the_user_made_is_never_replaced() {
         root: root.path().to_path_buf(),
         cwd: root.path().to_path_buf(),
         name: Some("alpha".to_owned()),
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let exit = run_as(

@@ -4,6 +4,7 @@
 use crate::pass;
 use crate::tops::TopData;
 use ob_fs::armada_priority::{DEFAULT, sorted};
+use ob_shellview::Vocabulary;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::fs::{self, OpenOptions};
@@ -195,9 +196,9 @@ pub fn iso(ms: f64) -> String {
 /// # Errors
 ///
 /// Returns `Err` when the root config cannot be read or the block is invalid.
-pub fn load_config(root: &Path) -> Result<reclaim::Config, pass::Failure> {
-    let layers =
-        ob_config::load_root_layers(&root.join("config.yml")).map_err(|err| err.to_string())?;
+pub fn load_config(root: &Path, vocabulary: Vocabulary) -> Result<reclaim::Config, pass::Failure> {
+    let layers = ob_config::load_root_layers(&root.join("config.yml"), vocabulary)
+        .map_err(|err| err.to_string())?;
     let block = layers
         .to_json()
         .get("reclaim")
@@ -212,9 +213,9 @@ fn ranks(
     root: &Path,
     meta: &Path,
     tops: &dyn TopData,
-    snapshot: &usage::Snapshot,
+    (snapshot, vocabulary): (&usage::Snapshot, Vocabulary),
 ) -> (HashMap<String, usize>, usize, usize) {
-    let classes: Vec<Value> = ob_config::load_root_layers(&root.join("config.yml"))
+    let classes: Vec<Value> = ob_config::load_root_layers(&root.join("config.yml"), vocabulary)
         .ok()
         .and_then(|left| left.check_classes().as_array().cloned())
         .unwrap_or_default();
@@ -367,7 +368,7 @@ pub fn run_reported(pass: &Pass<'_>) -> Result<RunReport, pass::Failure> {
         dry_run,
         providers,
     } = *pass;
-    let config = match load_config(root) {
+    let config = match load_config(root, pass.providers.vocabulary()) {
         Ok(config) => config,
         Err(err) => return Err(resumed_after(meta, rt, err)),
     };
@@ -416,7 +417,8 @@ pub fn run_reported(pass: &Pass<'_>) -> Result<RunReport, pass::Failure> {
         None
     };
 
-    let (by_ws, fallback, class_count) = ranks(root, meta, tops, snapshot);
+    let (by_ws, fallback, class_count) =
+        ranks(root, meta, tops, (snapshot, pass.providers.vocabulary()));
     let class_rank = move |ws: &str| rank_in(&by_ws, ws, fallback);
     let kept = RefCell::new(None);
     let store_pressure = |text_s: &PressureState| {

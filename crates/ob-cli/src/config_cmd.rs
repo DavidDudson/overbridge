@@ -1,5 +1,6 @@
 //! `overbridge config check|show|get|set`: read the resolved config, or write one value to the root `config.yml`.
 
+use ob_shellview::Vocabulary;
 use std::path::{Path, PathBuf};
 
 use ob_config::{
@@ -187,7 +188,7 @@ fn failure(error: &ConfigError) -> Refusal {
 }
 
 fn root_layers(env: &Env) -> Result<RootLayers, Refusal> {
-    load_root_layers(&root_file(env)).map_err(|error| failure(&error))
+    load_root_layers(&root_file(env), env.vocabulary).map_err(|error| failure(&error))
 }
 
 fn resolved(layers: &RootLayers, found: &Target) -> Result<Json, Refusal> {
@@ -246,9 +247,12 @@ fn section_layers(env: &Env, sections: &Registry, found: &Target) -> Vec<Layer> 
 
 /// `config settings`: every setting with its source, as one JSON line. obd serves it to the Settings screen.
 fn settings(env: &Env, sections: &Registry) -> Result<Outcome, Refusal> {
-    let report = read_settings(&root_file(env), sections, &|name| {
-        std::env::var(name).ok().filter(|text| !text.is_empty())
-    })
+    let report = read_settings(
+        &root_file(env),
+        sections,
+        &|name| std::env::var(name).ok().filter(|text| !text.is_empty()),
+        env.vocabulary,
+    )
     .map_err(|error| failure(&error))?;
     let text = serde_json::to_string(&report).map_err(Refusal::of)?;
 
@@ -260,7 +264,7 @@ fn check_batch(env: &Env, sections: &Registry, text: &str) -> Result<Outcome, Re
     let changes: Vec<SettingChange> = serde_json::from_str(text).map_err(Refusal::of)?;
     let changes: Vec<_> = changes.iter().map(SettingChange::borrowed).collect();
 
-    check_settings(&root_file(env), sections, &changes).map_err(Refusal::of)?;
+    check_settings(&root_file(env), (sections, env.vocabulary), &changes).map_err(Refusal::of)?;
 
     Ok(Outcome::Done(String::new()))
 }
@@ -627,12 +631,12 @@ fn write_value(
         .map_err(|why| Refusal::of(format!("{}: {why}", file.display())))?;
     let name = file.display().to_string();
     let beside = root_file(env);
-    let had = bindings_of(&before, &beside);
+    let had = bindings_of(&before, &beside, env.vocabulary);
     let parsed = parse_yaml(&after, &name)
         .map_err(|error| Refusal::of(format!("not written: {}", failure(&error))))?;
-    let layers = root_layers_from(Some(&parsed), &name)
+    let layers = root_layers_from(Some(&parsed), &name, env.vocabulary)
         .map_err(|error| Refusal::of(format!("not written: {}", failure(&error))))?;
-    let merged = root_layers_beside_app(Some(&parsed), &beside).unwrap_or(layers);
+    let merged = root_layers_beside_app(Some(&parsed), &beside, env.vocabulary).unwrap_or(layers);
     let clashes = new_conflicts(had.as_ref(), merged.to_json().get("bindings"));
 
     if !clashes.is_empty() {
@@ -656,13 +660,13 @@ fn write_value(
 }
 
 /// The `bindings` of the root config as it stands, or none when it is empty or does not load.
-fn bindings_of(text: &str, root: &Path) -> Option<Json> {
+fn bindings_of(text: &str, root: &Path, vocabulary: Vocabulary) -> Option<Json> {
     let parsed = if text.is_empty() {
         None
     } else {
         Some(parse_yaml(text, &root.display().to_string()).ok()?)
     };
-    let layers = root_layers_beside_app(parsed.as_ref(), root).ok()?;
+    let layers = root_layers_beside_app(parsed.as_ref(), root, vocabulary).ok()?;
 
     layers.to_json().get("bindings").cloned()
 }
@@ -720,6 +724,7 @@ mod tests {
                 root: root.clone(),
                 cwd: root,
                 name: None,
+                vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
             };
 
             Ok(Self { dir, env })

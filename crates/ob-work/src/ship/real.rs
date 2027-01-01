@@ -195,7 +195,9 @@ impl Real<'_> {
     }
 
     fn watch(&self) -> bool {
-        let Ok(layers) = ob_config::load_root_layers(&self.env.root.join("config.yml")) else {
+        let Ok(layers) =
+            ob_config::load_root_layers(&self.env.root.join("config.yml"), self.env.vocabulary)
+        else {
             return false;
         };
         let json = layers.to_json();
@@ -257,7 +259,7 @@ impl Real<'_> {
             approvals: self.approvals(),
             close_fully: self.close_fully(),
             commit_style: CommitStyle::from_config(&self.config),
-            pr_open: ob_config::pr_open(&self.env.root, self.repo.as_deref()),
+            pr_open: ob_config::pr_open(&self.env.root, self.repo.as_deref(), self.env.vocabulary),
             watch: self.watch(),
         }
     }
@@ -353,7 +355,11 @@ impl Lookup for Real<'_> {
             .and_then(|ws| ws.get("repos"))
             .and_then(Value::as_object);
 
-        ob_config::needs_local_review(&self.env.root, repos.into_iter().flat_map(|map| map.keys()))
+        ob_config::needs_local_review(
+            &self.env.root,
+            repos.into_iter().flat_map(|map| map.keys()),
+            self.env.vocabulary,
+        )
     }
 
     fn claimed_branch(&self, repo: &str) -> Option<String> {
@@ -478,6 +484,7 @@ mod tests {
             root: root.to_path_buf(),
             cwd: root.to_path_buf(),
             name: name.map(str::to_owned),
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         }
     }
 

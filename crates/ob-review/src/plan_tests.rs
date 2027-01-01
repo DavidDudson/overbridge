@@ -147,6 +147,7 @@ fn plans_match_what_typescript_wrote() {
             root: base.clone(),
             cwd: work.clone(),
             name: Some("alpha".to_owned()),
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
         let args: Vec<String> = words(&case["args"])
             .iter()
@@ -275,6 +276,7 @@ fn the_pr_and_item_text_land_in_the_shared_context_and_stay_out_of_the_plan() {
         root: base.clone(),
         cwd: work,
         name: None,
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let out_dir = base.join("review");

@@ -221,6 +221,7 @@ mod tests {
             root: PathBuf::from("/nonexistent"),
             cwd: PathBuf::from("/nonexistent"),
             name: None,
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let exit = run(

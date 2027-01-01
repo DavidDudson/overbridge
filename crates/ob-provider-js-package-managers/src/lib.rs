@@ -39,6 +39,8 @@ pub const PROVIDER: Provider = Provider {
                 },
             ],
             subcommands: &["bun", "bunx", "npm", "pnpm", "yarn"],
+            request_interpreters: &["node", "nodejs", "bun"],
+            request_runners: &["npm", "npx", "pnpm", "pnpx", "yarn", "corepack"],
             ..ToolFacts::NONE
         },
         ..Facts::NONE

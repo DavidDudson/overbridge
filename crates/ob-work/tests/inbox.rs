@@ -35,6 +35,7 @@ fn inbox_prints_and_writes_what_typescript_did() -> Res<()> {
         root: root.clone(),
         cwd: root.clone(),
         name: Some("w1".to_owned()),
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
 
     for step in &steps {
@@ -97,6 +98,7 @@ fn a_workspace_that_is_not_in_the_state_is_refused() -> Res<()> {
         root: root.clone(),
         cwd: root,
         name: Some("gone".to_owned()),
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let exit = run(

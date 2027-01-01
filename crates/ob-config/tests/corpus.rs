@@ -27,15 +27,22 @@ fn outcome(case: &Value) -> Result<Value, ConfigError> {
                 root: flag("root"),
             },
         ),
-        "root" => root_layers_from(Some(&parse_yaml(text("yaml"), "config.yml")?), "config.yml")
-            .map(|line| {
-                line.with_require_check(&PROVIDERS.require_check())
-                    .to_json()
-                    .clone()
-            }),
+        "root" => root_layers_from(
+            Some(&parse_yaml(text("yaml"), "config.yml")?),
+            "config.yml",
+            ob_provider_all::PROVIDERS.vocabulary(),
+        )
+        .map(|line| {
+            line.with_require_check(&PROVIDERS.require_check())
+                .to_json()
+                .clone()
+        }),
         "resolve" => {
-            let layers =
-                root_layers_from(Some(&parse_yaml(text("root"), "config.yml")?), "config.yml")?;
+            let layers = root_layers_from(
+                Some(&parse_yaml(text("root"), "config.yml")?),
+                "config.yml",
+                ob_provider_all::PROVIDERS.vocabulary(),
+            )?;
             let repo = case
                 .get("repo")
                 .and_then(Value::as_str)

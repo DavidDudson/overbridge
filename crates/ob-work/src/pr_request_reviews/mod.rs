@@ -441,7 +441,7 @@ fn drafts_reviewed(dir: &Path) -> Result<Option<bool>, String> {
 }
 
 fn pending_of(env: &Env, target: &Target) -> Option<SignedDuration> {
-    let layers = ob_config::load_root_layers(&env.root.join("config.yml")).ok()?;
+    let layers = ob_config::load_root_layers(&env.root.join("config.yml"), env.vocabulary).ok()?;
     let repo = ob_cli::env::repo_of(&env.root, &target.dir);
     let config = ob_config::load_config_file(
         &target.dir.join("overbridge.yml"),

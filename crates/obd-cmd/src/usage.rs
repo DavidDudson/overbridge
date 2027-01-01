@@ -292,6 +292,7 @@ mod tests {
             cwd: root.clone(),
             root,
             name: None,
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
         let pace = Counting(Cell::new(0));
         let (mut out, mut err) = (Vec::new(), Vec::new());
@@ -349,6 +350,7 @@ mod tests {
             cwd: root.clone(),
             root,
             name: None,
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
         let stored = Snapshot {
             at: 4_000.0,

@@ -7,6 +7,7 @@
 // Tier-2 lints (see the note in `[workspace.lints]`).
 #![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]
 
+use ob_shellview::Vocabulary;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -107,8 +108,9 @@ struct Settings {
     runner_rates: RunnerRates,
 }
 
-fn settings(root: &Path) -> Settings {
-    let layers = ob_config::load_root_layers(&root.join(ob_config::ROOT_CONFIG_FILE)).ok();
+fn settings(root: &Path, vocabulary: Vocabulary) -> Settings {
+    let layers =
+        ob_config::load_root_layers(&root.join(ob_config::ROOT_CONFIG_FILE), vocabulary).ok();
     let json = layers.as_ref().map(ob_config::RootLayers::to_json);
     let pricing = json.map_or_default(Pricing::of);
 
@@ -259,10 +261,11 @@ fn listed(meta: &Path) -> Option<BTreeSet<String>> {
 }
 
 /// `max-parallel` of the first claimed repo whose worktree exists.
-fn max_parallel(root: &Path, meta: &Path) -> Option<f64> {
+fn max_parallel(root: &Path, meta: &Path, vocabulary: Vocabulary) -> Option<f64> {
     let state: State =
         serde_json::from_str(&std::fs::read_to_string(meta.join("state.json")).ok()?).ok()?;
-    let layers = ob_config::load_root_layers(&root.join(ob_config::ROOT_CONFIG_FILE)).ok()?;
+    let layers =
+        ob_config::load_root_layers(&root.join(ob_config::ROOT_CONFIG_FILE), vocabulary).ok()?;
 
     for (ws, claimed) in state.workspaces.iter() {
         for (repo, _) in claimed.repos.iter() {
@@ -307,8 +310,8 @@ impl fmt::Display for Declined {
 ///
 /// # Errors
 /// `state.json` cannot be read, or a view or the write failed.
-pub fn fold_perf(meta: &Path, tops: &Tops<'_>) -> Result<String, Declined> {
-    fold_perf_from(meta, &store::Files(meta), tops)
+pub fn fold_perf(meta: &Path, tops: &Tops<'_>, vocabulary: Vocabulary) -> Result<String, Declined> {
+    fold_perf_from(meta, &store::Files(meta), tops, vocabulary)
 }
 
 /// # Errors
@@ -317,8 +320,9 @@ pub fn fold_perf_from(
     meta: &Path,
     logs: &dyn store::Logs,
     tops: &Tops<'_>,
+    vocabulary: Vocabulary,
 ) -> Result<String, Declined> {
-    fold_perf_clocked(meta, logs, tops, &now_ms)
+    fold_perf_clocked(meta, logs, tops, &now_ms, vocabulary)
 }
 
 /// [`fold_perf_from`] on a clock of the caller's.
@@ -330,8 +334,9 @@ pub fn fold_perf_clocked(
     logs: &dyn store::Logs,
     tops: &Tops<'_>,
     clock: &dyn Fn() -> f64,
+    vocabulary: Vocabulary,
 ) -> Result<String, Declined> {
-    fold_held(meta, (logs, &Parts::default()), tops, clock)
+    fold_held((meta, vocabulary), (logs, &Parts::default()), tops, clock)
 }
 
 /// [`fold_perf_from`], reading only what changed since `parts` was last used.
@@ -343,12 +348,13 @@ pub fn fold_perf_held(
     logs: &dyn store::Logs,
     parts: &Parts,
     tops: &Tops<'_>,
+    vocabulary: Vocabulary,
 ) -> Result<String, Declined> {
-    fold_held(meta, (logs, parts), tops, &now_ms)
+    fold_held((meta, vocabulary), (logs, parts), tops, &now_ms)
 }
 
 fn fold_held(
-    meta: &Path,
+    (meta, vocabulary): (&Path, Vocabulary),
     (logs, parts): (&dyn store::Logs, &Parts),
     tops: &Tops<'_>,
     clock: &dyn Fn() -> f64,
@@ -357,7 +363,7 @@ fn fold_held(
         .parent()
         .ok_or_else(|| Declined("no root".to_owned()))?;
     let now = clock();
-    let settings = settings(root);
+    let settings = settings(root, vocabulary);
     let links = links_of(
         meta,
         None,
@@ -373,7 +379,7 @@ fn fold_held(
     let deps = Deps {
         prices: settings.prices.clone(),
         links: Ordered::from_entries(links),
-        max_parallel: max_parallel(root, meta),
+        max_parallel: max_parallel(root, meta, vocabulary),
         utc_offset_minutes: local_offset_min(),
         usage_gap_ms: settings.usage_interval_seconds.max(USAGE_PASS_MS / 1000.0)
             * 1000.0
@@ -427,31 +433,38 @@ pub fn review_stats(
     root: &Path,
     meta: &Path,
     window: &views::ReviewWindow<'_>,
+    vocabulary: Vocabulary,
 ) -> Result<String, ob_history::HistoryError> {
-    let priced = settings(root);
+    let priced = settings(root, vocabulary);
 
     views::review_stats(meta, priced.prices.as_ref(), window)
 }
 
 /// Always answers.
 #[must_use]
-pub fn serve_cli(argv: &[String], meta: &Path, tops: &Tops<'_>) -> Served {
+pub fn serve_cli(argv: &[String], meta: &Path, tops: &Tops<'_>, vocabulary: Vocabulary) -> Served {
     let tz = std::env::var("TZ").ok();
 
-    serve_logs(argv, meta, &store::Files(meta), tz.as_deref(), tops)
+    serve_logs(
+        argv,
+        (meta, vocabulary),
+        &store::Files(meta),
+        tz.as_deref(),
+        tops,
+    )
 }
 
 #[must_use]
 pub fn serve_logs(
     argv: &[String],
-    meta: &Path,
+    (meta, vocabulary): (&Path, Vocabulary),
     logs: &dyn store::Logs,
     tz: Option<&str>,
     tops: &Tops<'_>,
 ) -> Served {
     serve_ran(
         argv,
-        meta,
+        (meta, vocabulary),
         logs,
         now_ms(),
         &Probe {
@@ -497,8 +510,14 @@ fn remote_slug(dir: &Path) -> Option<String> {
 
 /// None on a non-zero exit or any stderr.
 #[must_use]
-pub fn serve_probing(argv: &[String], meta: &Path, now: f64, probe: &Probe<'_>) -> Option<String> {
-    let served = serve_ran(argv, meta, &store::Files(meta), now, probe);
+pub fn serve_probing(
+    argv: &[String],
+    meta: &Path,
+    now: f64,
+    probe: &Probe<'_>,
+    vocabulary: Vocabulary,
+) -> Option<String> {
+    let served = serve_ran(argv, (meta, vocabulary), &store::Files(meta), now, probe);
 
     (served.code == 0 && served.err.is_empty()).then_some(served.out)
 }
@@ -530,7 +549,7 @@ impl Served {
 #[must_use]
 pub(crate) fn serve_ran(
     argv: &[String],
-    meta: &Path,
+    (meta, vocabulary): (&Path, Vocabulary),
     logs: &dyn store::Logs,
     now: f64,
     probe: &Probe<'_>,
@@ -551,7 +570,7 @@ pub(crate) fn serve_ran(
         return Served::failed(&format!("no history for {ws}"));
     }
 
-    match answer(&opts, &plan, (meta, logs), now, probe) {
+    match answer(&opts, &plan, (meta, logs, vocabulary), now, probe) {
         Some((out, err)) => Served { code: 0, out, err },
         None => Served::failed("cannot read the history files"),
     }
@@ -609,7 +628,7 @@ fn pr_links(
 fn answer(
     opts: &Options,
     plan: &views::Plan,
-    (meta, logs): (&Path, &dyn store::Logs),
+    (meta, logs, vocabulary): (&Path, &dyn store::Logs, Vocabulary),
     now: f64,
     probe: &Probe<'_>,
 ) -> Option<(String, String)> {
@@ -621,7 +640,7 @@ fn answer(
     if opts.by.as_deref() == Some("lsp") && !opts.idle {
         return lsp_answer(opts, meta, logs, now);
     }
-    let settings = settings(root);
+    let settings = settings(root, vocabulary);
     let queue = opts.by.as_deref() == Some("queue");
     let zoned = queue
         || (settings.working_hours.is_some()
@@ -629,7 +648,7 @@ fn answer(
     let claims = if opts.idle { claims(meta)? } else { Vec::new() };
     let links = pr_links(opts, meta, now, probe)?;
     let max_parallel = if queue {
-        max_parallel(root, meta)
+        max_parallel(root, meta, vocabulary)
     } else {
         None
     };
@@ -730,7 +749,13 @@ mod tests {
         };
 
         assert_eq!(
-            serve_ran(&words(line), &meta, &store::Files(&meta), 1_000.0, &probe),
+            serve_ran(
+                &words(line),
+                (&meta, ob_provider_all::PROVIDERS.vocabulary()),
+                &store::Files(&meta),
+                1_000.0,
+                &probe
+            ),
             Served {
                 code: 1,
                 out: String::new(),
@@ -777,7 +802,7 @@ mod tests {
 
         let served = serve_ran(
             &words("history --by type --json"),
-            &meta,
+            (&meta, ob_provider_all::PROVIDERS.vocabulary()),
             &store::Files(&meta),
             1_000.0,
             &probe,
@@ -855,7 +880,7 @@ mod tests {
 
         let served = serve_ran(
             &words("history --by ci --group job --workflow CI --job test --json"),
-            &meta,
+            (&meta, ob_provider_all::PROVIDERS.vocabulary()),
             &store::Files(&meta),
             1_000.0,
             &probe,
@@ -914,7 +939,7 @@ mod tests {
 
         let served = serve_ran(
             &words("history --by cost --json"),
-            &meta,
+            (&meta, ob_provider_all::PROVIDERS.vocabulary()),
             &store::Files(&meta),
             1_000.0,
             &probe,
@@ -939,7 +964,7 @@ mod tests {
         assert_eq!(
             serve_ran(
                 &words("history"),
-                &meta,
+                (&meta, ob_provider_all::PROVIDERS.vocabulary()),
                 &store::Files(&meta),
                 1_000.0,
                 &probe

@@ -51,7 +51,12 @@ impl Flow for Fixture {
     fn check_in(&self, cwd: &Path, args: &[&str]) -> Outcome {
         let vars = self.vars.clone();
         let lookup = |kind: &str| vars.get(kind).cloned();
-        let env = Env::from_vars(lookup, cwd.to_path_buf()).unwrap();
+        let env = Env::from_vars(
+            lookup,
+            cwd.to_path_buf(),
+            ob_provider_all::PROVIDERS.vocabulary(),
+        )
+        .unwrap();
         let words: Vec<String> = args.iter().map(|left| (*left).to_owned()).collect();
         let mut log = Vec::new();
         let mut sink = Vec::new();

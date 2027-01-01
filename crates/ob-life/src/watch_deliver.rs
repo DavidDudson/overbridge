@@ -49,7 +49,7 @@ fn record_of(ctx: &Ctx<'_>, ws: &str) -> Result<Option<Record>, Failure> {
 }
 
 pub(crate) fn watch_config(ctx: &Ctx<'_>) -> Result<WatchConfig, Failure> {
-    let layers = ob_cli::load_root_layers(&ctx.env.root.join("config.yml"))
+    let layers = ob_cli::load_root_layers(&ctx.env.root.join("config.yml"), ctx.env.vocabulary)
         .map_err(|fault| Failure::say(fault.to_string()))?;
     let settings = layers.to_json();
 

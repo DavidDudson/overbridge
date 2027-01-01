@@ -83,16 +83,16 @@ fn answered_check(input: &hook::Input, ctx: &Ctx, meta: &Path, vocabulary: Vocab
 /// Why an `AskUserQuestion` that asks to ship is refused here, if it is.
 fn ship_ask(
     input: &hook::Input,
-    root: &Path,
-    meta: &Path,
+    (root, meta): (&Path, &Path),
     ws: &str,
     review: bool,
+    vocabulary: Vocabulary,
 ) -> Option<&'static str> {
     (input.tool_name.as_deref() == Some("AskUserQuestion")
         && !review
         && crate::ship_ask::applies(root, meta, ws))
     .then(|| {
-        if crate::ship_ask::needs_review(root, meta, ws) {
+        if crate::ship_ask::needs_review(root, meta, ws, vocabulary) {
             crate::ship_ask::SHIP_ASK_REASON
         } else {
             crate::ship_ask::SHIP_DIRECT_REASON
@@ -192,7 +192,7 @@ pub fn decide(input: &hook::Input, vars: &dyn Vars, now_ms: u64, providers: Regi
     let verdict = match config::load(&config_file, providers) {
         Ok(cfg) => {
             let review = is_review(&meta, &ws);
-            let ship_ask = ship_ask(input, &root, &meta, &ws, review);
+            let ship_ask = ship_ask(input, (&root, &meta), &ws, review, providers.vocabulary());
             let ctx = Ctx {
                 local: local_access(
                     vars,

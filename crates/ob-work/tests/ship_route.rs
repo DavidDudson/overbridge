@@ -9,6 +9,7 @@ fn ship_prepare_gets_past_its_usage_check() -> Result<(), Box<dyn std::error::Er
         root: dir.path().to_path_buf(),
         cwd: dir.path().to_path_buf(),
         name: None,
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let exit = run(

@@ -349,7 +349,8 @@ fn judge(error: &ConfigError) -> Option<Fail> {
 
 /// `Err(None)` is a config this command cannot judge; `Err(Some)` is a config that is wrong.
 fn config_of(env: &Env, ws: &str, repo: &str) -> Result<BrowserConfig, Option<Fail>> {
-    let layers = load_root_layers(&env.root.join("config.yml")).map_err(|error| judge(&error))?;
+    let layers = load_root_layers(&env.root.join("config.yml"), env.vocabulary)
+        .map_err(|error| judge(&error))?;
     let owner = ob_cli::repos::owner_of(env, layers.to_json(), repo).ok_or(None)?;
     let resolved = load_config_file(
         &env.root.join(ws).join(repo).join("overbridge.yml"),
@@ -376,7 +377,7 @@ fn repos_of(env: &Env, ws: &str) -> Option<Vec<String>> {
 
 /// Whether the root config's `guard.browser-mcp` lets an agent drive the panel.
 fn browser_mcp_on(env: &Env) -> bool {
-    load_root_layers(&env.root.join("config.yml")).is_ok_and(|layers| {
+    load_root_layers(&env.root.join("config.yml"), env.vocabulary).is_ok_and(|layers| {
         layers
             .to_json()
             .pointer("/guard/browserMcp")

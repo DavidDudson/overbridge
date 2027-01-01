@@ -13,6 +13,7 @@ publish.workspace = true
 ob-fs = { path = "../ob-fs" }
 ob-ids = { path = "../ob-ids" }
 ob-proto = { path = "../ob-proto" }
+ob-shellview = { path = "../ob-shellview" }
 ob-spawn = { path = "../ob-spawn" }
 ob-termtext = { path = "../ob-termtext" }
 serde_json.workspace = true
@@ -20,6 +21,7 @@ toml.workspace = true
 
 [dev-dependencies]
 ob-config = { path = "../ob-config" }
+ob-provider-all = { path = "../ob-provider-all" }
 pretty_assertions.workspace = true
 rstest.workspace = true
 tempfile.workspace = true

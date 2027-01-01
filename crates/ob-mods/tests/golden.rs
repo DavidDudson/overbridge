@@ -173,6 +173,7 @@ fn replay(case: &Case, now: u64) -> Result<Seen, Box<dyn Error>> {
     let out = |line: &str| lines.borrow_mut().push(line.replace(&text, "{dir}"));
     let err = |line: &str| errors.borrow_mut().push(line.replace(&text, "{dir}"));
     let ctx = Ctx {
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         root: base.join("root"),
         home: base.join("home"),
         claude_config: None,

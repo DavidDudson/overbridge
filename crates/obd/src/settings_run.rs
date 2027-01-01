@@ -98,8 +98,15 @@ fn save(root: &Path, batch: &Batch, check: impl FnOnce(&str) -> Ran) -> Result<(
         let changes: Vec<_> = batch.settings.iter().map(SettingChange::borrowed).collect();
 
         // The child checked what the sections say.
-        save_settings(&root.join(ROOT_CONFIG_FILE), &Registry::default(), &changes)
-            .map_err(|why| why.to_string())?;
+        save_settings(
+            &root.join(ROOT_CONFIG_FILE),
+            (
+                &Registry::default(),
+                crate::providers::PROVIDERS.vocabulary(),
+            ),
+            &changes,
+        )
+        .map_err(|why| why.to_string())?;
     }
 
     if batch.drops.is_empty() {

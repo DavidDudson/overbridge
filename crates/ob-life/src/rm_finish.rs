@@ -103,7 +103,7 @@ fn attempt(ctx: &mut Ctx<'_>, job: &Job<'_>) -> Result<(), RemoveError> {
 
     let repos: Vec<String> = claims.iter().map(|claim| claim.repo.clone()).collect();
 
-    stop_apps(&env.root, ws, &repos)?;
+    stop_apps(&env.root, ws, &repos, env.vocabulary)?;
     // a removal must not fail for want of a link snapshot
     let meta = env.meta();
     let top =

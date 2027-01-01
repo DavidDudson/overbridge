@@ -136,7 +136,11 @@ impl DiffHandle {
     pub(crate) fn annotate(&self, ws: &str, view: &mut DiffView) {
         let root = self.host.root();
         let env = env_of(root);
-        let layers = ob_config::load_root_layers(&root.join("config.yml")).ok();
+        let layers = ob_config::load_root_layers(
+            &root.join("config.yml"),
+            crate::providers::PROVIDERS.vocabulary(),
+        )
+        .ok();
         for repo in &mut view.repos {
             let dir = root.join(ws).join(&repo.repo);
             let settings = settings_for(&env, layers.as_ref(), &dir, &repo.repo);
@@ -165,6 +169,7 @@ pub(crate) fn env_of(root: &Path) -> Env {
         root: root.to_path_buf(),
         cwd: root.to_path_buf(),
         name: None,
+        vocabulary: crate::providers::PROVIDERS.vocabulary(),
     }
 }
 
@@ -175,7 +180,11 @@ fn context_of(root: PathBuf) -> impl Fn(&Path) -> u32 + Send + Sync + 'static {
             .file_name()
             .and_then(|name| name.to_str())
             .unwrap_or_default();
-        let layers = ob_config::load_root_layers(&root.join("config.yml")).ok();
+        let layers = ob_config::load_root_layers(
+            &root.join("config.yml"),
+            crate::providers::PROVIDERS.vocabulary(),
+        )
+        .ok();
         let settings = settings_for(&env_of(&root), layers.as_ref(), dir, repo);
         settings.context.max(settings.relaxed)
     }

@@ -314,7 +314,7 @@ fn read_pr(ctx: &Ctx<'_>, slug: &str, number: u64) -> Read {
 
 /// Whether the root config leaves the watch on, which is what reads a PR block and thaws it.
 pub(crate) fn watch_enabled(ctx: &Ctx<'_>) -> Result<bool, Failure> {
-    let layers = ob_cli::load_root_layers(&ctx.env.root.join("config.yml"))
+    let layers = ob_cli::load_root_layers(&ctx.env.root.join("config.yml"), ctx.env.vocabulary)
         .map_err(|error| Failure::say(error.to_string()))?;
     let settings = layers.to_json();
 

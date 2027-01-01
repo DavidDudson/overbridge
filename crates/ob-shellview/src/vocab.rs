@@ -66,6 +66,12 @@ pub struct ToolFacts {
     pub spec_runners: &'static [&'static str],
     /// Programs that run the whole repo when nothing narrows them.
     pub whole_by_default: &'static [&'static str],
+    /// Interpreters a request never runs.
+    pub request_interpreters: &'static [&'static str],
+    /// Programs that run code the repository defines, so a request never runs them.
+    pub request_runners: &'static [&'static str],
+    /// Runners a request refuses only from the next major release.
+    pub request_runners_next: &'static [&'static str],
 }
 
 impl ToolFacts {
@@ -81,6 +87,9 @@ impl ToolFacts {
         task_runners: &[],
         spec_runners: &[],
         whole_by_default: &[],
+        request_interpreters: &[],
+        request_runners: &[],
+        request_runners_next: &[],
     };
 }
 
@@ -164,6 +173,22 @@ impl Vocabulary {
     pub fn names_spec_files(self, program: &str) -> bool {
         self.each(|facts| facts.spec_runners)
             .any(|runner| *runner == program)
+    }
+
+    #[must_use]
+    pub fn is_request_interpreter(self, program: &str) -> bool {
+        self.each(|facts| facts.request_interpreters)
+            .any(|known| *known == program)
+    }
+
+    #[must_use]
+    pub fn is_request_runner(self, program: &str, next_major: bool) -> bool {
+        self.each(|facts| facts.request_runners)
+            .chain(
+                self.each(|facts| facts.request_runners_next)
+                    .filter(|_| next_major),
+            )
+            .any(|known| *known == program)
     }
 
     #[must_use]

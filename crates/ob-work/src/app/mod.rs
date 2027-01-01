@@ -426,8 +426,8 @@ fn stop_gone(env: &Env, host: &dyn Host, names: [&str; 3], io: &mut Io<'_>) -> b
 }
 
 fn discover(env: &Env, ws: &str, repos: &[&String]) -> Result<Vec<Found>, Fail> {
-    let layers =
-        load_root_layers(&env.root.join("config.yml")).or_else(|err| fail(err.refusal()))?;
+    let layers = load_root_layers(&env.root.join("config.yml"), env.vocabulary)
+        .or_else(|err| fail(err.refusal()))?;
     let mut out = Vec::new();
 
     for repo in repos {

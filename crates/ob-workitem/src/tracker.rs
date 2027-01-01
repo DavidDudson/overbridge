@@ -2,6 +2,7 @@
 //! fields and labels, and its status (on GitHub, the board's) follows the claim and its PRs. Only a change of stage writes, so a status a person sets by hand
 //! stands.
 
+use ob_shellview::Vocabulary;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -667,11 +668,17 @@ impl Effects for Gh<'_> {
 /// Write what the claims of the root at `root` changed since last time; `top` is a workspace's held top cache. Every
 /// write and failure goes to the automation log.
 #[must_use]
-pub fn sync_tracker(root: &Path, now_ms: u64, top: &dyn Fn(&str) -> Option<Value>) -> Vec<Written> {
+pub fn sync_tracker(
+    root: &Path,
+    now_ms: u64,
+    top: &dyn Fn(&str) -> Option<Value>,
+    vocabulary: Vocabulary,
+) -> Vec<Written> {
     let env = Env {
         root: root.to_path_buf(),
         cwd: root.to_path_buf(),
         name: None,
+        vocabulary,
     };
     let meta = env.meta();
     let read = |name: &str| std::fs::read_to_string(meta.join(name)).ok();

@@ -30,6 +30,7 @@ use crate::problems::Problems;
 use crate::repo::{CONFIG_VERSION, Options, default_classes, validate_config};
 use crate::root_classes::parse_classes;
 use crate::root_logs::{default_logs, parse_logs};
+use ob_shellview::Vocabulary;
 use serde_json::{Value, json};
 
 const ROOT_KEYS: &[&str] = &[
@@ -336,7 +337,11 @@ fn layer_map(pred: &mut Problems, raw: &Obj, key: &str, expected: &str, lower: b
 ///
 /// # Errors
 /// [`ConfigError::Rejected`] with the validation message, or [`ConfigError::Defer`].
-pub fn root_layers_from(raw: Option<&Json>, file: &str) -> Result<RootLayers, ConfigError> {
+pub fn root_layers_from(
+    raw: Option<&Json>,
+    file: &str,
+    vocabulary: Vocabulary,
+) -> Result<RootLayers, ConfigError> {
     let mut out = default_root();
     let mut defaults: Option<Obj> = None;
     let Some(raw) = raw.filter(|result| !result.is_null()) else {
@@ -389,7 +394,7 @@ pub fn root_layers_from(raw: Option<&Json>, file: &str) -> Result<RootLayers, Co
 
     let classes = parse_root_agent_settings(&mut pred, raw, &mut out);
 
-    parse_blocks(&mut pred, raw, &mut out);
+    parse_blocks(&mut pred, vocabulary, raw, &mut out);
     parse_more(&mut pred, raw, &mut out);
 
     if let Some(classes) = classes.filter(|ch| !ch.is_empty()) {

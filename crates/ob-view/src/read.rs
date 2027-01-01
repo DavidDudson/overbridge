@@ -573,7 +573,11 @@ fn finished_list(meta: &Path) -> Result<Value, ViewError> {
     model(&finished::list(&finished::ListInput { records, live }))
 }
 
-fn finished_summary(meta: &Path, ws: &str) -> Result<Value, ViewError> {
+fn finished_summary(
+    meta: &Path,
+    ws: &str,
+    vocabulary: Option<Vocabulary>,
+) -> Result<Value, ViewError> {
     let missing = || ViewError::NoWorkspace(ws.to_owned());
     let record = Some(ws)
         .filter(|ws| is_name(ws))
@@ -600,9 +604,14 @@ fn finished_summary(meta: &Path, ws: &str) -> Result<Value, ViewError> {
         })
         .collect();
 
-    let cost = cost::breakdown(meta, Some(&BTreeSet::from([ws.to_owned()])), 0.0)
-        .and_then(|found| found.rows.into_iter().next())
-        .map(|found| found.cost);
+    let cost = cost::breakdown(
+        meta,
+        Some(&BTreeSet::from([ws.to_owned()])),
+        0.0,
+        vocabulary,
+    )
+    .and_then(|found| found.rows.into_iter().next())
+    .map(|found| found.cost);
 
     model(&finished::summary(&finished::Input {
         cost,
@@ -653,7 +662,7 @@ fn armada_summary_view(
         .ok_or_else(missing)?;
     let live: BTreeSet<String> = workspace_names(meta)?.into_iter().collect();
     let names: BTreeSet<String> = armada_summary::used_workspaces(&armada).cloned().collect();
-    let cost = cost::breakdown(meta, Some(&names), 0.0).unwrap_or_default();
+    let cost = cost::breakdown(meta, Some(&names), 0.0, draw.vocabulary).unwrap_or_default();
     let work = armada
         .items
         .iter()
@@ -1422,9 +1431,9 @@ pub type Tops = BTreeMap<String, Arc<Value>>;
 impl Settings {
     /// `root` is the parsed `config.yml`, null without one.
     #[must_use]
-    pub fn of(root: &Value) -> Self {
+    pub fn of(root: &Value, vocabulary: Vocabulary) -> Self {
         Self {
-            vocabulary: None,
+            vocabulary: Some(vocabulary),
             look: look(root),
             groups: group_looks(root),
             kinds: StateSection::load(root).map_or_default(|section| section.kinds),
@@ -1435,7 +1444,7 @@ impl Settings {
             tops: Tops::default(),
             marks: BTreeMap::new(),
             holds: Holds::default(),
-            working_hours: working_hours(root),
+            working_hours: working_hours(root, vocabulary),
             offset_min: 0.0,
             automation: ob_automation::AutomationSection::default(),
         }
@@ -1443,9 +1452,12 @@ impl Settings {
 }
 
 /// None without any, or when the root config is invalid (`config show` says why).
-fn working_hours(root: &Value) -> Option<Value> {
-    let layers =
-        ob_config::root_layers_from(Some(root).filter(|root| !root.is_null()), "config.yml");
+fn working_hours(root: &Value, vocabulary: Vocabulary) -> Option<Value> {
+    let layers = ob_config::root_layers_from(
+        Some(root).filter(|root| !root.is_null()),
+        "config.yml",
+        vocabulary,
+    );
 
     layers.ok()?.to_json().get("workingHours").cloned()
 }
@@ -1739,7 +1751,7 @@ pub fn view_with(
             automation_view(meta, settings.automation, &query)
         }
         ("finished", None) => finished_list(meta),
-        ("finished", Some(ws)) => finished_summary(meta, ws),
+        ("finished", Some(ws)) => finished_summary(meta, ws, settings.vocabulary),
         ("find", Some(query)) => find_view(meta, query, probe.now_ms),
         ("armadas", None) => model(&armadas::armadas(armadas_view(meta))),
         ("armadas", Some(name)) => armada_summary_view(meta, name, &draw, probe),

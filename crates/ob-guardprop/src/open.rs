@@ -1,5 +1,6 @@
 //! The open proposals as a frontend shows them, each with the digest its decision is bound to.
 
+use ob_shellview::Vocabulary;
 use std::path::Path;
 
 use ob_fs::{is_read_only, u64_from_f64};
@@ -26,7 +27,12 @@ pub struct Open {
 }
 
 /// The diff to show and digest, or why there is none to apply.
-fn judged(config_file: &Path, patch: Option<&str>, cache: &PatchCache) -> (String, Option<String>) {
+fn judged(
+    config_file: &Path,
+    patch: Option<&str>,
+    cache: &PatchCache,
+    vocabulary: Vocabulary,
+) -> (String, Option<String>) {
     let Some(patch) = patch else {
         return (
             String::new(),
@@ -38,7 +44,9 @@ fn judged(config_file: &Path, patch: Option<&str>, cache: &PatchCache) -> (Strin
         Err(failure) => return (String::new(), Some(failure.text)),
     };
 
-    match cache.outcome(&current, patch, try_patch) {
+    match cache.outcome(&current, patch, |current, patch| {
+        try_patch(current, patch, vocabulary)
+    }) {
         Ok(applied) => {
             let read_only = is_read_only(config_file).then(|| {
                 "the root config.yml is read-only: make this change in the source that generates it, then reject"
@@ -56,7 +64,12 @@ fn judged(config_file: &Path, patch: Option<&str>, cache: &PatchCache) -> (Strin
 
 /// Oldest first.
 #[must_use]
-pub fn open(meta: &Path, config_file: &Path, cache: &PatchCache) -> Vec<Open> {
+pub fn open(
+    meta: &Path,
+    config_file: &Path,
+    cache: &PatchCache,
+    vocabulary: Vocabulary,
+) -> Vec<Open> {
     let found: Vec<_> = list(meta)
         .into_iter()
         .filter(|found| found.status.is_open())
@@ -70,7 +83,7 @@ pub fn open(meta: &Path, config_file: &Path, cache: &PatchCache) -> Vec<Open> {
     found
         .into_iter()
         .map(|found| {
-            let (diff, blocked) = judged(config_file, found.patch.as_deref(), cache);
+            let (diff, blocked) = judged(config_file, found.patch.as_deref(), cache, vocabulary);
 
             Open {
                 digest: digest_of(&diff),

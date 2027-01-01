@@ -56,6 +56,7 @@ fn did(source: &str, args: &[&str]) -> Res<String> {
         cwd: root.clone(),
         root: root.clone(),
         name: None,
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
     let words: Vec<String> = args.iter().map(|word| (*word).to_owned()).collect();
     let (mut out, mut err) = (Vec::new(), Vec::new());

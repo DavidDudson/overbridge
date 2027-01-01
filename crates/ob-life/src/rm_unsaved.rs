@@ -278,6 +278,7 @@ mod tests {
             root: root.clone(),
             cwd: root,
             name: None,
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
         let claims = [Claim {
             repo: "app".to_owned(),

@@ -31,7 +31,7 @@ fn patch_text(parsed: &Parsed) -> Result<String, Failure> {
 /// Checks it against the current config first.
 fn attach(env: &Env<'_>, found: &Proposal, patch: &str) -> Result<String, Failure> {
     let current = read_config(env.config_file)?;
-    let diff = try_patch(&current, patch)?.diff;
+    let diff = try_patch(&current, patch, env.vocabulary)?.diff;
     let latest = read(env.meta, &found.id).unwrap_or_else(|| found.clone());
 
     if !latest.status.is_open() {

@@ -10,7 +10,12 @@ fn every_settings_row_names_a_key_the_report_lists() -> Result<(), Box<dyn std::
     let config = root.path().join("config.yml");
     std::fs::write(&config, "")?;
 
-    let report = read_settings(&config, &Registry::new(&ob::sections::all()), &|_| None)?;
+    let report = read_settings(
+        &config,
+        &Registry::new(&ob::sections::all()),
+        &|_| None,
+        ob_provider_all::PROVIDERS.vocabulary(),
+    )?;
     let missing: Vec<&str> = SETTINGS_PAGES
         .iter()
         .flat_map(|page| page.settings)

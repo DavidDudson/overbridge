@@ -250,6 +250,7 @@ fn every_case_prints_what_typescript_printed() {
             cwd: dir.clone(),
             root: dir.join("root"),
             name: None,
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let exit = run(
@@ -384,6 +385,7 @@ fn an_unusable_project_is_refused_before_any_call(
         cwd: dir.clone(),
         root: dir.join("root"),
         name: None,
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
     let (mut out, mut err) = (Vec::new(), Vec::new());
 
@@ -554,6 +556,7 @@ fn every_brief_prints_what_typescript_printed() {
             cwd: dir.clone(),
             root: dir.join("root"),
             name: world.0["own"].as_str().map(str::to_owned),
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
         let id = world.0["id"].as_str().unwrap();
         let args: Vec<&str> = if world.0["fresh"] == true {
@@ -604,6 +607,7 @@ fn claims_are_read_from_the_state_of_every_workspace() {
         cwd: scratch.path().to_path_buf(),
         root: scratch.path().join("root"),
         name: None,
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
 
     std::fs::create_dir_all(env.meta()).unwrap();

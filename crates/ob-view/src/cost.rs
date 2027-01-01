@@ -1,5 +1,6 @@
 //! CI and token totals of workspaces, read through ob-history's one calculation. The server's views word none of it.
 
+use ob_shellview::Vocabulary;
 use std::collections::BTreeSet;
 use std::path::Path;
 
@@ -23,9 +24,13 @@ fn wire(found: Figures) -> CostTotals {
     }
 }
 
-fn pricing(meta: &Path) -> Pricing {
+fn pricing(meta: &Path, vocabulary: Option<Vocabulary>) -> Pricing {
     meta.parent()
-        .and_then(|root| ob_config::load_root_layers(&root.join(ob_config::ROOT_CONFIG_FILE)).ok())
+        .zip(vocabulary)
+        .and_then(|(root, vocabulary)| {
+            let file = root.join(ob_config::ROOT_CONFIG_FILE);
+            ob_config::load_root_layers(&file, vocabulary).ok()
+        })
         .map_or_default(|layers| Pricing::of(layers.to_json()))
 }
 
@@ -36,8 +41,9 @@ pub fn breakdown(
     meta: &Path,
     names: Option<&BTreeSet<String>>,
     since: f64,
+    vocabulary: Option<Vocabulary>,
 ) -> Option<CostBreakdown> {
-    let found = cost_total::totals(meta, &pricing(meta), since, names).ok()?;
+    let found = cost_total::totals(meta, &pricing(meta, vocabulary), since, names).ok()?;
 
     Some(CostBreakdown {
         total: wire(found.total),

@@ -55,7 +55,8 @@ fn main() -> Result<()> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
 
     if is_mcp(&args) {
-        return ob_mcp::run_child(history_serve::serve).map_err(anyhow::Error::from);
+        return ob_mcp::run_child(history_serve::serve, ob::providers::PROVIDERS.vocabulary())
+            .map_err(anyhow::Error::from);
     }
 
     if matches!(args.as_slice(), [flag] if flag == "--version" || flag == "-V") {
@@ -74,7 +75,8 @@ fn main() -> Result<()> {
             .map(|arg| arg.to_string_lossy().into_owned())
             .collect();
 
-        let root = Env::from_process().map_or_default(|env| env.root);
+        let root =
+            Env::from_process(ob::providers::PROVIDERS.vocabulary()).map_or_default(|env| env.root);
 
         std::process::exit(ob_ws::git_hook_main(
             &words,
@@ -86,7 +88,7 @@ fn main() -> Result<()> {
 
     let args = fronted(args);
     let started = std::time::Instant::now();
-    let meta = Env::from_process().map(|env| env.meta());
+    let meta = Env::from_process(ob::providers::PROVIDERS.vocabulary()).map(|env| env.meta());
 
     if let Some(meta) = &meta {
         ob_meter::gh::init(&ob::caller_name(&args), meta);
@@ -233,7 +235,7 @@ fn external_or_unknown(args: &[std::ffi::OsString], started: std::time::Instant)
         .args(args.iter().skip(1))
         .env("OVERBRIDGE_SELF", self_command().join(" "));
 
-    if let Some(env) = Env::from_process() {
+    if let Some(env) = Env::from_process(ob::providers::PROVIDERS.vocabulary()) {
         command.env("OVERBRIDGE_ROOT", &env.root);
 
         if let Some(ws) = &env.name {
@@ -260,7 +262,7 @@ fn note_call(
     else {
         return;
     };
-    let Some(env) = Env::from_process() else {
+    let Some(env) = Env::from_process(ob::providers::PROVIDERS.vocabulary()) else {
         return;
     };
 
@@ -298,7 +300,10 @@ fn fails_on_base(args: &[std::ffi::OsString]) -> Handled {
         .map(|arg| arg.to_str().map(str::to_owned))
         .collect();
 
-    Some(ob_check::run_fails_on_base(&Env::from_process()?, &words?))
+    Some(ob_check::run_fails_on_base(
+        &Env::from_process(ob::providers::PROVIDERS.vocabulary())?,
+        &words?,
+    ))
 }
 
 /// Failures are reported here.
@@ -314,7 +319,7 @@ fn shell_command(args: &[std::ffi::OsString]) -> Handled {
 
         Some(1)
     };
-    let Some(env) = Env::from_process() else {
+    let Some(env) = Env::from_process(ob::providers::PROVIDERS.vocabulary()) else {
         return refuse("cannot resolve the workspaces root or this workspace's name");
     };
     let Some(words) = args
@@ -336,7 +341,7 @@ fn shell_command(args: &[std::ffi::OsString]) -> Handled {
 
 /// `check` reports what it cannot read itself.
 fn check(args: &[std::ffi::OsString]) -> Option<i32> {
-    let Some(env) = Env::from_process() else {
+    let Some(env) = Env::from_process(ob::providers::PROVIDERS.vocabulary()) else {
         return args.first().is_some_and(|arg| arg == "check").then(|| {
             // a closed stderr cannot be reported anywhere
             writeln!(
@@ -460,7 +465,7 @@ fn stays_local(words: &[String], under_agent: impl FnOnce() -> bool) -> bool {
 
 /// None when not handled here (nothing was printed or changed).
 fn life(args: &[std::ffi::OsString]) -> Option<i32> {
-    let env = Env::from_process()?;
+    let env = Env::from_process(ob::providers::PROVIDERS.vocabulary())?;
 
     if route(LIFE, args) != Route::Rust {
         return None;
@@ -624,7 +629,7 @@ fn check_queue(args: &[std::ffi::OsString]) -> Handled {
     if first != "check-queue" {
         return None;
     }
-    let env = Env::from_process()?;
+    let env = Env::from_process(ob::providers::PROVIDERS.vocabulary())?;
     let words: Vec<String> = rest
         .iter()
         .map(|arg| arg.to_string_lossy().into_owned())
@@ -643,7 +648,7 @@ fn request(args: &[std::ffi::OsString]) -> Option<i32> {
         return None;
     }
     let (mut stdout, mut stderr) = (std::io::stdout(), std::io::stderr());
-    let Some(env) = Env::from_process() else {
+    let Some(env) = Env::from_process(ob::providers::PROVIDERS.vocabulary()) else {
         // a closed stderr cannot be reported anywhere
         writeln!(stderr, "overbridge: HOME is not set").unwrap_or_default();
 
@@ -704,7 +709,7 @@ fn ask(question: &str) -> bool {
 
 /// None when not handled here (nothing was printed).
 fn guard(args: &[std::ffi::OsString]) -> Option<i32> {
-    let env = Env::from_process()?;
+    let env = Env::from_process(ob::providers::PROVIDERS.vocabulary())?;
 
     if route(GUARD, args) != Route::Rust {
         return None;
@@ -732,6 +737,7 @@ fn guard(args: &[std::ffi::OsString]) -> Option<i32> {
     let reply = ob_guardprop::run(
         &words,
         &ob_guardprop::Env {
+            vocabulary: env.vocabulary,
             meta: &meta,
             config_file: &config_file,
             now_ms,
@@ -754,7 +760,7 @@ fn guard(args: &[std::ffi::OsString]) -> Option<i32> {
 
 /// None when not handled here (nothing was printed).
 fn propose(args: &[std::ffi::OsString]) -> Handled {
-    let env = Env::from_process()?;
+    let env = Env::from_process(ob::providers::PROVIDERS.vocabulary())?;
 
     if route(PROPOSE, args) != Route::Rust {
         return None;
@@ -848,7 +854,7 @@ fn propose_args(words: &[String]) -> Option<(Option<String>, Vec<String>)> {
 
 /// `propose-ui decide`: how the window answers a proposal.
 fn propose_ui(args: &[std::ffi::OsString]) -> Handled {
-    let env = Env::from_process()?;
+    let env = Env::from_process(ob::providers::PROVIDERS.vocabulary())?;
 
     if route(PROPOSE_UI, args) != Route::Rust {
         return None;
@@ -911,7 +917,10 @@ fn package_dir() -> Option<std::path::PathBuf> {
 
 /// An upgrade by a package manager (`nix flake update`) runs no command of ours, so the next one migrates.
 fn migrate_pending() {
-    let (Some(env), Some(home)) = (Env::from_process(), std::env::var_os("HOME")) else {
+    let (Some(env), Some(home)) = (
+        Env::from_process(ob::providers::PROVIDERS.vocabulary()),
+        std::env::var_os("HOME"),
+    ) else {
         return;
     };
     if !env.root.is_dir() {
@@ -946,7 +955,7 @@ fn migrate(args: &[std::ffi::OsString]) -> Option<i32> {
     let err = |line: &str| writeln!(std::io::stderr(), "{line}").unwrap_or_default();
     let home = std::env::var_os("HOME");
     let (Some(env), Some(home), Some(words)) = (
-        Env::from_process(),
+        Env::from_process(ob::providers::PROVIDERS.vocabulary()),
         home,
         args.iter()
             .map(|arg| arg.to_str().map(str::to_owned))
@@ -990,7 +999,7 @@ fn mods(args: &[std::ffi::OsString]) -> Option<i32> {
         err(&format!("overbridge: {message}"));
         Some(1)
     };
-    let Some(env) = Env::from_process() else {
+    let Some(env) = Env::from_process(ob::providers::PROVIDERS.vocabulary()) else {
         return refuse("cannot find the workspaces root");
     };
     let Some(words) = args
@@ -1007,6 +1016,7 @@ fn mods(args: &[std::ffi::OsString]) -> Option<i32> {
         return refuse("cannot find the running program");
     };
     let ctx = ob_mods::Ctx {
+        vocabulary: ob::providers::PROVIDERS.vocabulary(),
         root: env.root,
         home: home.into(),
         claude_config: std::env::var("CLAUDE_CONFIG_DIR").ok(),
@@ -1037,7 +1047,7 @@ fn mods(args: &[std::ffi::OsString]) -> Option<i32> {
 
 /// Add a filed item to the armada its filer works for, saying what was done.
 fn follow_up(filed: &ob_work::Filed<'_>) -> Option<String> {
-    let env = Env::from_process()?;
+    let env = Env::from_process(ob::providers::PROVIDERS.vocabulary())?;
     let (mut out, mut err) = (std::io::sink(), std::io::stderr());
 
     ob_life::follow_up(
@@ -1058,7 +1068,7 @@ fn follow_up(filed: &ob_work::Filed<'_>) -> Option<String> {
 
 /// None when not handled here (nothing was printed).
 fn work(args: &[std::ffi::OsString]) -> Option<i32> {
-    let env = Env::from_process()?;
+    let env = Env::from_process(ob::providers::PROVIDERS.vocabulary())?;
 
     if route(WORK, args) != Route::Rust {
         return None;
@@ -1144,7 +1154,7 @@ fn daemon_command(args: &[std::ffi::OsString]) -> Option<i32> {
 
         Some(1)
     };
-    let Some(env) = Env::from_process() else {
+    let Some(env) = Env::from_process(ob::providers::PROVIDERS.vocabulary()) else {
         return refuse("cannot resolve the workspaces root or this workspace's name");
     };
     let Some(words) = args
@@ -1275,7 +1285,7 @@ fn native(args: &[std::ffi::OsString]) -> Option<Native> {
         });
     }
 
-    let env = Env::from_process()?;
+    let env = Env::from_process(ob::providers::PROVIDERS.vocabulary())?;
 
     if route(PORTED, args) != Route::Rust {
         return None;
@@ -1333,17 +1343,13 @@ fn stats(args: &[std::ffi::OsString]) -> Option<i32> {
     if args.get(1)? != "export" {
         return None;
     }
-    served(args, "stats", |argv, meta| {
-        ob_history_native::serve_export_cli(argv, meta, &worklist_cmd::top)
+    served(args, "stats", |argv, meta, vocabulary| {
+        ob_history_native::serve_export_cli(argv, meta, &worklist_cmd::top, vocabulary)
     })
 }
 
 /// None when `args` does not start with `name`.
-fn served(
-    args: &[std::ffi::OsString],
-    name: &str,
-    serve: fn(&[String], &std::path::Path) -> ob_history_native::Served,
-) -> Option<i32> {
+fn served(args: &[std::ffi::OsString], name: &str, serve: ob_mcp::ServeHistory) -> Option<i32> {
     if args.first()? != name {
         return None;
     }
@@ -1352,7 +1358,7 @@ fn served(
         writeln!(std::io::stderr(), "overbridge: {message}").unwrap_or_default();
         Some(1)
     };
-    let Some(env) = Env::from_process() else {
+    let Some(env) = Env::from_process(ob::providers::PROVIDERS.vocabulary()) else {
         return fail("cannot find the overbridge root");
     };
     let Some(words) = args
@@ -1362,7 +1368,7 @@ fn served(
     else {
         return fail("arguments must be valid UTF-8");
     };
-    let served = serve(&words, &env.meta());
+    let served = serve(&words, &env.meta(), env.vocabulary);
     let mut stdout = std::io::stdout();
 
     // a closed pipe cannot be reported anywhere

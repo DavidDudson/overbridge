@@ -237,7 +237,7 @@ fn load_queues(
     let Some(toml::Value::Table(repos)) = data.get("repos") else {
         return Some(HashMap::new());
     };
-    let layers = load_root_layers(&env.root.join("config.yml")).ok()?;
+    let layers = load_root_layers(&env.root.join("config.yml"), env.vocabulary).ok()?;
 
     let mut out = HashMap::new();
 
@@ -673,6 +673,7 @@ mod tests {
             cwd: root.clone(),
             root,
             name: None,
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
 
         (dir, env)

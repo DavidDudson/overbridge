@@ -313,7 +313,9 @@ fn rules(input: &hook::Input, ctx: &Ctx, vocabulary: Vocabulary) -> Verdict {
             .zip(string_field(ti, "repo"))
             .map(|(owner, repo)| format!("{owner}/{repo}"));
 
-        if let Some(why) = crate::bash::comment_refusal(ctx, named.into_iter().collect()) {
+        if let Some(why) =
+            crate::bash::comment_refusal(ctx, named.into_iter().collect(), vocabulary)
+        {
             return Verdict::Block(why.to_owned());
         }
     }

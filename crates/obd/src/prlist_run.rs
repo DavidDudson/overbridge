@@ -142,7 +142,10 @@ impl<Item> LiveDeps<Item> {
     }
 
     fn layers(&self) -> Option<RootLayers> {
-        match ob_config::load_root_layers(&self.root.join(ROOT_CONFIG_FILE)) {
+        match ob_config::load_root_layers(
+            &self.root.join(ROOT_CONFIG_FILE),
+            crate::providers::PROVIDERS.vocabulary(),
+        ) {
             Ok(line) => Some(line),
             Err(err) => {
                 tracing::warn!("prlist: root config not readable: {err}");

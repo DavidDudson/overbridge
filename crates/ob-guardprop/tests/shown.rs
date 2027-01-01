@@ -39,6 +39,7 @@ fn world(dir: &Path) -> Res<()> {
 fn call(dir: &Path, under_agent: bool, words: &[&str]) -> Res<(i32, String)> {
     let (meta, config) = (dir.join("meta"), dir.join("config.yml"));
     let env = Env {
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         meta: &meta,
         config_file: &config,
         now_ms: 1_800_000_000_000,
@@ -58,6 +59,7 @@ fn call(dir: &Path, under_agent: bool, words: &[&str]) -> Res<(i32, String)> {
 fn digest(dir: &Path) -> Res<String> {
     let (meta, config) = (dir.join("meta"), dir.join("config.yml"));
     let env = Env {
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         meta: &meta,
         config_file: &config,
         now_ms: 0,
@@ -121,8 +123,21 @@ fn a_frontend_lists_an_open_proposal_with_the_digest_that_applies_it() -> Res<()
 
     let cache = PatchCache::default();
 
-    let listed = open(&meta, &config, &cache);
-    assert_eq!(open(&meta, &config, &cache), listed);
+    let listed = open(
+        &meta,
+        &config,
+        &cache,
+        ob_provider_all::PROVIDERS.vocabulary(),
+    );
+    assert_eq!(
+        open(
+            &meta,
+            &config,
+            &cache,
+            ob_provider_all::PROVIDERS.vocabulary()
+        ),
+        listed
+    );
     let [found] = listed.as_slice() else {
         return Err("one open proposal".into());
     };
@@ -134,7 +149,15 @@ fn a_frontend_lists_an_open_proposal_with_the_digest_that_applies_it() -> Res<()
     assert!(found.diff.contains("+    - /srv/more"), "{}", found.diff);
     let (code, _text) = call(dir.path(), false, &["apply-shown", ID, &found.digest])?;
     assert_eq!(code, 0);
-    assert_eq!(open(&meta, &config, &cache), []);
+    assert_eq!(
+        open(
+            &meta,
+            &config,
+            &cache,
+            ob_provider_all::PROVIDERS.vocabulary()
+        ),
+        []
+    );
 
     Ok(())
 }

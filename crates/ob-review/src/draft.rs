@@ -394,6 +394,7 @@ mod tests {
             root: root.to_path_buf(),
             cwd: root.to_path_buf(),
             name: Some(WS.to_owned()),
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let exit = run_as(

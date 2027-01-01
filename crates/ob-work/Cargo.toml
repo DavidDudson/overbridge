@@ -67,6 +67,7 @@ tokio.workspace = true
 url.workspace = true
 
 [dev-dependencies]
+ob-provider-all = { path = "../ob-provider-all" }
 ob-provider-git-hooks = { path = "../ob-provider-git-hooks" }
 ob-provider-typescript = { path = "../ob-provider-typescript" }
 serde_json.workspace = true

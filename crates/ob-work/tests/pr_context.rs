@@ -65,6 +65,7 @@ fn world(claim: &str) -> (tempfile::TempDir, Env, String) {
         cwd: app,
         root,
         name: Some("w".to_owned()),
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
 
     (dir, env, head)

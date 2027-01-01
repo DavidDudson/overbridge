@@ -65,6 +65,7 @@ fn launched(case: &Value) -> Res<Value> {
         root: root.clone(),
         cwd: root.clone(),
         name: None,
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
     let mut err = Vec::new();
     let lookup = vars.clone();

@@ -7,6 +7,7 @@ mod listed;
 mod mark;
 mod rules;
 
+use ob_shellview::Vocabulary;
 use std::path::Path;
 
 use ob_git::{Backends, CliGit, Git, GitRead};
@@ -29,6 +30,7 @@ pub struct Env<'path> {
     pub now_ms: u64,
     /// Whether a process is running.
     pub alive: fn(u32) -> bool,
+    pub vocabulary: Vocabulary,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

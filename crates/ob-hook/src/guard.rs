@@ -335,7 +335,13 @@ pub fn execute(
     let refused = refusal.as_ref().or(reason.as_ref());
     let ask = refused.is_none().then(|| {
         timer.run("capacity", || {
-            ob_guard::capacity::ask(&input, &env.root, ws.as_deref(), now)
+            ob_guard::capacity::ask(
+                &input,
+                &env.root,
+                ws.as_deref(),
+                now,
+                PROVIDERS.vocabulary(),
+            )
         })
     });
     let outcome = verdict_outcome(refused, ask.flatten(), allow_rm, context);

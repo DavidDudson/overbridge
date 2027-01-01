@@ -35,6 +35,7 @@ fn shown(world: &World, name: Option<&str>, cwd: &str, args: &[&str]) -> Res<Str
         root: world.root.clone(),
         cwd: world.root.join(cwd),
         name: name.map(str::to_owned),
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
     let mut words = vec!["repo".to_owned()];
 

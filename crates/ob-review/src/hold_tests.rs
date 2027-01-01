@@ -42,6 +42,7 @@ fn hold(case: &Value, head: &str) -> (Exit, String, tempfile::TempDir, Env) {
         cwd: root.clone(),
         root,
         name: case["ws"].as_str().map(str::to_owned),
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
     let args = case["summary"].as_str().map_or_else(
         || vec![aggregate.to_string_lossy().into_owned()],

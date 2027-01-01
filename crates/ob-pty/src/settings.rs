@@ -1,3 +1,4 @@
+use ob_shellview::Vocabulary;
 use std::path::Path;
 
 use serde_json::Value;
@@ -22,10 +23,11 @@ pub fn scrollback_bytes(layers: &Value) -> usize {
 
 /// A missing or unreadable `<root>/config.yml` means the default.
 #[must_use]
-pub fn load_scrollback(root: &Path) -> usize {
-    ob_config::load_root_layers(&root.join("config.yml")).map_or(DEFAULT_SCROLLBACK, |layers| {
-        scrollback_bytes(layers.to_json())
-    })
+pub fn load_scrollback(root: &Path, vocabulary: Vocabulary) -> usize {
+    ob_config::load_root_layers(&root.join("config.yml"), vocabulary)
+        .map_or(DEFAULT_SCROLLBACK, |layers| {
+            scrollback_bytes(layers.to_json())
+        })
 }
 
 #[cfg(test)]
@@ -49,9 +51,17 @@ mod tests {
     fn a_root_file_with_the_key_is_read_and_one_without_is_not() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("config.yml"), "pty:\n  scrollback-kib: 8\n").unwrap();
-        assert_eq!(load_scrollback(dir.path()), 8192, "from the file");
+        assert_eq!(
+            load_scrollback(dir.path(), ob_provider_all::PROVIDERS.vocabulary()),
+            8192,
+            "from the file"
+        );
 
         let empty = tempfile::tempdir().unwrap();
-        assert_eq!(load_scrollback(empty.path()), DEFAULT_SCROLLBACK, "no file");
+        assert_eq!(
+            load_scrollback(empty.path(), ob_provider_all::PROVIDERS.vocabulary()),
+            DEFAULT_SCROLLBACK,
+            "no file"
+        );
     }
 }

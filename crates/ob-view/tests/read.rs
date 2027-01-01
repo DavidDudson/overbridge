@@ -36,7 +36,7 @@ fn stored(meta: &Path, name: &str) -> Option<std::sync::Arc<Value>> {
 fn settings(root: &Value) -> Settings {
     Settings {
         vocabulary: Some(ob_provider_all::PROVIDERS.vocabulary()),
-        ..Settings::of(root)
+        ..Settings::of(root, ob_provider_all::PROVIDERS.vocabulary())
     }
 }
 

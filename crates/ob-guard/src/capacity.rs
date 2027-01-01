@@ -1,5 +1,6 @@
 //! Starting a workspace past `max-workspaces` asks the user first.
 
+use ob_shellview::Vocabulary;
 use std::collections::BTreeSet;
 use std::path::Path;
 
@@ -184,14 +185,20 @@ fn added(opening: &Opening, state: &Value, caller: Option<&str>, busy: &BTreeSet
     }
 }
 
-fn setting(root: &Path) -> Setting {
-    ob_config::load_root_layers(&root.join("config.yml"))
+fn setting(root: &Path, vocabulary: Vocabulary) -> Setting {
+    ob_config::load_root_layers(&root.join("config.yml"), vocabulary)
         .map_or(Setting::Dynamic, |layers| Setting::of(layers.to_json()))
 }
 
 /// Why this call needs the user's permission; `None` for every call that stays within the max.
 #[must_use]
-pub fn ask(input: &hook::Input, root: &Path, caller: Option<&str>, now_ms: u64) -> Option<String> {
+pub fn ask(
+    input: &hook::Input,
+    root: &Path,
+    caller: Option<&str>,
+    now_ms: u64,
+    vocabulary: Vocabulary,
+) -> Option<String> {
     let tool = input.tool_name.as_deref()?;
     let fields = input.tool_input.as_ref()?;
     let opening = match tool {
@@ -201,7 +208,7 @@ pub fn ask(input: &hook::Input, root: &Path, caller: Option<&str>, now_ms: u64) 
     };
     let meta = root.join(".overbridge");
     let repos: Vec<&str> = opening.repos.iter().map(String::as_str).collect();
-    let limit = limit(&meta, setting(root), &repos)?;
+    let limit = limit(&meta, setting(root, vocabulary), &repos)?;
     let state: Value = std::fs::read_to_string(meta.join("state.json"))
         .ok()
         .and_then(|raw| serde_json::from_str(&raw).ok())
@@ -303,7 +310,14 @@ mod tests {
             .expect("input");
 
         assert_eq!(
-            ask(&input, dir.path(), caller, 4_000_000_000_000).is_some(),
+            ask(
+                &input,
+                dir.path(),
+                caller,
+                4_000_000_000_000,
+                ob_provider_all::PROVIDERS.vocabulary()
+            )
+            .is_some(),
             asks
         );
     }

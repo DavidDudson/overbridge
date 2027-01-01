@@ -191,6 +191,7 @@ mod tests {
             root: root.to_path_buf(),
             cwd: root.to_path_buf(),
             name: Some("rv".to_owned()),
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let mut io = Io {

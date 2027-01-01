@@ -121,7 +121,8 @@ fn opens_on_green(root: &Path, slugs: &Slugs, row: &Value) -> bool {
             .then_some(folder.as_str())
     });
 
-    ob_config::pr_open(root, folder) == ob_config::PrOpen::ReadyOnGreen
+    ob_config::pr_open(root, folder, crate::providers::PROVIDERS.vocabulary())
+        == ob_config::PrOpen::ReadyOnGreen
 }
 
 struct Owned {
@@ -214,7 +215,7 @@ pub(crate) fn candidates(
     rows: &[Value],
     automerge: bool,
 ) -> Vec<Candidate> {
-    let opted = ob_config::auto_merge_slugs(root);
+    let opted = ob_config::auto_merge_slugs(root, crate::providers::PROVIDERS.vocabulary());
 
     rows.iter()
         .filter(|row| !text(row, "head").is_empty())
@@ -253,7 +254,11 @@ pub(crate) fn candidates(
 
 /// Whether the watch merges by itself, `None` when the watch is off or the config can't be read.
 fn automerges(root: &Path) -> Option<bool> {
-    let layers = ob_config::load_root_layers(&root.join(ob_config::ROOT_CONFIG_FILE)).ok()?;
+    let layers = ob_config::load_root_layers(
+        &root.join(ob_config::ROOT_CONFIG_FILE),
+        crate::providers::PROVIDERS.vocabulary(),
+    )
+    .ok()?;
     let config = layers.to_json();
     let off = |pointer| config.pointer(pointer) == Some(&Value::Bool(false));
 

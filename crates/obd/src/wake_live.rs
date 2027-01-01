@@ -146,9 +146,12 @@ impl WakeActs for Reach<'_> {
 }
 
 fn config_of(root: &Path) -> WakeConfig {
-    let block = ob_config::load_root_layers(&root.join(ob_config::ROOT_CONFIG_FILE))
-        .ok()
-        .and_then(|layers| layers.to_json().get("checkWake").cloned());
+    let block = ob_config::load_root_layers(
+        &root.join(ob_config::ROOT_CONFIG_FILE),
+        crate::providers::PROVIDERS.vocabulary(),
+    )
+    .ok()
+    .and_then(|layers| layers.to_json().get("checkWake").cloned());
     let field = |key: &str| block.as_ref().and_then(|body| body.get(key));
 
     WakeConfig {

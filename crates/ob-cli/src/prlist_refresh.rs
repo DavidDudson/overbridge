@@ -607,7 +607,7 @@ struct Config {
 
 /// The root config, or [`Bad::Unsupported`] for what this does not judge.
 fn config(env: &Env) -> Result<Config, Bad> {
-    let layers = load_root_layers(&env.root.join("config.yml"))
+    let layers = load_root_layers(&env.root.join("config.yml"), env.vocabulary)
         .ok()
         .ok_or(Bad::Unsupported)?;
     let json = layers.to_json();

@@ -368,6 +368,7 @@ mod tests {
             root: std::path::PathBuf::from("/nonexistent"),
             cwd: std::path::PathBuf::from("/nonexistent"),
             name: None,
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let words = ["review", "approve", "w1", "2026-12-01T10:00:00Z"].map(str::to_owned);
@@ -391,6 +392,7 @@ mod tests {
             root: std::path::PathBuf::from("/nonexistent"),
             cwd: std::path::PathBuf::from("/nonexistent"),
             name: None,
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let mut io = Io {

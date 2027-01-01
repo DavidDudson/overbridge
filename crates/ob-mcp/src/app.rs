@@ -1,3 +1,4 @@
+use ob_shellview::Vocabulary;
 use std::ffi::OsString;
 use std::fs;
 use std::io;
@@ -141,15 +142,32 @@ pub fn run_stdio(exec: Box<dyn crate::server::Exec>) -> Result<(), ServeError> {
 
 /// # Errors
 /// As `run_stdio`.
-pub fn run_child(history: ServeHistory) -> Result<(), ServeError> {
+pub fn run_child(history: ServeHistory, vocabulary: Vocabulary) -> Result<(), ServeError> {
     let child = Box::new(Subprocess::new(ob_program()));
     let commands = enabled(std::env::var(NATIVE_VAR).ok().as_deref());
 
     let ws = env_text("OVERBRIDGE_NAME").filter(|name| !name.is_empty());
-    let inner = Box::new(InProcess::new(meta_dir(), commands, child).with_history(history));
+    let inner =
+        Box::new(InProcess::new(meta_dir(), commands, child, vocabulary).with_history(history));
 
     run_stdio(Box::new(crate::record::Recorded::new(
         inner,
+        meta_dir(),
+        ws,
+    )))
+}
+
+/// `run_child` for a binary with no providers: it serves no command in process, so none is judged
+/// without the providers' vocabulary.
+///
+/// # Errors
+/// As `run_stdio`.
+pub fn run_forwarding() -> Result<(), ServeError> {
+    let child = Box::new(Subprocess::new(ob_program()));
+    let ws = env_text("OVERBRIDGE_NAME").filter(|name| !name.is_empty());
+
+    run_stdio(Box::new(crate::record::Recorded::new(
+        child,
         meta_dir(),
         ws,
     )))

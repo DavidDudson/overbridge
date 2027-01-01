@@ -110,6 +110,7 @@ fn run_case(state: &str, case: &Value) {
         cwd: root.clone(),
         root,
         name,
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
     let (exit, printed) = review(&env, &args);
 
@@ -164,6 +165,7 @@ fn every_recorded_panel_prints_what_typescript_printed() {
             cwd: root.clone(),
             root: root.clone(),
             name: None,
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
         let (exit, printed) = review(
             &env,
@@ -193,6 +195,7 @@ fn a_flag_or_word_that_does_not_fit_is_left_to_typescript() {
         cwd: root.clone(),
         root,
         name: None,
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
 
     for args in [
@@ -237,6 +240,7 @@ fn a_toggle_naming_a_hold_acts_only_on_that_hold(
         cwd: root.clone(),
         root,
         name: None,
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
     let args = ["toggle", "1", "--drop", "--ws", "w", "--at", at].map(str::to_owned);
 
@@ -256,6 +260,7 @@ fn under_an_agent_a_toggle_is_left_to_typescript_which_refuses_it() {
         cwd: root.clone(),
         root,
         name: None,
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let mut io = Io {

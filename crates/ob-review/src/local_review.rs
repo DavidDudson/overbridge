@@ -13,6 +13,7 @@ fn clear_mark(env: &Env, now_ms: u64, flags: &[&str]) -> ob_localreview::Reply {
     ob_localreview::run(
         &argv,
         &ob_localreview::Env {
+            vocabulary: env.vocabulary,
             root: &env.root,
             meta: &env.meta(),
             name: env.name.as_deref(),

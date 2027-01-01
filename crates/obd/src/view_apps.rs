@@ -32,6 +32,7 @@ pub(crate) fn config_of(
         root: root.to_path_buf(),
         cwd: root.to_path_buf(),
         name: None,
+        vocabulary: crate::providers::PROVIDERS.vocabulary(),
     };
     let owner = ob_cli::repos::owner_of(&env, layers.to_json(), repo)
         .ok_or_else(|| "cannot read the repo registry".to_owned())?;
@@ -42,7 +43,11 @@ pub(crate) fn config_of(
 
 /// The root config's layers, or why they do not load.
 pub(crate) fn root_layers(root: &Path) -> Result<RootLayers, String> {
-    load_root_layers(&root.join("config.yml")).map_err(|why| why.to_string())
+    load_root_layers(
+        &root.join("config.yml"),
+        crate::providers::PROVIDERS.vocabulary(),
+    )
+    .map_err(|why| why.to_string())
 }
 
 /// The ids `repo` of `ws` holds an app record for; a browser panel's record (`@...`) is not an app.

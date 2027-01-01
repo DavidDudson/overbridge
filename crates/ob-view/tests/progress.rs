@@ -62,7 +62,7 @@ fn progress_of(meta: &Path, agent_state: Option<&str>) -> Result<Value, String> 
     let view = |path: &str| {
         let settings = Settings {
             tops: held_tops(meta),
-            ..Settings::of(&Value::Null)
+            ..Settings::of(&Value::Null, ob_provider_all::PROVIDERS.vocabulary())
         };
 
         view_with(meta, path, probe(), &settings, &|_| Facts::default())
@@ -384,7 +384,7 @@ fn steps_of_label(label: &str, local: &Value) -> Result<Value, String> {
             {"repo": "r", "id": "7", "title": "t", "labels": [label]},
             {"repo": "other", "id": "7", "title": "t", "labels": ["spike"]}
         ]}))),
-        ..Settings::of(&Value::Null)
+        ..Settings::of(&Value::Null, ob_provider_all::PROVIDERS.vocabulary())
     };
     let probe = Probe {
         now_ms: NOW,

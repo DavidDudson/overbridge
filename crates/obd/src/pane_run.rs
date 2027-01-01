@@ -37,6 +37,7 @@ impl PaneHandle {
                 root: root.to_path_buf(),
                 cwd: root.to_path_buf(),
                 name: None,
+                vocabulary: crate::providers::PROVIDERS.vocabulary(),
             },
             own: vec![program.to_string_lossy().into_owned()],
             notes: Arc::new(Mutex::new(StageNotes::new(

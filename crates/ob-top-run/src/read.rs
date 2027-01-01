@@ -143,7 +143,7 @@ impl<'sys> System<'sys> {
     pub fn new(env: &'sys Env, tops: Tops<'sys>) -> Self {
         Self {
             env,
-            root: RefCell::new(RootCache::new(env.root.join("config.yml"))),
+            root: RefCell::new(RootCache::new(env.root.join("config.yml"), env.vocabulary)),
             tops,
         }
     }

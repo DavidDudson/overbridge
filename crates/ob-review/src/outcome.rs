@@ -212,7 +212,7 @@ fn run_id(plan: &Value) -> Option<String> {
 
 /// Whether the repo at `top` records its panels (`review.record`, true unless its config says no). None when the config does not load.
 pub(super) fn records(env: &Env, top: &str) -> Option<bool> {
-    let layers = ob_config::load_root_layers(&env.root.join("config.yml")).ok()?;
+    let layers = ob_config::load_root_layers(&env.root.join("config.yml"), env.vocabulary).ok()?;
     let name = Path::new(top).file_name()?.to_str()?;
     let config = ob_config::load_config_file(
         &Path::new(top).join("overbridge.yml"),

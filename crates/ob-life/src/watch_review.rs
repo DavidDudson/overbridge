@@ -53,7 +53,7 @@ fn repo_of(root: &Path) -> impl Fn(&str) -> Option<String> {
 
 /// The root `review-env` block.
 fn config_of(ctx: &Ctx<'_>) -> Result<ReviewEnvConfig, Failure> {
-    let layers = ob_cli::load_root_layers(&ctx.env.root.join("config.yml"))
+    let layers = ob_cli::load_root_layers(&ctx.env.root.join("config.yml"), ctx.env.vocabulary)
         .map_err(|error| Failure::say(error.to_string()))?;
 
     serde_json::from_value(

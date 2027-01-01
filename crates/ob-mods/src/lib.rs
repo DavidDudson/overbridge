@@ -16,6 +16,7 @@ mod shadow;
 mod update;
 mod upgrade;
 
+use ob_shellview::Vocabulary;
 use std::path::PathBuf;
 
 use crate::args::parse;
@@ -48,6 +49,7 @@ pub struct Ctx {
     pub version: String,
     /// Milliseconds since the epoch.
     pub now_ms: u64,
+    pub vocabulary: Vocabulary,
 }
 
 #[derive(Clone, Copy)]
@@ -64,7 +66,8 @@ impl std::fmt::Debug for Io<'_> {
 
 fn root_settings(ctx: &Ctx) -> Res<(PathBuf, bool)> {
     let file = ctx.root.join("config.yml");
-    let layers = ob_config::load_root_layers(&file).map_err(|err| Fail(err.to_string()))?;
+    let layers =
+        ob_config::load_root_layers(&file, ctx.vocabulary).map_err(|err| Fail(err.to_string()))?;
     let json = layers.to_json();
     let configured = json.get("modsDir").and_then(serde_json::Value::as_str);
     let enabled = json

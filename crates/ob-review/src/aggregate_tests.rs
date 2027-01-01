@@ -161,6 +161,7 @@ fn folder(scope: bool) -> (tempfile::TempDir, Env, PathBuf) {
         root: root.path().to_path_buf(),
         cwd: root.path().to_path_buf(),
         name: Some("alpha".to_owned()),
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
 
     if scope {

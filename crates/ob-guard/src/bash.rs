@@ -307,13 +307,28 @@ fn post_refusal(
     }
 
     crate::gh_write::posts_comment(cmd, vocabulary)
-        .then(|| comment_refusal(ctx, crate::gh_write::named_repos(cmd, vocabulary)))
+        .then(|| {
+            comment_refusal(
+                ctx,
+                crate::gh_write::named_repos(cmd, vocabulary),
+                vocabulary,
+            )
+        })
         .flatten()
 }
 
 /// Why the workspace's repos or a repo named outright refuse a posted comment, if one does.
-pub(crate) fn comment_refusal(ctx: &crate::tools::Ctx, named: Vec<String>) -> Option<&'static str> {
-    ob_config::comment_mode(&ctx.root, ctx.repos.iter().flatten().cloned().chain(named)).refusal()
+pub(crate) fn comment_refusal(
+    ctx: &crate::tools::Ctx,
+    named: Vec<String>,
+    vocabulary: Vocabulary,
+) -> Option<&'static str> {
+    ob_config::comment_mode(
+        &ctx.root,
+        ctx.repos.iter().flatten().cloned().chain(named),
+        vocabulary,
+    )
+    .refusal()
 }
 
 /// Raw `gh` calls a native command answers, unless `gh-bulk.nudge` is off: refused on the next

@@ -567,7 +567,8 @@ fn with_generated_secret(cfg: &WebhookConfig, mut wiring: Wiring) -> Wiring {
 pub async fn start_for(cfg: &crate::daemon::Config, core: Arc<Core>) -> Option<Receiver> {
     cfg.watch.as_ref()?;
     let file = cfg.root.join(ob_config::ROOT_CONFIG_FILE);
-    let layers = match ob_config::load_root_layers(&file) {
+    let layers = match ob_config::load_root_layers(&file, crate::providers::PROVIDERS.vocabulary())
+    {
         Ok(label) => label,
         Err(err) => {
             tracing::warn!(

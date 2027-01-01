@@ -49,7 +49,7 @@ pub(crate) fn specs(env: &Env) -> Result<Vec<Spec>, SpecError> {
     if !file.is_file() && !ob_config::app_settings_file(&file).is_file() {
         return Ok(Vec::new());
     }
-    let layers = load_root_layers(&file).map_err(SpecError::Load)?;
+    let layers = load_root_layers(&file, env.vocabulary).map_err(SpecError::Load)?;
     let Some(list) = layers.to_json().get("decorators") else {
         return Ok(Vec::new());
     };
@@ -323,6 +323,7 @@ mod tests {
             root: dir.path().to_path_buf(),
             cwd: dir.path().to_path_buf(),
             name: None,
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
 
         (dir, env)

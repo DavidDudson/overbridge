@@ -9,6 +9,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ob_fs::{Pace as _, SystemPace};
 use ob_hook::dispatch::{Route, route};
+use ob_hook::providers::PROVIDERS;
 use ob_hook::{Env, Ports, Timer, run};
 use obd_client::{CallOptions, Client, NotifyOptions};
 use serde_json::Value;
@@ -106,7 +107,9 @@ fn inbox_wait(env: &Env, args: &[String]) -> ExitCode {
 
 /// `ob-hook permission-gate`: the `PermissionRequest` hook that routes a prompt to the @requests inbox.
 fn permission_gate(env: &Env) -> ExitCode {
-    let Ok(layers) = ob_config::load_root_layers(&env.root.join("config.yml")) else {
+    let Ok(layers) =
+        ob_config::load_root_layers(&env.root.join("config.yml"), PROVIDERS.vocabulary())
+    else {
         return ExitCode::SUCCESS;
     };
     let settings = ob_hook::permission_gate::Settings::from_json(&layers.to_json()["request"]);

@@ -142,8 +142,8 @@ fn target(env: &Env, host: &dyn Host, ws: &str, words: &Words<'_>) -> Result<Tar
 /// `pr-artifacts` of the repo's config: its own file under the root layers.
 fn enabled(env: &Env, ws: &str, repo: &str, slug: &str) -> Result<bool, Refusal> {
     let broken = |why: &dyn std::fmt::Display| Refusal(why.to_string());
-    let layers =
-        ob_config::load_root_layers(&env.root.join("config.yml")).map_err(|why| broken(&why))?;
+    let layers = ob_config::load_root_layers(&env.root.join("config.yml"), env.vocabulary)
+        .map_err(|why| broken(&why))?;
     let config = ob_config::load_config_file(
         &env.root.join(ws).join(repo).join(ob_config::CONFIG_FILE),
         Some(repo),

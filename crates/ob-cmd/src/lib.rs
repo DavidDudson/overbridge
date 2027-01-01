@@ -76,7 +76,7 @@ pub fn comment_mode(env: &Env, under_agent: bool) -> CommentMode {
         .and_then(|ws| state.get("workspaces")?.get(ws)?.get("repos")?.as_object())
         .map_or_default(|repos| repos.keys().cloned().collect::<Vec<_>>());
 
-    ob_config::comment_mode(&env.root, &repos)
+    ob_config::comment_mode(&env.root, &repos, env.vocabulary)
 }
 
 /// Why an agent may post no comment from this workspace, if it may not.

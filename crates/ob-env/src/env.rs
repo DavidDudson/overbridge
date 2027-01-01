@@ -1,5 +1,6 @@
 //! Where the root, the current workspace and the working folder come from.
 
+use ob_shellview::Vocabulary;
 use std::ffi::OsStr;
 use std::io::ErrorKind;
 use std::path::{Component, Path, PathBuf};
@@ -15,13 +16,19 @@ pub struct Env {
     pub cwd: PathBuf,
     /// The workspace this process is bound to: `OVERBRIDGE_NAME`, else the folder under the root.
     pub name: Option<String>,
+    /// The tool names of the providers this binary links: a root config load judges `request.allow` by them.
+    pub vocabulary: Vocabulary,
 }
 
 impl Env {
     /// The context from variable lookups `get` and the working folder `cwd`.
     ///
     /// A relative root is under `cwd`, an empty root or name is unset. None only when there is no root and no `HOME`.
-    pub fn from_vars(get: impl Fn(&str) -> Option<String>, cwd: PathBuf) -> Option<Self> {
+    pub fn from_vars(
+        get: impl Fn(&str) -> Option<String>,
+        cwd: PathBuf,
+        vocabulary: Vocabulary,
+    ) -> Option<Self> {
         let env_root = get("OVERBRIDGE_ROOT")
             .filter(|root| !root.is_empty())
             .map(|root| cwd.join(root));
@@ -35,13 +42,22 @@ impl Env {
             _ => workspace_of(&root, &cwd),
         };
 
-        Some(Self { root, cwd, name })
+        Some(Self {
+            root,
+            cwd,
+            name,
+            vocabulary,
+        })
     }
 
     /// The context of this process.
     #[must_use]
-    pub fn from_process() -> Option<Self> {
-        Self::from_vars(|key| std::env::var(key).ok(), std::env::current_dir().ok()?)
+    pub fn from_process(vocabulary: Vocabulary) -> Option<Self> {
+        Self::from_vars(
+            |key| std::env::var(key).ok(),
+            std::env::current_dir().ok()?,
+            vocabulary,
+        )
     }
 
     /// `<root>/.overbridge`.
@@ -138,6 +154,7 @@ mod tests {
                     .map(|(_, value)| value.clone())
             },
             PathBuf::from(cwd),
+            ob_provider_all::PROVIDERS.vocabulary(),
         )
     }
 

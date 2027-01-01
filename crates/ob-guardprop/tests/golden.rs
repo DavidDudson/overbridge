@@ -136,6 +136,7 @@ fn the_served_words_print_what_typescript_printed() -> Res<()> {
         let config = dir.path().join("config.yml");
         let before = snapshot(dir.path())?;
         let env = Env {
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
             meta: &meta,
             config_file: &config,
             now_ms: golden.now,

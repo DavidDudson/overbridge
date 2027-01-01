@@ -1210,6 +1210,7 @@ fn filed(world: &World, ws: &str, id: &str) -> Option<String> {
         root: world.root.clone(),
         cwd: world.root.clone(),
         name: None,
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
     let dir = world.root.join(ws).join("app");
     let (mut out, mut err) = (Vec::new(), Vec::new());

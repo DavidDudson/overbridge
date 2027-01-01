@@ -37,8 +37,7 @@ pub(crate) fn run(
         .and_then(|text| ob_config::parse_yaml(&text, "config.yml").ok())
         .unwrap_or(serde_json::Value::Null);
 
-    let mut settings = Settings::of(&config);
-    settings.vocabulary = Some(providers.vocabulary());
+    let mut settings = Settings::of(&config, providers.vocabulary());
     if settings.working_hours.is_some() {
         settings.offset_min = ob_history_native::local_offset_min();
     }
@@ -77,6 +76,7 @@ mod tests {
             cwd: root.clone(),
             root,
             name: None,
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let exit = run(

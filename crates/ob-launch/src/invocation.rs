@@ -1,5 +1,6 @@
 //! What starts a workspace's agent. Its tests replay the frozen recording `tests/golden/agent-invocation.json`.
 
+use ob_shellview::Vocabulary;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
@@ -145,7 +146,7 @@ fn launch_of_workspace(
     agent: &str,
     role: LaunchRole,
 ) -> Result<AgentLaunch, Failure> {
-    let layers = load_root_layers(&site.env.root.join("config.yml"))
+    let layers = load_root_layers(&site.env.root.join("config.yml"), site.env.vocabulary)
         .map_err(|fault| Failure::say(fault.to_string()))?;
     let root: Option<AgentLaunch> = layers
         .to_json()
@@ -178,7 +179,7 @@ pub fn agent_settings(env: &ob_env::Env, ws: &str) -> Result<Option<AgentSetting
     if agent_of(&record)? != "claude" {
         return Ok(None);
     }
-    let parsed = load_root_layers(&env.root.join("config.yml"))
+    let parsed = load_root_layers(&env.root.join("config.yml"), env.vocabulary)
         .map_err(|fault| Failure::say(fault.to_string()))?;
     let layers = &parsed.json_for_repo(first_repo(&record));
     let root: Option<AgentLaunch> = layers
@@ -198,7 +199,7 @@ pub fn agent_settings(env: &ob_env::Env, ws: &str) -> Result<Option<AgentSetting
 }
 
 fn orchestrator_settings(env: &ob_env::Env) -> Result<AgentSettings, Failure> {
-    let parsed = load_root_layers(&env.root.join("config.yml"))
+    let parsed = load_root_layers(&env.root.join("config.yml"), env.vocabulary)
         .map_err(|fault| Failure::say(fault.to_string()))?;
 
     Ok(orchestrator_layers(
@@ -224,7 +225,7 @@ pub fn mcp_json(site: &mut Site<'_>) -> String {
 
 /// Adds the browser panel's `DevTools` server when the root config's `guard.browser-mcp` is on.
 fn workspace_mcp_json(site: &mut Site<'_>) -> String {
-    let layers = load_root_layers(&site.env.root.join("config.yml")).ok();
+    let layers = load_root_layers(&site.env.root.join("config.yml"), site.env.vocabulary).ok();
     let browser = layers
         .as_ref()
         .and_then(|found| found.to_json().pointer("/guard/browserMcp"))
@@ -329,13 +330,18 @@ fn git_in(env: &Vars, dir: &Path, args: &[&str]) -> Option<String> {
 }
 
 /// A repo whose config fails to load is left out, so its hooks run as written.
-fn loaded_repo_configs(root: &Path, ws: &str, repos: &[String]) -> Vec<(PathBuf, Value)> {
+fn loaded_repo_configs(
+    root: &Path,
+    ws: &str,
+    repos: &[String],
+    vocabulary: Vocabulary,
+) -> Vec<(PathBuf, Value)> {
     repos
         .iter()
         .filter_map(|repo| {
             let dir = root.join(ws).join(repo);
 
-            repo_config(root, &dir, repo)
+            repo_config(root, &dir, repo, vocabulary)
                 .ok()
                 .map(|config| (dir, config))
         })
@@ -411,7 +417,7 @@ fn settings_file(
             .join(format!("{ws}.settings.json")));
     }
     let files = SiteFiles::of(site.var);
-    let site = files.site(&site.env.root, start);
+    let site = files.site(&site.env.root, start, site.env.vocabulary);
 
     scaffold_plugins(&site, &|text| warned.borrow_mut().push(text.to_owned()))
         .map_err(|fault| Failure::say(fault.to_string()))
@@ -426,11 +432,16 @@ pub(crate) fn hyperlink_default(inherited: &Vars) -> (String, String) {
 }
 
 /// A review agent runs no git hook; any other runs the repo's own through the forwarding scripts.
-fn git_env(at: &GitSite<'_>, review: bool, repos: &[String], seen: &Vars) -> Result<Vars, Failure> {
+fn git_env(
+    at: &GitSite<'_>,
+    (review, vocabulary): (bool, Vocabulary),
+    repos: &[String],
+    seen: &Vars,
+) -> Result<Vars, Failure> {
     if review {
         return Ok(hooks_off_env(seen));
     }
-    let configs = loaded_repo_configs(at.root, at.ws, repos);
+    let configs = loaded_repo_configs(at.root, at.ws, repos, vocabulary);
     let hooks: Vec<PreCommit<'_>> = configs
         .iter()
         .map(|(dir, config)| PreCommit {
@@ -482,7 +493,7 @@ pub fn invoke(
         _ => None,
     };
     let spec = match only {
-        Some(repo) => repo_config(&root, &folder.join(repo), repo)
+        Some(repo) => repo_config(&root, &folder.join(repo), repo, site.env.vocabulary)
             .map_err(|fault| Failure::say(fault.to_string()))
             .map(|config| Spec::from_config(&config))?,
         None => None,
@@ -538,7 +549,7 @@ pub fn invoke(
         own: &own,
         screen: ob_proc::next_major(),
     };
-    env.extend(git_env(&at, review, &repos, &seen)?);
+    env.extend(git_env(&at, (review, site.env.vocabulary), &repos, &seen)?);
     env.insert("OVERBRIDGE_NAME".to_owned(), ws.to_owned());
     env.insert("OVERBRIDGE_ROOT".to_owned(), root.display().to_string());
     env.extend(scratch_env(&root, ws).map_err(|fault| io_failure(&fault))?);

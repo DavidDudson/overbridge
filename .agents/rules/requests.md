@@ -7,7 +7,7 @@ paths:
   - "crates/ob-propose-ui/**"
 ---
 
-- Keep the hard deny list in `crates/ob-request-policy`; `tests/golden.json` replays the recorded verdicts. Entries in `request.allow` must pass `programVerdict` at config parse.
+- Keep the hard deny list in `crates/ob-request-policy`; `tests/golden.json` replays the recorded verdicts. Entries in `request.allow` must pass `programVerdict` at config parse. A program a provider owns is a fact of its `ob-provider-*` crate, unowned names stay in `PROGRAMS`, and the list is every registered provider's, active or not: never judge with an empty vocabulary. Refuse a program providers only require a check for from the next major.
 - Keep `reaches` and `undo` agent-written: never derive them from policy, always label them unverified, and leave them out of the digest.
 - Take a denial note only from the person deciding (`request-deny`'s `note`), keep it on the record as one capped line, leave it out of audit and history, and give it to the agent with the denial (request reply and permission prompt).
 - Treat sudo as `manual`: show it, never run it.

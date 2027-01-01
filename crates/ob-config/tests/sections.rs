@@ -116,7 +116,12 @@ fn a_resolved_config_drops_a_repo_files_release_block() {
         "config.yml",
     )
     .unwrap_or_default();
-    let layers = root_layers_from(Some(&root), "config.yml").expect("root layers");
+    let layers = root_layers_from(
+        Some(&root),
+        "config.yml",
+        ob_provider_all::PROVIDERS.vocabulary(),
+    )
+    .expect("root layers");
     let repo = parse_yaml("release:\n  workflow: evil.yml\n", "overbridge.yml").unwrap_or_default();
 
     let got = resolve_config(Some(&repo), Some("web"), "overbridge.yml", &layers, None)
@@ -263,7 +268,12 @@ fn the_schema_fragment_names_each_section_with_reload_and_scope() {
 fn a_resolved_config_carries_the_linked_sections_through() {
     let root =
         parse_yaml("checkq:\n  history:\n    kept-runs: 7\n", "config.yml").unwrap_or_default();
-    let layers = root_layers_from(Some(&root), "config.yml").expect("root layers");
+    let layers = root_layers_from(
+        Some(&root),
+        "config.yml",
+        ob_provider_all::PROVIDERS.vocabulary(),
+    )
+    .expect("root layers");
     let repo =
         parse_yaml("checkq:\n  cache:\n    kept-passes: 5\n", "overbridge.yml").unwrap_or_default();
 

@@ -78,6 +78,7 @@ fn play_with(case: &Value, extra: &[&'static str]) -> Played {
         cwd: root.clone(),
         root,
         name: Some("rv1".to_owned()),
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
     let calls = RefCell::new(Vec::new());
     let posts = Cell::new(0_usize);
@@ -311,6 +312,7 @@ fn under_an_agent_post_and_approve_are_left_to_typescript_which_refuses_them() {
         cwd: root.clone(),
         root,
         name: Some("rv1".to_owned()),
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
 
     for word in ["post", "approve"] {

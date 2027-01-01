@@ -58,8 +58,8 @@ pub struct Config {
 /// # Errors
 /// The root config is invalid or unreadable. The caller blocks: the guard fails closed.
 pub fn load(config: &Path, providers: Registry) -> Result<Config, LoadError> {
-    let layers =
-        ob_config::load_root_layers(config)?.with_require_check(&providers.require_check());
+    let layers = ob_config::load_root_layers(config, providers.vocabulary())?
+        .with_require_check(&providers.require_check());
 
     decode_layers(layers.to_json()).ok_or(LoadError::NoGuardBlock)
 }

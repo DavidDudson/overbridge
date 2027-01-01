@@ -32,7 +32,7 @@ pub fn resolve(env: &Env, git: &dyn Git, path: Option<&str>) -> Option<Value> {
         (given.join("overbridge.yml"), given)
     };
     let repo = repo_of(&env.root, &folder);
-    let layers = load_root_layers(&env.root.join("config.yml")).ok()?;
+    let layers = load_root_layers(&env.root.join("config.yml"), env.vocabulary).ok()?;
 
     // an owner layer applies by the repo's registered remote, which lives in repos.toml
     let owner = match repo.as_deref() {

@@ -94,6 +94,7 @@ fn on_site<Out>(
         root: root.to_path_buf(),
         cwd: root.to_path_buf(),
         name: None,
+        vocabulary: crate::providers::PROVIDERS.vocabulary(),
     };
     let own = crate::export_run::ob_program()
         .to_string_lossy()

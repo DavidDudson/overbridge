@@ -800,10 +800,14 @@ fn stop_block(call: &Hook<'_>, ports: &Ports<'_>) -> Option<Reply> {
     let reason = if first && take_compact_restart(meta, ws, now) {
         COMPACT_RESTART_REASON.to_owned()
     } else if first && asked.is_some() {
-        let review = env
-            .name
-            .as_deref()
-            .is_none_or(|name| ob_guard::ship_ask::needs_review(&env.root, meta, name));
+        let review = env.name.as_deref().is_none_or(|name| {
+            ob_guard::ship_ask::needs_review(
+                &env.root,
+                meta,
+                name,
+                crate::providers::PROVIDERS.vocabulary(),
+            )
+        });
 
         let reason = if review {
             ASK_TOOL_REASON

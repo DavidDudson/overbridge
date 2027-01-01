@@ -35,6 +35,7 @@ fn sync(world: &World, repo: &str) -> Res<(i32, String)> {
         root: world.root.clone(),
         cwd: world.root.clone(),
         name: None,
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
     let words: Vec<String> = ["explore", "sync", repo].map(str::to_owned).to_vec();
     let (mut out, mut err) = (Vec::new(), Vec::new());

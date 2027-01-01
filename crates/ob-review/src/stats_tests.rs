@@ -50,6 +50,7 @@ fn stats_print_what_typescript_printed() {
         root: root.path().to_path_buf(),
         cwd: root.path().to_path_buf(),
         name: None,
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
 
     for case in golden["cases"].as_array().expect("cases") {

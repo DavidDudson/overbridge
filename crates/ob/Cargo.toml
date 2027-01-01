@@ -27,6 +27,7 @@ ob-provider-copilot = { path = "../ob-provider-copilot" }
 ob-provider-coderabbit = { path = "../ob-provider-coderabbit" }
 ob-provider-git-hooks = { path = "../ob-provider-git-hooks" }
 ob-provider = { path = "../ob-provider" }
+ob-shellview = { path = "../ob-shellview" }
 anyhow.workspace = true
 ob-armada = { path = "../ob-armada" }
 ob-automation = { path = "../ob-automation" }
@@ -71,7 +72,6 @@ serde_json.workspace = true
 
 [dev-dependencies]
 ob-provider-all = { path = "../ob-provider-all" }
-ob-shellview = { path = "../ob-shellview" }
 ob-config = { path = "../ob-config" }
 ob-guard = { path = "../ob-guard" }
 assert_cmd.workspace = true

@@ -32,7 +32,7 @@ pub(crate) use ob_launch::{claude_config, non_empty};
 
 /// The agent the root config runs for a new workspace.
 fn default_agent(ctx: &Ctx<'_>) -> Result<String, Failure> {
-    let layers = ob_cli::load_root_layers(&ctx.env.root.join("config.yml"))
+    let layers = ob_cli::load_root_layers(&ctx.env.root.join("config.yml"), ctx.env.vocabulary)
         .map_err(|fault| Failure::say(fault.to_string()))?;
 
     Ok(layers

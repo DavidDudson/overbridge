@@ -1,6 +1,7 @@
 //! The ship-ask rule.
 //!
 //! An `AskUserQuestion` asking to ship, push or open the PR is refused in a workspace with no PR and no pending local review.
+use ob_shellview::Vocabulary;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
@@ -13,7 +14,7 @@ pub const SHIP_ASK_REASON: &str = "Do not ask whether to ship, push or open the 
 pub const SHIP_DIRECT_REASON: &str = "Do not ask whether to ship, push or open the PR. This workspace needs no local review: commit and ship it with the `ship-pr` skill. Use AskUserQuestion only for something else.";
 
 #[must_use]
-pub fn needs_review(root: &Path, meta: &Path, ws: &str) -> bool {
+pub fn needs_review(root: &Path, meta: &Path, ws: &str, vocabulary: Vocabulary) -> bool {
     let repos = std::fs::read_to_string(meta.join("state.json"))
         .ok()
         .and_then(|text| serde_json::from_str::<Value>(&text).ok())
@@ -28,7 +29,7 @@ pub fn needs_review(root: &Path, meta: &Path, ws: &str) -> bool {
         })
         .unwrap_or_default();
 
-    ob_config::needs_local_review(root, repos)
+    ob_config::needs_local_review(root, repos, vocabulary)
 }
 
 static SHIP_WORDS: LazyLock<Regex> = LazyLock::new(|| {

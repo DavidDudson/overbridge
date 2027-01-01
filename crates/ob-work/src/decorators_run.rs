@@ -816,6 +816,7 @@ mod tests {
             root: PathBuf::from("/r"),
             cwd: PathBuf::from("/c"),
             name: Some("ws".to_owned()),
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
         let host = Host {
             alive: |_| true,

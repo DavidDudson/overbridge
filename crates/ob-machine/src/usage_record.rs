@@ -4,6 +4,7 @@
 //! `<meta>/usage-history`, plus Claude's usage limits when the statusline wrote new ones. Off Linux
 //! the machine cannot be read, so nothing is recorded.
 
+use ob_shellview::Vocabulary;
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::Write as _;
@@ -591,8 +592,8 @@ pub fn record_usage(snapshot: &usage::Snapshot, deps: &RecordDeps<'_>) -> std::i
 
 /// The recording interval: `perf.usage-interval-seconds` of the root config (60 s by default), never under a pass.
 #[must_use]
-pub fn interval_ms(root: &Path) -> f64 {
-    let configured = ob_config::load_root_layers(&root.join("config.yml"))
+pub fn interval_ms(root: &Path, vocabulary: Vocabulary) -> f64 {
+    let configured = ob_config::load_root_layers(&root.join("config.yml"), vocabulary)
         .ok()
         .and_then(|line| {
             line.to_json()
@@ -873,21 +874,30 @@ mod tests {
     #[test]
     fn the_interval_comes_from_the_root_config_and_never_undercuts_a_pass() {
         let dir = tempfile::tempdir().unwrap();
-        assert_eq!(interval_ms(dir.path()).to_bits(), 60_000.0_f64.to_bits());
+        assert_eq!(
+            interval_ms(dir.path(), ob_provider_all::PROVIDERS.vocabulary()).to_bits(),
+            60_000.0_f64.to_bits()
+        );
 
         fs::write(
             dir.path().join("config.yml"),
             "perf:\n  usage-interval-seconds: 5\n",
         )
         .unwrap();
-        assert_eq!(interval_ms(dir.path()).to_bits(), 10_000.0_f64.to_bits());
+        assert_eq!(
+            interval_ms(dir.path(), ob_provider_all::PROVIDERS.vocabulary()).to_bits(),
+            10_000.0_f64.to_bits()
+        );
 
         fs::write(
             dir.path().join("config.yml"),
             "perf:\n  usage-interval-seconds: 120\n",
         )
         .unwrap();
-        assert_eq!(interval_ms(dir.path()).to_bits(), 120_000.0_f64.to_bits());
+        assert_eq!(
+            interval_ms(dir.path(), ob_provider_all::PROVIDERS.vocabulary()).to_bits(),
+            120_000.0_f64.to_bits()
+        );
     }
 
     fn read_back(record: &impl Serialize) -> Record {

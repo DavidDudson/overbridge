@@ -1,5 +1,6 @@
 //! Every setting the Settings screen lists, with where each comes from, and the batch of changes it sends back.
 
+use ob_shellview::Vocabulary;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
@@ -489,9 +490,10 @@ pub fn read_settings(
     root_config: &Path,
     sections: &Registry,
     env: &dyn Fn(&str) -> Option<String>,
+    vocabulary: Vocabulary,
 ) -> Result<SettingsReport, ConfigError> {
     // Refuse to list a config that would not load.
-    let layers = load_root_layers(root_config)?;
+    let layers = load_root_layers(root_config, vocabulary)?;
 
     let file = root_config.display().to_string();
     let text = read_optional(root_config)

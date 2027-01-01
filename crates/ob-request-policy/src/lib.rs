@@ -6,6 +6,7 @@
 
 mod paths;
 
+use ob_shellview::Vocabulary;
 pub use paths::within;
 use paths::{basename, join, resolve};
 
@@ -82,23 +83,34 @@ pub fn argv_problem(argv: &[String]) -> Option<String> {
 
 const PRIVILEGE: [&str; 6] = ["sudo", "sudoedit", "doas", "su", "pkexec", "run0"];
 
-/// Program names by why they never run, whoever asks. Compared lower case, with a version suffix and `.exe` dropped.
+/// What decides which programs never run: the providers' names and whether the next major's refusals apply.
+#[derive(Clone, Copy, Debug)]
+pub struct Rules {
+    pub vocabulary: Vocabulary,
+    pub next_major: bool,
+}
+
+const INTERPRETER: &str = "an interpreter runs code the approval cannot show";
+const RUNNER: &str =
+    "a build or task runner runs code the repository defines. Use overbridge check";
+
+/// Program names no provider owns, by why they never run. Compared lower case, with a version suffix and `.exe` dropped.
 const PROGRAMS: [(&str, &str); 10] = [
     (
         "sh bash zsh dash ksh mksh fish csh tcsh ash rbash busybox nu pwsh elvish xonsh yash posh",
         "a shell interpreter runs text the approval cannot show",
     ),
     (
-        "python python2 python3 pypy pypy3 ruby perl php lua luajit node nodejs bun deno tclsh wish osascript awk gawk mawk nawk expect irb pry jshell groovy scala swift ghc runghc ocaml racket guile sbcl rscript julia tsx ts-node",
-        "an interpreter runs code the approval cannot show",
+        "python python2 python3 pypy pypy3 ruby perl php lua luajit deno tclsh wish osascript awk gawk mawk nawk expect irb pry jshell groovy scala swift ghc runghc ocaml racket guile sbcl rscript julia",
+        INTERPRETER,
     ),
     (
         "env xargs nohup timeout nice ionice setsid stdbuf time command builtin exec eval watch script chroot unshare nsenter strace ltrace gdb lldb parallel flock chrt taskset setpriv runuser systemd-run unbuffer entr direnv fakeroot proot bwrap firejail",
         "a wrapper launches another program, so the approval would not show what runs",
     ),
     (
-        "make gmake just npm npx pnpm pnpx yarn corepack cargo go gradle gradlew mvn mvnw nx turbo vitest jest tsc pytest rake bundle bundler cmake ninja meson task mise bazel buck2 pip pip3 poetry uv uvx pipx gem composer dotnet nix-shell",
-        "a build or task runner runs code the repository defines. Use overbridge check",
+        "make gmake just go gradle gradlew mvn mvnw pytest rake bundle bundler cmake ninja meson task mise bazel buck2 pip pip3 poetry uv uvx pipx gem composer dotnet nix-shell",
+        RUNNER,
     ),
     (
         "sed vi vim nvim view emacs nano ed ex less more man pico micro hx",
@@ -137,7 +149,16 @@ fn program_names(program: &str) -> [String; 2] {
     [plain, unversioned]
 }
 
-fn program_reason(program: &str) -> Option<&'static str> {
+/// Whether a provider puts `name` in the group that refuses with `why`.
+fn provided(name: &str, why: &str, rules: Rules) -> bool {
+    match why {
+        INTERPRETER => rules.vocabulary.is_request_interpreter(name),
+        RUNNER => rules.vocabulary.is_request_runner(name, rules.next_major),
+        _ => false,
+    }
+}
+
+fn program_reason(program: &str, rules: Rules) -> Option<&'static str> {
     let candidates = program_names(program);
 
     if candidates.iter().any(|name| name.starts_with("mkfs")) {
@@ -146,10 +167,10 @@ fn program_reason(program: &str) -> Option<&'static str> {
 
     PROGRAMS
         .iter()
-        .find(|(names, _why)| {
-            candidates
-                .iter()
-                .any(|name| names.split(' ').any(|known| known == name))
+        .find(|(names, why)| {
+            candidates.iter().any(|name| {
+                names.split(' ').any(|known| known == name) || provided(name, why, rules)
+            })
         })
         .map(|(_names, why)| *why)
 }
@@ -461,7 +482,7 @@ fn nix_verdict(args: &[String]) -> Verdict {
 
 /// Ignores paths. The config parser uses it too: an `allow` entry that fails here can never match.
 #[must_use]
-pub fn program_verdict(argv: &[String]) -> Verdict {
+pub fn program_verdict(argv: &[String], rules: Rules) -> Verdict {
     if let Some(malformed) = argv_problem(argv) {
         return deny(malformed);
     }
@@ -480,7 +501,7 @@ pub fn program_verdict(argv: &[String]) -> Verdict {
         );
     }
 
-    if let Some(reason) = program_reason(program) {
+    if let Some(reason) = program_reason(program, rules) {
         return deny(format!("{}: {reason}", basename(program)));
     }
     let [name, _unversioned] = program_names(program);
@@ -510,6 +531,7 @@ pub struct PolicyCtx<'ctx> {
     pub cwd: &'ctx str,
     pub real: &'ctx dyn Fn(&str) -> String,
     pub resolved: Option<&'ctx str>,
+    pub rules: Rules,
 }
 
 impl std::fmt::Debug for PolicyCtx<'_> {
@@ -740,14 +762,14 @@ fn candidate_reason(found: &str, ctx: &PolicyCtx<'_>) -> Option<String> {
 /// agent-written, so never runs.
 #[must_use]
 pub fn classify(argv: &[String], ctx: &PolicyCtx<'_>) -> Verdict {
-    let program = program_verdict(argv);
+    let program = program_verdict(argv, ctx.rules);
 
     if program != Verdict::Ok {
         return program;
     }
 
     if let Some(resolved) = ctx.resolved {
-        if let Some(reason) = program_reason(resolved) {
+        if let Some(reason) = program_reason(resolved, ctx.rules) {
             return deny(format!("{}: {reason}", basename(resolved)));
         }
 

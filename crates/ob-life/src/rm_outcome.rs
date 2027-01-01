@@ -98,7 +98,7 @@ pub(crate) fn ending_of(env: &Env, ws: &str, removal: &Removal<'_>) -> End {
         .ok()
         .and_then(|held| ob_config::parse_yaml(&held, "config.yml").ok())
         .unwrap_or(Value::Null);
-    let mut settings = Settings::of(&root);
+    let mut settings = Settings::of(&root, env.vocabulary);
 
     // an item's labels give its task type, as on the live card
     settings.worklist = work_list(obd).map(Arc::new);
