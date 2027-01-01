@@ -217,6 +217,19 @@ fn overridden(state: &State, slugs: &Slugs, row: &Value, key: &str) -> Option<bo
         .reduce(|held, next| held && next)
 }
 
+/// The workspace on the row's PR whose override says how it opens.
+fn opener<'a>(state: &'a State, slugs: &'a Slugs, row: &'a Value) -> Option<&'a str> {
+    holders(state, slugs, row)
+        .map(|(name, _, _)| name)
+        .chain(watching(state, row))
+        .find(|name| {
+            state
+                .workspaces
+                .get(*name)
+                .is_some_and(|workspace| workspace.overrides.contains_key(ob_config::PR_OPEN))
+        })
+}
+
 fn watching<'a>(state: &'a State, row: &'a Value) -> impl Iterator<Item = &'a str> {
     let number = row.get("number").and_then(Value::as_u64);
 
@@ -305,14 +318,7 @@ pub(crate) fn candidates(
                 _ if disarms => "disarm",
                 true => "automerge",
                 false if arms => "arm",
-                false
-                    if opens_on_green(
-                        root,
-                        holders(state, slugs, row).map(|(name, _, _)| name).next(),
-                        slugs,
-                        row,
-                    ) =>
-                {
+                false if opens_on_green(root, opener(state, slugs, row), slugs, row) => {
                     "ready-green"
                 }
                 false => return None,
@@ -612,6 +618,34 @@ mod tests {
         let verbs: Vec<&str> = found.iter().map(|candidate| candidate.verb).collect();
 
         assert_eq!(verbs, want);
+    }
+
+    #[test]
+    fn a_watched_draft_is_not_readied_when_its_workspace_overrides_to_draft() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let yaml = "defaults:\n  agent:\n    pr-open: ready-on-green\n";
+        std::fs::write(dir.path().join(ob_config::ROOT_CONFIG_FILE), yaml).expect("config");
+        let written = json!({
+            "version": 1,
+            "workspaces": { "w1": { "repos": {}, "overrides": { "agent.pr-open": "draft" } } },
+            "watching": { "me/app#1": {
+                "repo": "app", "slug": "me/app", "branch": "feat/a", "pr": 1, "ws": "w1",
+                "since": "2026-01-01T00:00:00Z", "noticedAt": "2026-01-01T00:00:00Z"
+            } }
+        });
+        std::fs::create_dir_all(dir.path().join(".overbridge")).expect("meta");
+        std::fs::write(
+            dir.path().join(".overbridge/state.json"),
+            written.to_string(),
+        )
+        .expect("state");
+        let state: State = serde_json::from_value(written).expect("state");
+        let mut draft = row("draft", json!(true));
+        draft["mergeState"] = json!("DRAFT");
+
+        let found = candidates(dir.path(), &state, &slugs(), &[draft], merging(false));
+
+        assert_eq!(found, vec![]);
     }
 
     #[rstest]

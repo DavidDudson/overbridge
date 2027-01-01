@@ -139,7 +139,16 @@ fn write(env: &Env, words: &[&str], agent: bool, out: &mut Said<'_>) -> Result<(
 
         return Err(Failure::say(USER_ONLY));
     }
-    let detail = update_state(&env.meta(), |state| change_in(state, ws, &change))?;
+    let detail = update_state(&env.meta(), |state| change_in(state, ws, &change)).inspect_err(
+        |failure| {
+            let why = match failure {
+                Failure::Message(text) => Some(text.as_str()),
+                Failure::Reported | Failure::Fallback => None,
+            };
+
+            audit.record(change.target(), false, why, out.err);
+        },
+    )?;
 
     audit.record(change.target(), true, Some(&detail), out.err);
     drop(writeln!(out.out, "{ws}: {} {detail}", change.target()));
@@ -239,6 +248,35 @@ mod tests {
             "{audit}"
         );
         assert!(!env.meta().join("state.json").exists());
+    }
+
+    #[test]
+    fn a_change_that_cannot_be_written_is_audited() {
+        let root = tempfile::tempdir().expect("a temporary folder");
+        let env = Env {
+            root: root.path().to_path_buf(),
+            cwd: root.path().to_path_buf(),
+            name: None,
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
+        };
+        std::fs::create_dir_all(env.meta()).expect("meta");
+        let state = r#"{"version":1,"workspaces":{}}"#;
+        std::fs::write(env.meta().join("state.json"), state).expect("state");
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let mut said = Said {
+            now_ms: 7,
+            out: &mut out,
+            err: &mut err,
+        };
+
+        let failed = write(&env, &["reset", "w9", "--all"], false, &mut said);
+
+        assert!(matches!(failed, Err(Failure::Message(_))));
+        let audit = std::fs::read_to_string(env.meta().join("history/w9.jsonl")).expect("audit");
+        assert!(
+            audit.contains(r#""action":"override-reset","target":"--all","ok":false"#),
+            "{audit}"
+        );
     }
 
     #[test]

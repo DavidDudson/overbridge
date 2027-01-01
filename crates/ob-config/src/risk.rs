@@ -170,11 +170,17 @@ impl Overrides {
             return Ok(Self::default());
         };
 
-        Ok(record
-            .fields()
-            .get("overrides")
-            .and_then(Value::as_object)
-            .map_or_else(Self::default, Self::new))
+        let Some(held) = record.fields().get("overrides") else {
+            return Ok(Self::default());
+        };
+
+        held.as_object()
+            .map(Self::new)
+            .ok_or_else(|| StateError::Shape {
+                at: format!("workspaces.{ws}.overrides"),
+                found: state_view::describe(Some(held)),
+                wanted: "a mapping",
+            })
     }
 
     /// The overrides for config read from `folder`: those of `bound`, the caller's own workspace, wherever the folder
@@ -365,6 +371,18 @@ mod tests {
         let read = Overrides::read(root.path(), Some("w1"));
 
         assert!(matches!(read, Err(StateError::Syntax(_))), "{read:?}");
+    }
+
+    #[test]
+    fn overrides_that_are_not_a_mapping_are_an_error() {
+        let root = tempfile::tempdir().expect("a temporary folder");
+        std::fs::create_dir_all(root.path().join(".overbridge")).expect("meta");
+        let state = r#"{"version":1,"workspaces":{"w1":{"repos":{},"overrides":["x"]}}}"#;
+        std::fs::write(root.path().join(".overbridge/state.json"), state).expect("state");
+
+        let read = Overrides::read(root.path(), Some("w1"));
+
+        assert!(matches!(read, Err(StateError::Shape { .. })), "{read:?}");
     }
 
     #[test]

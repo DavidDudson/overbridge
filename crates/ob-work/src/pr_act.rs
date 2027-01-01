@@ -954,7 +954,9 @@ fn act(
     let flag = args.get(2).copied();
 
     let worktree = match args.get(4..) {
-        Some(["--worktree", dir]) if matches!(*action, "automerge" | "ready-green" | "arm") => {
+        Some(["--worktree", dir])
+            if matches!(*action, "automerge" | "ready-green" | "arm" | "disarm") =>
+        {
             Some(std::path::PathBuf::from(dir))
         }
         _ => None,
@@ -1155,6 +1157,57 @@ mod tests {
         };
 
         assert_eq!(auto_merge_override(&env, &candidate), Ok(want));
+    }
+
+    #[test]
+    fn a_disarm_reads_the_override_through_the_worktree_it_is_given() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join(".overbridge")).unwrap();
+        let state = serde_json::json!({ "version": 1, "workspaces": { "w1": {
+            "repos": { "app": { "branch": "feat/a" } },
+            "overrides": { "agent.auto-merge": false }
+        } } });
+        std::fs::write(dir.path().join(".overbridge/state.json"), state.to_string()).unwrap();
+        let env = Env {
+            root: dir.path().to_path_buf(),
+            cwd: dir.path().to_path_buf(),
+            name: None,
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
+        };
+        let script = Script {
+            replies: vec![Reply {
+                code: 0,
+                stdout: String::new(),
+                stderr: String::new(),
+            }],
+            calls: RefCell::new(Vec::new()),
+        };
+        let worktree = dir.path().join("w1/app").display().to_string();
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+
+        run(
+            (&env, crate::testkit_bots::BOTS),
+            &script,
+            (&crate::NoServer, CI.runs),
+            &[
+                "disarm",
+                "me/app#7",
+                "--head",
+                "abc",
+                "--worktree",
+                &worktree,
+            ],
+            &mut Io {
+                now_ms: 1,
+                out: &mut out,
+                err: &mut err,
+            },
+        );
+
+        assert_eq!(
+            script.calls.into_inner(),
+            vec![vec!["pr", "merge", "7", "--disable-auto", "-R", "me/app"]]
+        );
     }
 
     fn text(value: &Value, key: &str) -> String {

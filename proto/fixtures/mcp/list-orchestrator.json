@@ -206,6 +206,26 @@
             }
           },
           {
+            "name": "override_ls",
+            "description": "A workspace's agent-risk settings, each marked inherited or override. Only the user can set or reset one.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "workspace": {
+                  "type": "string",
+                  "description": "Workspace name [string, e.g. \"ws1\"]"
+                }
+              },
+              "required": [
+                "workspace"
+              ],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": true
+            }
+          },
+          {
             "name": "start",
             "description": "Open a workspace for a work item (repo + id), a task with no item (repo + task + prompt) or a stack (repo + stack=true + ids, bottom first). Returns once its tab is open.",
             "inputSchema": {

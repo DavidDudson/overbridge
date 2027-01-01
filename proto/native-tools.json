@@ -346,6 +346,25 @@
       "description": "End a task. A failed task stays in the left count; a blocked one is listed apart."
     },
     {
+      "positionals": [
+        {
+          "name": "workspace",
+          "description": "Workspace name",
+          "required": true,
+          "example": "ws1"
+        }
+      ],
+      "flags": [],
+      "readOnly": true,
+      "scope": "any",
+      "tool": "override_ls",
+      "cli": [
+        "override",
+        "ls"
+      ],
+      "description": "A workspace's agent-risk settings, each marked inherited or override. Only the user can set or reset one."
+    },
+    {
       "positionals": [],
       "flags": [],
       "readOnly": true,
