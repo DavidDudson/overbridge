@@ -558,7 +558,7 @@
           "type": "boolean"
         },
         "state": {
-          "description": "The tracker's own name for where the item stands: a Jira status or a GitHub project\n`Status`. Absent when the item has none.",
+          "description": "The tracker's own name for where the item stands.",
           "type": [
             "string",
             "null"

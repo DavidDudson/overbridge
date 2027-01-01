@@ -826,10 +826,7 @@ mod tests {
     #[test]
     fn a_pane_has_a_row_for_each_key_it_takes_and_no_other() {
         let cases = [
-            (
-                Place::Work,
-                taken(true, work_takes),
-            ),
+            (Place::Work, taken(true, work_takes)),
             (Place::Reviews, taken(true, reviews_takes)),
             (
                 Place::Requests,
