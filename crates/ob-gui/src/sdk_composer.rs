@@ -3,8 +3,8 @@
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    App, Context, Entity, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce,
-    SharedString, Styled as _, WeakEntity, Window, div, px, rgb,
+    App, Context, Entity, Focusable as _, InteractiveElement as _, IntoElement, ParentElement as _,
+    RenderOnce, SharedString, Styled as _, WeakEntity, Window, div, px, rgb,
 };
 use gpui_component::IndexPath;
 use gpui_component::input::{IndentInline, InputEvent, TextareaState};
@@ -38,6 +38,10 @@ const MODES: [(&str, &str); 3] = [
 pub(super) struct Inputs {
     draft: Entity<TextareaState>,
     mode: Entity<select::State>,
+}
+
+pub(super) fn typing(inputs: &Inputs, window: &Window, cx: &App) -> bool {
+    inputs.draft.focus_handle(cx).is_focused(window)
 }
 
 fn options() -> Vec<SharedString> {
@@ -205,6 +209,31 @@ fn made(ws: &str, shell: &WeakEntity<Shell>, window: &mut Window, cx: &mut App) 
         .detach();
 
     Inputs { draft, mode }
+}
+
+/// The state lines of the box: the mode, what is queued and what the type-ahead offers.
+pub(super) fn facts(
+    inputs: Option<&Inputs>,
+    queued: &[String],
+    commands: &[SlashCommand],
+    cx: &App,
+) -> Vec<String> {
+    let Some(inputs) = inputs else {
+        return Vec::new();
+    };
+    // the picker's own choice, which is what it draws
+    let mode = inputs.mode.read(cx).selected_value();
+    let mode = mode.map(|words| format!("sdk-mode {words}"));
+    let found = completions(&inputs.draft.read(cx).value(), commands, SUGGESTED);
+
+    mode.into_iter()
+        .chain(next_row(queued).map(|next| format!("sdk-queued {next}")))
+        .chain(
+            found
+                .into_iter()
+                .map(|row| format!("sdk-command /{}", clean(&row.name))),
+        )
+        .collect()
 }
 
 #[derive(IntoElement)]

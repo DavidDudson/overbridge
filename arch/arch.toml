@@ -30,6 +30,7 @@ ob-automation = 3
 ob-armada = 4
 ob-artifacts = 5
 ob-cli = 5
+ob-schedules = 1
 ob-config-run = 4
 ob-decor-run = 5
 ob-diff-panel = 5
