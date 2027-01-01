@@ -12,6 +12,6 @@ pub mod serve;
 pub mod server;
 pub mod table;
 
-pub use app::{ServeError, run_child, run_forwarding, run_stdio};
+pub use app::{ServeError, ob_program, run_child, run_stdio};
 pub use native::{ServeHistory, from_files};
 pub use server::{Exec, Ran, Server, Spill, Who};

@@ -88,7 +88,8 @@ pub fn meta_dir() -> Option<PathBuf> {
 }
 
 /// An empty `OVERBRIDGE_OB` counts as unset.
-fn ob_program() -> OsString {
+#[must_use]
+pub fn ob_program() -> OsString {
     std::env::var_os(OB_VAR)
         .filter(|value| !value.is_empty())
         .unwrap_or_else(|| OsString::from(DEFAULT_OB))
@@ -157,20 +158,6 @@ pub fn run_child(
     let recorded = crate::record::Recorded::new(inner, meta_dir(), ws);
 
     run_stdio(Box::new(recorded), withheld)
-}
-
-/// `run_child` for a binary with no providers: it serves no command in process, so none is judged
-/// without the providers' vocabulary.
-///
-/// # Errors
-/// As `run_stdio`.
-pub fn run_forwarding() -> Result<(), ServeError> {
-    let child = Box::new(Subprocess::new(ob_program()));
-    let ws = env_text("OVERBRIDGE_NAME").filter(|name| !name.is_empty());
-
-    let recorded = crate::record::Recorded::new(child, meta_dir(), ws);
-
-    run_stdio(Box::new(recorded), std::collections::BTreeSet::new)
 }
 
 #[cfg(test)]
