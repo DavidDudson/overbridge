@@ -4,6 +4,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use ob_forge::Forge;
 use ob_git::{GitCall, run_git};
 use ob_prlist::{Bots, Check};
 use serde_json::Value;
@@ -78,6 +79,7 @@ pub fn locate(tree: &dyn Tree, root: &Path, worktree: Option<&Path>, repo: &str)
 #[derive(Clone, Copy)]
 pub struct Reads<'a> {
     pub bots: Bots,
+    pub forge: Forge,
     pub gh: &'a GhRead<'a>,
     pub tree: &'a dyn Tree,
     pub repo: &'a str,
@@ -307,7 +309,7 @@ fn open_threads(gh: &GhRead<'_>, repo: &str, number: u64) -> Result<Option<Strin
     Ok((open > 0).then(|| format!("{open} unresolved review thread(s)")))
 }
 
-fn failing(bots: Bots, rollup: &[Value]) -> Option<String> {
+fn failing((bots, forge): (Bots, Forge), rollup: &[Value]) -> Option<String> {
     let field = |row: &Value, key: &str| row.get(key).and_then(Value::as_str).map(str::to_owned);
     let checks: Vec<Check> = rollup
         .iter()
@@ -320,7 +322,7 @@ fn failing(bots: Bots, rollup: &[Value]) -> Option<String> {
             ..Check::default()
         })
         .collect();
-    let failed = ob_gh::failing_checks(bots, &checks);
+    let failed = (forge.failing_checks)(bots, &checks);
 
     (!failed.is_empty()).then(|| format!("failing check(s) on the head: {}", failed.join(", ")))
 }
@@ -371,6 +373,7 @@ pub fn found_blockers(reads: Reads<'_>, at: Option<&At>, pr: &Value) -> Vec<Stri
 fn looked_at(reads: Reads<'_>, at: Option<&At>, pr: &Value) -> Vec<Finding> {
     let Reads {
         bots,
+        forge,
         gh,
         tree,
         repo,
@@ -408,7 +411,7 @@ fn looked_at(reads: Reads<'_>, at: Option<&At>, pr: &Value) -> Vec<Finding> {
         .get("statusCheckRollup")
         .and_then(Value::as_array)
         .ok_or(ReadError::Missing("gh listed none"))
-        .map(|rollup| failing(bots, rollup));
+        .map(|rollup| failing((bots, forge), rollup));
 
     vec![
         Ok(changes),
@@ -419,7 +422,7 @@ fn looked_at(reads: Reads<'_>, at: Option<&At>, pr: &Value) -> Vec<Finding> {
 }
 
 fn head_checks(
-    bots: Bots,
+    (bots, forge): (Bots, Forge),
     gh: &GhRead<'_>,
     repo: &str,
     sha: &str,
@@ -436,7 +439,7 @@ fn head_checks(
         Ok(commit.pointer("/statusCheckRollup/contexts").cloned())
     })?;
 
-    Ok(failing(bots, &nodes))
+    Ok(failing((bots, forge), &nodes))
 }
 
 /// The default branch of `repo`.
@@ -463,6 +466,7 @@ pub fn branch_blockers(
 ) -> Vec<String> {
     let Reads {
         bots,
+        forge,
         gh,
         tree,
         repo,
@@ -478,8 +482,11 @@ pub fn branch_blockers(
 
         conflict(tree, &at.dir, remote, &base, &head)
     });
-    let checks = tip
-        .and_then(|pushed| pushed.map_or(Ok(None), |sha| head_checks(bots, gh, head_repo, &sha)));
+    let checks = tip.and_then(|pushed| {
+        pushed.map_or(Ok(None), |sha| {
+            head_checks((bots, forge), gh, head_repo, &sha)
+        })
+    });
 
     [
         merged.map_err(|why| ("merge with its base", why)),
@@ -502,14 +509,20 @@ pub fn local_blockers(
     branch: &str,
     (base, local_base): (&str, bool),
 ) -> Vec<String> {
-    let Reads { bots, gh, tree, .. } = reads;
+    let Reads {
+        bots,
+        forge,
+        gh,
+        tree,
+        ..
+    } = reads;
     let tip = tree.local_tip(&at.dir, branch);
     let remote = (!local_base).then_some(at.remote.as_str());
     let merged = tip
         .clone()
         .and_then(|head| conflict(tree, &at.dir, remote, base, &head));
     // a commit nothing pushed yet has no checks
-    let checks = tip.and_then(|sha| head_checks(bots, gh, head_repo, &sha));
+    let checks = tip.and_then(|sha| head_checks((bots, forge), gh, head_repo, &sha));
 
     [
         merged.map_err(|why| ("merge with its base", why)),

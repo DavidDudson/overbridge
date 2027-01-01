@@ -11,7 +11,8 @@ use std::path::Path;
 use std::time::Duration;
 
 use ob_cli::{Env, Git};
-use ob_gh::{CliError, GhCall, GhProcess, GhRunner as _, check_report as report};
+use ob_forge::Forge;
+use ob_gh::{CliError, GhCall, GhProcess, GhRunner as _};
 use serde_json::Value;
 
 use crate::pr_target::{Refusal, Target, parse_flags, resolve};
@@ -86,7 +87,7 @@ impl Printed {
 }
 
 /// What to print for `target` given the server's answer (none when no server answered).
-pub(crate) fn print_checks(target: &Target, served: Option<(u16, &str)>) -> Printed {
+pub(crate) fn print_checks(forge: Forge, target: &Target, served: Option<(u16, &str)>) -> Printed {
     let Some(head) = target.head.as_deref() else {
         // a PR this worktree does not hold has no local HEAD to tell a stale read from a fresh one
         return Printed::gh();
@@ -124,7 +125,7 @@ pub(crate) fn print_checks(target: &Target, served: Option<(u16, &str)>) -> Prin
             "overbridge pr checks: GitHub has no PR {which}, or this account cannot see it"
         ));
     };
-    let (rows, notes) = report(view, head);
+    let (rows, notes) = (forge.check_report)(view, head);
     let mut err = Vec::new();
 
     if let Some(error) = reply.error.filter(|text| !text.is_empty()) {
@@ -191,7 +192,7 @@ fn readable(answer: Option<(u16, String)>) -> Option<(u16, String)> {
 pub(crate) fn run(
     env: &Env,
     git: &dyn Git,
-    server: &dyn Server,
+    (server, forge): (&dyn Server, Forge),
     args: &[&str],
     io: &mut Io<'_>,
 ) -> Exit {
@@ -216,6 +217,7 @@ pub(crate) fn run(
         readable(server.get(&path))
     });
     let printed = print_checks(
+        forge,
         &target,
         answered
             .as_ref()
@@ -300,6 +302,7 @@ mod tests {
 
         assert_eq!(
             rendered(&print_checks(
+                ob_gh::FORGE,
                 &target(Some(&"a".repeat(40))),
                 Some((u16::try_from(status).unwrap_or_default(), text))
             )),
@@ -313,11 +316,15 @@ mod tests {
         let head = "a".repeat(40);
 
         assert_eq!(
-            rendered(&print_checks(&target(Some(&head)), None)),
+            rendered(&print_checks(ob_gh::FORGE, &target(Some(&head)), None)),
             golden("pr-checks-noserver.txt")
         );
         assert_eq!(
-            rendered(&print_checks(&target(None), Some((200, "{}")))),
+            rendered(&print_checks(
+                ob_gh::FORGE,
+                &target(None),
+                Some((200, "{}"))
+            )),
             golden("pr-checks-noserver.txt")
         );
     }

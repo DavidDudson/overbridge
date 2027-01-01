@@ -1,7 +1,7 @@
 //! The comments of a pending review the user submits from the window, kept as findings of the workspace that holds the PR.
 
 use ob_findings::human::{Note, record_notes};
-use ob_gh::Graphql;
+use ob_forge::Graphql;
 use ob_proto::state_view::{Claim, Record, Workspaces};
 use serde_json::Value;
 

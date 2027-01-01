@@ -2,7 +2,7 @@
 //! no server answers.
 
 use ob_forge::{GhRequest, parse_reply};
-use ob_gh::{GhCall, GhProcess, GhRunner as _, build_light_queries, light_repository};
+use ob_gh::{GhCall, GhProcess, GhRunner as _};
 use serde_json::{Map, Value};
 
 use crate::Ctx;
@@ -49,7 +49,7 @@ fn spawned(
     let (owner, name) = slug.split_once('/').unwrap_or((slug, ""));
     let mut found = Map::new();
 
-    for query in build_light_queries(numbers, branches) {
+    for query in (ctx.forge.light_queries)(numbers, branches) {
         let args = [
             "api".to_owned(),
             "graphql".to_owned(),
@@ -74,7 +74,7 @@ fn spawned(
         };
         // one missing number fails the call but still answers for the rest
         let reply = serde_json::from_str::<Value>(&stdout).map_err(|_unparsed| stderr)?;
-        found.extend(light_repository(&reply)?);
+        found.extend((ctx.forge.light_repository)(&reply)?);
     }
 
     Ok(Value::Object(found))

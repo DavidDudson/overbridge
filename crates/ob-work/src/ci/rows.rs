@@ -1,16 +1,16 @@
 //! A PR's checks as `ci` reads them: the server's shared read when it can answer, else `gh pr checks`.
 
-use ob_forge::CheckRow;
+use ob_forge::{CheckRow, Forge};
 use serde_json::{Value, json};
 
 use super::Unreadable;
 use crate::pr_checks::{View, parse_reply};
 use crate::pr_target::Target;
 use ob_gh::GhOut;
-use ob_gh::check_report as report;
 
 /// The PR's checks. `served` is the server's answer to `GET /pr-checks`; `gh` runs `gh <args>` in the PR's worktree.
 pub(super) fn read_rows(
+    forge: Forge,
     target: &Target,
     served: Option<&(u16, String)>,
     gh: &dyn Fn(&[&str]) -> GhOut,
@@ -19,7 +19,7 @@ pub(super) fn read_rows(
         && let Some(reply) = parse_reply(body)
         && let View::Found(view) = &reply.view
     {
-        return Ok(report(view, head).0);
+        return Ok((forge.check_report)(view, head).0);
     }
     let number = target.pr.to_string();
     // `gh pr checks` exits 8 while checks are pending, but still prints the rows
@@ -76,7 +76,7 @@ pub(super) fn read_rows(
             view.stderr
         }));
     }
-    rows.extend(report(&json!({"headRefOid": remote}), head).0);
+    rows.extend((forge.check_report)(&json!({"headRefOid": remote}), head).0);
 
     Ok(rows)
 }

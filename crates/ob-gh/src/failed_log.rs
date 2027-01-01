@@ -15,7 +15,7 @@ pub const DEFAULT_TAIL: usize = 40;
 /// A PR view's rows (newest run per check) and staleness notes. While GitHub's PR head is not `local_head`, a
 /// pending row says so, so a poll for no pending rows keeps waiting.
 #[must_use]
-pub fn check_report(view: &Value, local_head: &str) -> (Vec<CheckRow>, Vec<String>) {
+pub(crate) fn check_report(view: &Value, local_head: &str) -> (Vec<CheckRow>, Vec<String>) {
     let contexts: Vec<Context> = view
         .get("statusCheckRollup")
         .and_then(Value::as_array)

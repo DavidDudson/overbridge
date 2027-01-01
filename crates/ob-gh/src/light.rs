@@ -6,41 +6,15 @@ use std::fmt::Write as _;
 use serde_json::{Map, Value};
 
 use crate::query::{ITEMS_PER_QUERY, map_item, repo_node};
-use ob_forge::ForgeItem;
+use ob_forge::{ForgeItem, LightError};
 
 /// PRs read of each branch, newest first.
 const PER_BRANCH: usize = 5;
 const PR: &str = "number url state headRefOid baseRefName mergeCommit{oid} isCrossRepository mergeable commits(last:1){nodes{commit{statusCheckRollup{state}}}} title additions deletions mergedBy{login} timelineItems(last:1,itemTypes:CLOSED_EVENT){nodes{...on ClosedEvent{actor{login}}}}";
 
-const REPO_NOT_FOUND: &str = "repo not found: ";
-
-/// Why a light read failed. Its text crosses the server's JSON reply, and `From<String>` reads it back.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum LightError {
-    /// GitHub does not have the repo, or this login cannot see it.
-    #[error("{REPO_NOT_FOUND}{0}")]
-    RepoNotFound(String),
-    #[error("{0}")]
-    Failed(String),
-}
-
-impl From<String> for LightError {
-    fn from(text: String) -> Self {
-        text.strip_prefix(REPO_NOT_FOUND)
-            .map(str::to_owned)
-            .map_or(Self::Failed(text), Self::RepoNotFound)
-    }
-}
-
-impl From<LightError> for String {
-    fn from(error: LightError) -> Self {
-        error.to_string()
-    }
-}
-
 /// The queries for `numbers` (`i<number>`) and `branches` (`h<index>`) over `$owner` and `$name`.
 #[must_use]
-pub fn build_light_queries(numbers: &[u64], branches: &[String]) -> Vec<String> {
+pub(crate) fn build_light_queries(numbers: &[u64], branches: &[String]) -> Vec<String> {
     let by_number = numbers.iter().map(|number| {
         format!(
             "i{number}:issueOrPullRequest(number:{number}){{__typename ...on Issue{{number state stateReason closedByPullRequestsReferences(first:10,includeClosedPrs:true){{nodes{{number state}}}}}} ...on PullRequest{{{PR}}}}}"
@@ -74,7 +48,7 @@ pub fn build_light_queries(numbers: &[u64], branches: &[String]) -> Vec<String> 
 ///
 /// # Errors
 /// The reply has no repository, or an alias failed for another reason than `NOT_FOUND`.
-pub fn light_repository(reply: &Value) -> Result<Map<String, Value>, LightError> {
+pub(crate) fn light_repository(reply: &Value) -> Result<Map<String, Value>, LightError> {
     let is_alias = |alias: &str| alias.starts_with(['i', 'h']);
 
     repo_node(reply, &is_alias)
@@ -106,7 +80,7 @@ fn repo_missing(reply: &Value) -> bool {
 
 /// Each of `numbers` as `repository` holds it: state, head, mergeability and checks only.
 #[must_use]
-pub fn light_items(
+pub(crate) fn light_items(
     repository: &Value,
     repo: &str,
     numbers: &[u64],

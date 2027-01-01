@@ -14,7 +14,7 @@ mod tests;
 use std::path::Path;
 
 use ob_cli::{Env, Git};
-use ob_forge::{CheckRow, CiRuns, LogTarget};
+use ob_forge::{CheckRow, CiRuns, Forge, LogTarget};
 
 use crate::gh::{claims, slug_of_dir};
 use crate::pr_target::{Flags, Refusal, parse_with, resolve};
@@ -111,7 +111,7 @@ fn slug_for_run(env: &Env, flags: &Flags) -> Result<String, Refusal> {
 pub(crate) fn run(
     env: &Env,
     git: &dyn Git,
-    (server, runs): (&dyn Server, CiRuns),
+    (server, runs, forge): (&dyn Server, CiRuns, Forge),
     args: &[&str],
     io: &mut Io<'_>,
 ) -> Exit {
@@ -131,7 +131,7 @@ pub(crate) fn run(
         Ok(_) => return refuse(io, USAGE),
         Err(refusal) => return refuse(io, &refusal.0),
     };
-    let host = real::Real::new(server, env.meta(), runs);
+    let host = real::Real::new(server, env.meta(), (runs, forge));
 
     match sub {
         Some("rerun") => rerun::command(env, git, &host, &flags, io),

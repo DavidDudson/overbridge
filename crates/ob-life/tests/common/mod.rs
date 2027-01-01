@@ -120,6 +120,7 @@ pub(crate) fn drive_with(
         words,
         &mut Io {
             bots: BOTS,
+            forge: ob_gh::FORGE,
             now_ms,
             out: &mut out,
             err: &mut err,

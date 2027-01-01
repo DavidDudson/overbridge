@@ -128,7 +128,7 @@ fn play_with(case: &Value, extra: &[&'static str]) -> Played {
             out: &mut out,
             err: &mut err,
         },
-        &gh,
+        (&gh, ob_gh::FORGE),
     );
 
     Played {
@@ -326,7 +326,11 @@ fn under_an_agent_post_and_approve_are_left_to_typescript_which_refuses_them() {
         assert_eq!(
             run_as(
                 &env,
-                (ob_provider::registry![], crate::testkit::REVIEWERS),
+                (
+                    ob_provider::registry![],
+                    crate::testkit::REVIEWERS,
+                    ob_gh::FORGE
+                ),
                 &[word],
                 &mut io,
                 &|| true

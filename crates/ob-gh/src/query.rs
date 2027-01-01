@@ -110,7 +110,7 @@ pub(crate) fn build_search_query(limit: usize) -> String {
 
 /// The search text for a PR list or item search: the repo, the kind and the user's words.
 #[must_use]
-pub fn search_text(
+pub(crate) fn search_text(
     repo: Option<&str>,
     kind: Option<ItemKind>,
     state: Option<&str>,

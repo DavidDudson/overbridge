@@ -57,6 +57,7 @@ mod writers_tests;
 
 use ob_cmd::{Exit, Io};
 use ob_env::Env;
+use ob_forge::Forge;
 use ob_proto::state::{Standing, record_standing};
 use ob_proto::state_view::{self, StateError, Workspaces};
 use ob_provider::Registry;
@@ -424,7 +425,12 @@ pub fn run_plan(
 }
 
 /// Run `review <words>` (the words after `review`).
-pub fn run(env: &Env, linked: (Registry, Reviewers), args: &[&str], io: &mut Io<'_>) -> Exit {
+pub fn run(
+    env: &Env,
+    linked: (Registry, Reviewers, Forge),
+    args: &[&str],
+    io: &mut Io<'_>,
+) -> Exit {
     let from_action = std::env::var(ob_action::LOCAL_VAR).ok();
     let agent = ob_cmd::is_agent;
 
@@ -463,7 +469,7 @@ fn retired(verb: &str, under_agent: &dyn Fn() -> bool) -> bool {
 /// `CLAUDECODE`, but not the `claude` process it runs under).
 fn run_as(
     env: &Env,
-    (providers, reviewers): (Registry, Reviewers),
+    (providers, reviewers, forge): (Registry, Reviewers, Forge),
     args: &[&str],
     io: &mut Io<'_>,
     under_agent: &dyn Fn() -> bool,
@@ -492,8 +498,8 @@ fn run_as(
         }
         ["ask", rest @ ..] => ask::ask(env, rest, io, &|ws| asleep(env, ws)),
         ["mark", rest @ ..] => mark::run(env, rest, io, &mark::process()),
-        ["post", rest @ ..] => post::run(env, false, rest, io, &post::process),
-        ["approve", rest @ ..] => post::run(env, true, rest, io, &post::process),
+        ["post", rest @ ..] => post::run(env, false, rest, io, (&post::process, forge)),
+        ["approve", rest @ ..] => post::run(env, true, rest, io, (&post::process, forge)),
         ["toggle", rest @ ..] => toggle(env, rest, io),
         [verb, rest @ ..] => match reviewers.local.iter().find(|one| one.id == *verb) {
             Some(one) => (one.run)(env, rest, io),

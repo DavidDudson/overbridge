@@ -187,6 +187,7 @@ fn live_hold(
     let meta = ctx.env.meta();
     let reads = Reads {
         bots: ctx.bots,
+        forge: ctx.forge,
         gh: &gh,
         tree: &GitTree,
         repo: &slug,

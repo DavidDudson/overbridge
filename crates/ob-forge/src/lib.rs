@@ -5,6 +5,7 @@ mod ci;
 mod context;
 mod error;
 mod item;
+mod light;
 mod port;
 mod review;
 mod status;
@@ -21,10 +22,14 @@ pub use context::{
 };
 pub use error::ForgeError;
 pub use item::{ClosedBy, ForgeItem, ItemComment, ItemKind, ItemRef};
-pub use port::{BareOf, ClaimedPr, ContextRead, Forge, ForgeHost, LocalContext};
-pub use review::{Found, LineComment, PendingNote, PendingReview};
+pub use light::LightError;
+pub use port::{
+    BareOf, CheckReport, ClaimedPr, ContextRead, Forge, ForgeHost, LightItems, LocalContext,
+    MentionScan, SearchText,
+};
+pub use review::{Found, Graphql, LineComment, PendingNote, PendingReview};
 pub use status::{
     NextAction, PrStatus, StatusBase, StatusChecks, StatusFacts, StatusFailed, StatusGate,
     StatusNext, StatusReview, StatusReviews, StatusThread, StatusThreads, WatchState,
 };
-pub use wire::{ApiOut, GhReply, GhRequest, ItemRead, Need, Source, parse_reply};
+pub use wire::{ApiOut, ApiRead, GhReply, GhRequest, ItemRead, Need, Source, parse_reply};

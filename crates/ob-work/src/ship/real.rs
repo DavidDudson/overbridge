@@ -11,6 +11,7 @@ use ob_cli::env::repo_of;
 use ob_cli::stack::{containing, read_stacks};
 use ob_cli::{Env, Git};
 use ob_config::{Approvals, CommitStyle};
+use ob_forge::Forge;
 use ob_refresh::gh_facts;
 use ob_refresh::worklist_values::Values;
 use ob_spawn::Group;
@@ -103,6 +104,7 @@ fn default_of(root: &Path, repo: Option<&str>) -> Result<String, Refusal> {
 
 pub(super) struct Real<'run> {
     bots: Bots,
+    forge: Forge,
     providers: Registry,
     dir: &'run Path,
     env: &'run Env,
@@ -130,6 +132,7 @@ impl Real<'_> {
         let at = ship_block::locate(&GitTree, &self.env.root, Some(self.dir), &slug);
         let reads = Reads {
             bots: self.bots,
+            forge: self.forge,
             gh: &gh,
             tree: &GitTree,
             repo: &slug,
@@ -436,7 +439,7 @@ fn checked_state(env: &Env) -> Result<Value, StateError> {
 pub(super) fn document(
     env: &Env,
     git: &dyn Git,
-    (providers, items): (Registry, ItemProviders),
+    (providers, items, forge): (Registry, ItemProviders, Forge),
     bots: Bots,
 ) -> Result<String, Refusal> {
     let dir: PathBuf = git
@@ -457,6 +460,7 @@ pub(super) fn document(
     let state = checked_state(env).map_err(|why| Refusal(why.to_string()))?;
     let real = Real {
         bots,
+        forge,
         providers,
         dir: &dir,
         env,
@@ -492,6 +496,7 @@ mod tests {
     fn real(env: &Env, state: Value) -> Real<'_> {
         Real {
             bots: crate::testkit_bots::BOTS,
+            forge: ob_gh::FORGE,
             providers: ob_provider::registry![ob_provider_git_hooks::PROVIDER],
             dir: &env.cwd,
             env,

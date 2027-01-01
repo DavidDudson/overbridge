@@ -195,7 +195,7 @@ fn aggregate_run(env: &Env, dir: &Path) -> (Exit, String) {
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let exit = run_as(
         env,
-        (ob_provider::registry![], REVIEWERS),
+        (ob_provider::registry![], REVIEWERS, ob_gh::FORGE),
         &["aggregate", dir.to_str().expect("path")],
         &mut Io {
             now_ms: NOW,
@@ -408,7 +408,7 @@ fn an_unwritable_findings_store_leaves_the_earlier_panel_undecided() {
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let exit = run_as(
         &env,
-        (ob_provider::registry![], REVIEWERS),
+        (ob_provider::registry![], REVIEWERS, ob_gh::FORGE),
         &["aggregate", dir.to_str().expect("path")],
         &mut Io {
             now_ms: NOW,

@@ -8,12 +8,9 @@ use std::convert::Infallible;
 use std::time::Duration;
 
 use ob_env::Env;
-use ob_forge::{LineComment, PendingNote};
+use ob_forge::{Forge, ForgeError, Graphql, LineComment, PendingNote};
 use ob_fs::{LockPolicy, SystemPace, update_json};
-use ob_gh::{
-    CliError, GhCall, GhProcess, GhRunner as _, add_to_pending, find_pending, submit_pending,
-    unplaceable, withdraw_pending,
-};
+use ob_gh::{CliError, GhCall, GhProcess, GhRunner as _};
 use ob_refresh::worklist_board::js_trim;
 use serde_json::{Value, json};
 
@@ -432,8 +429,8 @@ fn graphql(gh: Gh<'_>, query: &str, variables: &Value) -> Result<Value, String> 
 }
 
 /// Takes the added comments out again, and says which send failed and what stayed behind.
-fn taken_back(run: ob_gh::Graphql<'_>, added: &[String], why: &str) -> NotSent {
-    let left = withdraw_pending(run, added);
+fn taken_back(forge: Forge, run: Graphql<'_>, added: &[String], why: &str) -> NotSent {
+    let left = (forge.pending_withdraw)(run, added);
     let stayed = if left == 0 {
         String::new()
     } else {
@@ -450,7 +447,7 @@ fn taken_back(run: ob_gh::Graphql<'_>, added: &[String], why: &str) -> NotSent {
 fn join_pending(
     send: &Outgoing<'_>,
     payload: Payload,
-    gh: Gh<'_>,
+    (gh, forge): (Gh<'_>, Forge),
 ) -> Result<(Payload, bool, Vec<PendingNote>, u64), NotSent> {
     let run = |query: &str, variables: Value| graphql(gh, query, &variables);
     let not_sent = |why: String| {
@@ -458,12 +455,12 @@ fn join_pending(
             "the review may not have been sent ({why}). Check the PR before you try again"
         ))
     };
-    let pending = find_pending(
+    let pending = (forge.pending_find)(
         &run,
         &send.held.slug,
         send.held.pr.try_into().unwrap_or_default(),
     )
-    .map_err(|why| not_sent(why.into()))?
+    .map_err(|why| not_sent(why.to_string()))?
     .review
     .ok_or_else(|| not_sent("the pending review is gone".to_owned()))?;
     let (mut placed, mut unplaced, mut added) = (Vec::new(), Vec::new(), Vec::new());
@@ -477,21 +474,21 @@ fn join_pending(
             start_left: note.left,
             left: note.left,
         };
-        match add_to_pending(&run, &pending.id, comment) {
+        match (forge.pending_add_to)(&run, &pending.id, comment) {
             Ok(id) => {
                 added.push(id);
                 placed.push(note);
             }
-            Err(why) if unplaceable(&why) => unplaced.push(note),
-            Err(why) => return Err(taken_back(&run, &added, &why.to_string())),
+            Err(ForgeError::Unplaceable(_)) => unplaced.push(note),
+            Err(why) => return Err(taken_back(forge, &run, &added, &why.to_string())),
         }
     }
     let was_folded = !unplaced.is_empty();
     let body = listed(&payload.body, unplaced);
 
-    if let Err(why) = submit_pending(&run, &pending.id, payload.event.name(), &body) {
+    if let Err(why) = (forge.pending_submit)(&run, &pending.id, payload.event.name(), &body) {
         // the submit may have landed with its reply lost, and a delete then removes published comments
-        let still_pending = find_pending(
+        let still_pending = (forge.pending_find)(
             &run,
             &send.held.slug,
             send.held.pr.try_into().unwrap_or_default(),
@@ -499,7 +496,7 @@ fn join_pending(
         .is_ok_and(|found| found.review.is_some_and(|review| review.id == pending.id));
         let why = why.to_string();
         return Err(if still_pending {
-            taken_back(&run, &added, &why)
+            taken_back(forge, &run, &added, &why)
         } else {
             not_sent(why)
         });
@@ -520,7 +517,7 @@ fn join_pending(
 /// Send the review, again with everything folded into the body when GitHub refuses a line comment.
 fn deliver(
     send: &Outgoing<'_>,
-    gh: Gh<'_>,
+    (gh, forge): (Gh<'_>, Forge),
 ) -> Result<(Payload, bool, Vec<PendingNote>, u64), NotSent> {
     let url = format!("repos/{}/pulls/{}/reviews", send.held.slug, send.held.pr);
     let parts = Parts {
@@ -530,7 +527,7 @@ fn deliver(
     let payload = built(&parts, send.event, send.with_comments);
     let first = post_once(gh, &url, &payload);
     if !first.ok && pending_refused(&format!("{}{}", first.stderr, first.stdout)) {
-        return join_pending(send, payload, gh);
+        return join_pending(send, payload, (gh, forge));
     }
     let refused = !first.ok
         && !payload.comments.is_empty()
@@ -564,7 +561,13 @@ fn deliver(
     )))
 }
 
-pub(super) fn run(env: &Env, approve: bool, args: &[&str], io: &mut Io<'_>, gh: Gh<'_>) -> Exit {
+pub(super) fn run(
+    env: &Env,
+    approve: bool,
+    args: &[&str],
+    io: &mut Io<'_>,
+    (gh, forge): (Gh<'_>, Forge),
+) -> Exit {
     let Some(opts) = parse(args) else {
         return usage(io);
     };
@@ -621,7 +624,7 @@ pub(super) fn run(env: &Env, approve: bool, args: &[&str], io: &mut Io<'_>, gh: 
         return fail(io, &why);
     }
 
-    match deliver(&send, gh) {
+    match deliver(&send, (gh, forge)) {
         Err(NotSent(why)) => ob_cmd::fail(io, &why),
         Ok((used, was_folded, pending, mine)) => {
             remember(env, &send, pending, io);

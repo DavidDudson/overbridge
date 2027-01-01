@@ -3,8 +3,7 @@
 //! Pure over [`Facts`] (GitHub via the server or an own store, local branches, claims). A failed step ends
 //! with `{ok:false, step, error, done, next}` and exit 1.
 
-use ob_forge::{ForgeItem, GhReply, GhRequest, ItemComment, ItemKind, Need};
-use ob_gh::search_text;
+use ob_forge::{ForgeItem, GhReply, GhRequest, ItemComment, ItemKind, Need, SearchText};
 use ob_proto::state_view::StateError;
 use ob_shellview::quoted as shell_quote;
 use serde_json::{Value, json};
@@ -82,6 +81,8 @@ pub(crate) struct Inputs {
     /// `pr-scope: owner`: also list PRs of the owner's other repos that name the item.
     pub owner_wide: bool,
     pub now_ms: u64,
+    /// The forge's search words.
+    pub search: SearchText,
 }
 
 /// A failed step, with what finished before it.
@@ -339,7 +340,7 @@ fn read_elsewhere(
     for phrase in name.phrases() {
         let words = format!("user:{owner} -repo:{slug} \"{phrase}\"");
         let reply = ctx.facts.ask(&GhRequest::Search {
-            query: search_text(None, Some(ItemKind::Pr), Some("open"), Some(&words)),
+            query: (ctx.inputs.search)(None, Some(ItemKind::Pr), Some("open"), Some(&words)),
             limit: PRS_PER_SEARCH,
             fresh: ctx.inputs.fresh,
         })?;
@@ -417,7 +418,7 @@ fn read_prs(
         put(&mut found, pr);
     }
     let mentions = ctx.facts.ask(&GhRequest::Search {
-        query: search_text(Some(slug), Some(ItemKind::Pr), Some("open"), Some(ctx.id)),
+        query: (ctx.inputs.search)(Some(slug), Some(ItemKind::Pr), Some("open"), Some(ctx.id)),
         limit: PRS_PER_SEARCH,
         fresh: ctx.inputs.fresh,
     })?;

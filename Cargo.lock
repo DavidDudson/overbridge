@@ -5515,8 +5515,8 @@ dependencies = [
  "ob-config",
  "ob-decor",
  "ob-env",
+ "ob-forge",
  "ob-fs",
- "ob-gh",
  "ob-git",
  "ob-prlist",
  "ob-proto",
@@ -5531,7 +5531,6 @@ dependencies = [
  "serde_json",
  "sha1",
  "tempfile",
- "tokio",
 ]
 
 [[package]]
