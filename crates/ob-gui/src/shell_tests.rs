@@ -2602,8 +2602,8 @@ fn picking_the_other_sides_content_swaps_them_and_saves_it(cx: &mut TestAppConte
 }
 
 #[gpui::test]
-fn the_armada_panels_resize_fold_and_maximise_and_the_layout_is_kept(cx: &mut TestAppContext) {
-    use ob_gui_views::{ArmadaPanel, ArmadaPanels, Fetch, FetchError, PanelShown};
+fn the_armada_screen_shows_the_panel_picked_by_toggle_or_key_and_keeps_it(cx: &mut TestAppContext) {
+    use ob_gui_views::{ArmadaPanel, Fetch, FetchError};
 
     struct Running;
 
@@ -2624,60 +2624,32 @@ fn the_armada_panels_resize_fold_and_maximise_and_the_layout_is_kept(cx: &mut Te
             shell.show(Screen::Armada, window, cx);
         });
     });
-    cx.run_until_parked();
-    let saved = |cx: &mut VisualTestContext| {
+    let seen = |cx: &mut VisualTestContext| {
         cx.run_until_parked();
-        layout_file::load(root.path()).armada
+        (
+            cx.debug_bounds("armada-diagram").is_some(),
+            cx.debug_bounds("armada-work").is_some(),
+            layout_file::load(root.path()).armada,
+        )
     };
-    let click = |cx: &mut VisualTestContext, part: &'static str| {
-        let at = cx.debug_bounds(part).expect("drawn").center();
-        cx.simulate_click(at, gpui::Modifiers::default());
-    };
 
-    let from = cx
-        .debug_bounds("armada-divider")
-        .expect("a divider")
-        .center();
-    let to = gpui::point(from.x, px(f32::from(from.y) + 100.0));
-    cx.simulate_mouse_down(from, MouseButton::Left, gpui::Modifiers::default());
-    cx.simulate_mouse_move(to, Some(MouseButton::Left), gpui::Modifiers::default());
-    cx.simulate_mouse_move(to, Some(MouseButton::Left), gpui::Modifiers::default());
-    cx.simulate_mouse_up(to, MouseButton::Left, gpui::Modifiers::default());
-    let dragged = saved(cx).share().expect("both open");
-    let after = cx.debug_bounds("armada-divider").expect("a divider");
-    let moved = f32::from(after.center().y) - f32::from(from.y);
+    let opened = seen(cx);
+    let switch = cx.debug_bounds("armada-view").expect("a toggle");
+    let second = gpui::point(
+        px(f32::from(switch.size.width).mul_add(0.75, f32::from(switch.left()))),
+        switch.center().y,
+    );
+    cx.simulate_click(second, gpui::Modifiers::default());
+    let clicked = seen(cx);
+    cx.simulate_keystrokes("v");
+    let keyed = seen(cx);
 
-    click(cx, "armada-fold-list");
-    let folded = saved(cx).shown(ArmadaPanel::List);
-    let divider_while_folded = cx.debug_bounds("armada-divider").is_some();
-
-    click(cx, "armada-max-diagram");
-    let maximised = saved(cx).shown(ArmadaPanel::List);
-    let list_while_maximised = cx.debug_bounds("armada-fold-list").is_some();
-
-    click(cx, "armada-max-diagram");
-    let restored = saved(cx);
-
-    assert!(dragged > 0.5, "{dragged}");
-    assert!((moved - 100.0).abs() < 2.0, "{moved}");
     assert_eq!(
+        (opened, clicked, keyed),
         (
-            folded,
-            divider_while_folded,
-            maximised,
-            list_while_maximised,
-            restored,
-        ),
-        (
-            PanelShown::Folded,
-            false,
-            PanelShown::Hidden,
-            false,
-            ArmadaPanels::default()
-                .resized(dragged)
-                .toggled_fold(ArmadaPanel::List)
-                .toggled_maximise(ArmadaPanel::Diagram)
-                .toggled_maximise(ArmadaPanel::Diagram),
+            (true, false, ArmadaPanel::Diagram),
+            (false, true, ArmadaPanel::List),
+            (true, false, ArmadaPanel::Diagram),
         )
     );
 }

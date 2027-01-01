@@ -10,7 +10,7 @@ use ob_proto::gui::{
 };
 
 use crate::armada_card::Sources;
-use crate::armada_panels::ArmadaPanels;
+use crate::armada_panels::ArmadaPanel;
 use crate::armada_summary::{self, SummaryView};
 use crate::call::{
     ActionCall, armada_focus_call, armada_pause_call, armada_priority_call, armada_retry_call,
@@ -455,11 +455,11 @@ pub struct ArmadaPane {
     selected: Option<String>,
     show_done: bool,
     graph_view: GraphView,
-    panels: ArmadaPanels,
+    panel: ArmadaPanel,
     /// The sections folded or unfolded from how they open at start.
     toggled: BTreeSet<ArmadaStanding>,
-    /// The divider moved and is not yet saved.
-    resizing: bool,
+    /// Another panel was picked and is not yet saved.
+    unsaved_panel: bool,
     call: Option<ActionCall>,
     open: Option<Goto>,
     refused: Option<String>,
@@ -755,27 +755,23 @@ impl ArmadaPane {
     }
 
     #[must_use]
-    pub const fn panels(&self) -> ArmadaPanels {
-        self.panels
+    pub const fn panel(&self) -> ArmadaPanel {
+        self.panel
     }
 
-    pub const fn set_panels(&mut self, panels: ArmadaPanels) {
-        self.panels = panels;
+    /// Opens on the panel a window kept.
+    pub const fn restore_panel(&mut self, panel: ArmadaPanel) {
+        self.panel = panel;
     }
 
-    pub const fn resize_panels(&mut self, share: f32) {
-        self.panels = self.panels.resized(share);
-        self.resizing = true;
+    pub fn show_panel(&mut self, panel: ArmadaPanel) {
+        self.unsaved_panel |= panel != self.panel;
+        self.panel = panel;
     }
 
-    #[must_use]
-    pub const fn resizing(&self) -> bool {
-        self.resizing
-    }
-
-    /// Ends a drag of the divider. Returns whether one moved it.
-    pub const fn settle_resize(&mut self) -> bool {
-        std::mem::replace(&mut self.resizing, false)
+    /// Whether a pick has yet to be saved, which the caller then does.
+    pub const fn take_unsaved_panel(&mut self) -> bool {
+        std::mem::replace(&mut self.unsaved_panel, false)
     }
 
     #[must_use]
@@ -884,6 +880,10 @@ impl ArmadaPane {
             "k" | "up" => -1,
             "s" if !self.is_closed() => {
                 self.toggle_summary();
+                return KeyOutcome::Consumed;
+            }
+            "v" if !self.shows_summary() => {
+                self.show_panel(self.panel.other());
                 return KeyOutcome::Consumed;
             }
             _other => return KeyOutcome::Ignored,
