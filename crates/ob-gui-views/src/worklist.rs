@@ -197,6 +197,11 @@ pub fn row_key(work: &WorkRow) -> &str {
     }
 }
 
+/// The repo and [`row_key`], so that tickets sharing a link or id stay apart.
+pub(crate) fn row_identity(work: &WorkRow) -> String {
+    format!("{}|{}", work.repo, row_key(work))
+}
+
 /// Ids up to 40 digits sort in number order.
 const DIGIT_WIDTH: usize = 40;
 
@@ -327,7 +332,7 @@ pub fn has_epic(list: &Worklist) -> bool {
 /// The row with `key` if present, else the same index clamped to the list.
 #[must_use]
 pub fn selected_after(rows: &[Row<'_>], key: Option<&str>, index: usize) -> usize {
-    key.and_then(|wanted| rows.iter().position(|row| row_key(row.work) == wanted))
+    key.and_then(|wanted| rows.iter().position(|row| row_identity(row.work) == wanted))
         .unwrap_or_else(|| index.min(rows.len().saturating_sub(1)))
 }
 
@@ -347,6 +352,7 @@ mod tests {
             title: format!("title of {id}"),
             url: format!("https://example.test/{id}"),
             status,
+            state: None,
             labels: Vec::new(),
             blocked_by: Vec::new(),
             finished_blockers: Vec::new(),
@@ -620,7 +626,7 @@ mod tests {
             work("2", WorkStatus::Todo),
         ]);
         let ranked = rows(&model, &Query::default());
-        let key = row_key(ranked[0].work).to_owned();
+        let key = row_identity(ranked[0].work);
         let sorted = rows(
             &model,
             &Query {

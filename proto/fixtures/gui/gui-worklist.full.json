@@ -7,6 +7,7 @@
       "title": "first",
       "url": "https://example.test/1",
       "status": "todo",
+      "state": "Todo",
       "labels": [
         "bug"
       ],
@@ -35,6 +36,7 @@
       "title": "second",
       "url": "https://example.test/2",
       "status": "in-progress",
+      "state": "In Review",
       "labels": [],
       "blockedBy": [
         "app#1"
