@@ -427,8 +427,6 @@ enum Cover {
     Shortcuts,
 }
 
-#[derive(Default)]
-
 /// What a drag of the main split's divider carries.
 struct SplitDrag;
 
