@@ -487,10 +487,7 @@ fn an_interrupt_or_a_new_question_over_a_prompt(
     #[case] want: &str,
 ) {
     // just written, so an unchanged state would not be written again
-    let seed = format!(
-        r#"{{"state":"waiting","at":{},"tool":"{open}"}}"#,
-        now_ms()
-    );
+    let seed = format!(r#"{{"state":"waiting","at":{},"tool":"{open}"}}"#, now_ms());
     let input = serde_json::json!({
         "hook_event_name": event,
         "tool_name": tool,
