@@ -55,24 +55,32 @@ fn raw(node: &Value) -> &str {
 
 fn escaped(text: &str) -> String {
     text.split_inclusive(char::is_whitespace)
-        .map(|word| {
-            if word.contains("://") {
-                return word.to_owned();
-            }
-            word.chars()
-                .flat_map(|ch| {
-                    matches!(ch, '\\' | '`' | '*' | '_' | '~' | '[' | ']' | '<' | '>')
-                        .then_some('\\')
-                        .into_iter()
-                        .chain([ch])
-                })
-                .collect()
+        .map(|word| match word.split_once("://") {
+            // a backslash would become part of the address, which never opens emphasis or an entity
+            Some((scheme, rest)) => [
+                backslashed(scheme, SYNTAX),
+                "://".to_owned(),
+                backslashed(rest, ADDRESS_SYNTAX),
+            ]
+            .concat(),
+            None => backslashed(word, SYNTAX),
         })
+        .collect()
+}
+
+const SYNTAX: &str = "\\`*_~[]<>!&";
+const ADDRESS_SYNTAX: &str = "\\`*[]<>";
+
+fn backslashed(text: &str, syntax: &str) -> String {
+    text.chars()
+        .flat_map(|ch| syntax.contains(ch).then_some('\\').into_iter().chain([ch]))
         .collect()
 }
 
 /// Keeps a paragraph's line from reading as a heading, list or rule.
 fn line_escaped(line: &str) -> String {
+    // markdown reads a marker after indentation too, and four spaces would make code
+    let line = line.trim_start();
     let rest = line.trim_start_matches(|ch: char| ch.is_ascii_digit());
     let number = line.trim_end_matches(rest);
     match rest.chars().next() {
@@ -201,12 +209,24 @@ fn marked(text: &str, node: &Value) -> String {
         "strong" => format!("**{body}**"),
         "em" => format!("*{body}*"),
         "strike" => format!("~~{body}~~"),
-        "link" => {
-            attr(mark, "href").map_or_else(|| body.clone(), |href| format!("[{body}]({href})"))
-        }
+        "link" => attr(mark, "href").map_or_else(
+            || body.clone(),
+            |href| format!("[{body}]({})", destination(href)),
+        ),
         _ => body,
     });
     format!("{lead}{body}{trail}")
+}
+
+/// A link's address with what would end or split the destination percent-encoded.
+fn destination(href: &str) -> String {
+    href.chars()
+        .map(|ch| match ch {
+            ' ' | '(' | ')' | '<' | '>' => format!("%{:02X}", u32::from(ch)),
+            '\n' | '\r' | '\t' => String::new(),
+            _ => ch.to_string(),
+        })
+        .collect()
 }
 
 fn prefixed(text: &str, first: &str, rest: &str) -> String {
@@ -317,6 +337,16 @@ mod tests {
     #[case::plain_text_is_not_markdown(
         para("1. keep <a_b> *as is* at https://a.test/x_y"),
         "1\\. keep \\<a\\_b\\> \\*as is\\* at https://a.test/x_y"
+    )]
+    #[case::syntax_around_an_address(
+        para("[d](https://a.test/x_y) *https://a.test* !a &"),
+        "\\[d\\](https://a.test/x_y) \\*https://a.test\\* \\!a \\&"
+    )]
+    #[case::indented_marker(para("  # title"), "\\# title")]
+    #[case::link_destination(
+        json!({"type": "paragraph", "content": [{"type": "text", "text": "d", "marks": [
+            {"type": "link", "attrs": {"href": "https://a.test/a)b c"}}]}]}),
+        "[d](https://a.test/a%29b%20c)"
     )]
     #[case::mark_keeps_spaces_outside(
         json!({"type": "paragraph", "content": [

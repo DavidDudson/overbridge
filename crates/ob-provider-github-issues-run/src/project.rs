@@ -46,6 +46,12 @@ fn item(node: &Value) -> Option<TicketLink> {
     })
 }
 
+/// How many items the reply holds.
+fn listed(project: &Value) -> u64 {
+    let nodes = project.pointer("/items/nodes").and_then(Value::as_array);
+    u64::try_from(nodes.map_or(0, Vec::len)).unwrap_or(u64::MAX)
+}
+
 /// The document of a [`QUERY`] reply, none when it holds no project.
 #[must_use]
 pub fn document(path: &str, reply: &Value) -> Option<TicketDoc> {
@@ -77,7 +83,10 @@ pub fn document(path: &str, reply: &Value) -> Option<TicketDoc> {
         .to_owned(),
         fields: vec![TicketField {
             name: "items".to_owned(),
-            value: total.to_string(),
+            value: match listed(project) {
+                shown if shown < total => format!("{total}, first {shown} listed"),
+                _ => total.to_string(),
+            },
         }],
         description,
         children: project
@@ -125,5 +134,15 @@ mod tests {
         );
         let ids: Vec<&str> = doc.children.iter().map(|child| child.id.as_str()).collect();
         assert_eq!(ids, ["7", ""]);
+    }
+
+    #[test]
+    fn a_cut_item_list_says_how_many_it_holds() {
+        let reply = json!({"data": {"repositoryOwner": {"projectV2": {
+            "items": {"totalCount": 250, "nodes": [{"content": {"title": "Idea"}}]}}}}});
+
+        let doc = document("/users/ada/projects/3", &reply).unwrap_or_default();
+
+        assert_eq!(doc.fields[0].value, "250, first 1 listed");
     }
 }
