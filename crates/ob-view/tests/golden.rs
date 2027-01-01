@@ -158,7 +158,11 @@ fn every_input_builds_the_model_the_typescript_builder_made() -> Result<(), Stri
 
     for file in names {
         let input = read_json(&fixture("gui-input").join(&file))?;
-        let want = read_json(&fixture("gui").join(&file))?;
+        let mut want = read_json(&fixture("gui").join(&file))?;
+        // obd adds its own stats after the builder
+        if let Some(map) = want.as_object_mut() {
+            map.remove("overbridge");
+        }
         let got = built(&input, &file)?;
         assert_eq!(got, want, "{file}");
     }

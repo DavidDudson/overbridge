@@ -16,7 +16,7 @@ use ob_cache::{Cache, CacheError, GetOptions, Got, Options, Served};
 use ob_history::recommended::Tally;
 use ob_history::store::{Files, Logs};
 use ob_perf::WINDOWS;
-use ob_proto::gui::perf::{PerfControl, PerfPick, PerfPicks};
+use ob_proto::gui::perf::{PerfControl, PerfPick, PerfPicks, PerfTimed};
 use serde_json::{Map, Value, json};
 
 use crate::analytics_run::AnalyticsHandle;
@@ -132,6 +132,24 @@ impl PerfHandle {
                 })
                 .collect(),
         )
+    }
+
+    /// The CLI's commands since `secs` ago, or ever; none when the store cannot be read.
+    pub(crate) fn commands(&self, secs: Option<i64>) -> Option<Vec<PerfTimed>> {
+        let analytics = self
+            .inner
+            .analytics
+            .get()
+            .filter(|found| found.caught_up())?;
+        let since = secs.map(|secs| now_ms().saturating_div(1000).saturating_sub(secs));
+
+        analytics
+            .reader()
+            .ok()?
+            .call_stats(since)
+            .inspect_err(|err| tracing::warn!("analytics read: {err}"))
+            .ok()
+            .map(crate::self_stats::commands)
     }
 
     /// How the questions of `window` were answered, as of the last rebuild; none when none was.

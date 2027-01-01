@@ -1,0 +1,7 @@
+description = "Sample data in the overbridge window: Perf graphs the daemon's CPU and memory, then lists its routes and the CLI's commands with their run times."
+width = 1280
+height = 720
+video = "gui-perf-overbridge-ca32c879.mp4"
+video_sha256 = "ca32c8798b78bd4bb26c442f752dad5a59bf45a789495584043f284c3b06dd12"
+poster = "gui-perf-overbridge-313ca49a.png"
+poster_sha256 = "313ca49abd2c50d42547ee624a1a527d167bd8454271cf4f78333781a17484b3"
