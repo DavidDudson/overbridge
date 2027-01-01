@@ -202,6 +202,7 @@ fn set_then_reset_rewrites_only_the_app_file() -> Fallible {
 #[case::unknown("guard.nope", json!(true), "guard.nope: unknown key")]
 #[case::bad_value("guard.require-check", json!(5), "guard.require-check")]
 #[case::owners("owners.acme.ide", json!("zed"), "owners: only config.yml sets this")]
+#[case::editor("editor", json!("vim"), "editor: only config.yml sets this")]
 fn a_refused_save_writes_nothing(
     #[case] key: &str,
     #[case] value: Value,

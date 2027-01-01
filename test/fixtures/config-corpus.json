@@ -58715,5 +58715,13 @@
     "expect": {
       "err": "config.yml:\n  question-timeout: expected one of never, 60s, 5m, 10m"
     }
+  },
+  {
+    "name": "editor not a string",
+    "kind": "root",
+    "yaml": "editor: 1\n",
+    "expect": {
+      "err": "config.yml:\n  editor: expected a string"
+    }
   }
 ]

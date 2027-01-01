@@ -40,7 +40,10 @@ impl Ide {
 
     #[must_use]
     pub fn from_env(value: Option<&str>) -> Option<Self> {
-        Self::named(value?.trim())
+        match value?.trim() {
+            "code" => Self::named("vscode"),
+            name => Self::named(name),
+        }
     }
 }
 

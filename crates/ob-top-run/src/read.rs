@@ -160,6 +160,7 @@ impl<'sys> System<'sys> {
         let env_var = |key: &str| std::env::var(key).ok();
         let env = EditorEnv {
             ide: env_var("OVERBRIDGE_IDE"),
+            ide_editor: env_var("IDE_EDITOR"),
             editor: env_var("EDITOR"),
         };
 

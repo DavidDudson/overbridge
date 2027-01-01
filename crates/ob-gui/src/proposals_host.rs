@@ -163,7 +163,8 @@ pub(crate) struct ProposalsHost {
     actions: Arc<Mutex<Actions>>,
     daemon: Option<Daemon>,
     note: Option<String>,
-    editor: fn() -> Result<(), String>,
+    editor: fn(&Path) -> Result<(), String>,
+    root: PathBuf,
     editable: HashSet<String>,
 }
 
@@ -172,10 +173,11 @@ impl ProposalsHost {
     pub(crate) fn new(root: PathBuf, daemon: Option<Daemon>, refused: bool) -> Self {
         Self {
             pane: ProposalsPane::new(refused),
-            actions: Arc::new(Mutex::new(Actions::new(root, daemon.clone()))),
+            actions: Arc::new(Mutex::new(Actions::new(root.clone(), daemon.clone()))),
             daemon,
             note: None,
             editor: editor_ready,
+            root,
             editable: HashSet::new(),
         }
     }
@@ -210,7 +212,7 @@ impl ProposalsHost {
     }
 
     fn open_to_edit(&self, target: EditTarget) -> Result<Edit, String> {
-        (self.editor)()?;
+        (self.editor)(&self.root)?;
         if !self.editable.contains(&target.ws) {
             return Err(format!(
                 "no editor can open in {}: close the one open there first",
@@ -576,7 +578,7 @@ mod tests {
     fn an_edit_stays_pending_while_the_workspace_cannot_take_an_editor() {
         let dir = PathBuf::from("/tmp").join(format!("obg-prop-busy-{}", std::process::id()));
         let (mut host, posted) = host_in(&dir, OK);
-        host.editor = || Ok(());
+        host.editor = |_| Ok(());
 
         let job = press(
             &mut host,

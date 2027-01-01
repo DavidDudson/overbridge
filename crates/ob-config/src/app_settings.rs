@@ -68,6 +68,9 @@ fn checked(value: Json, file: &str) -> Result<Option<Json>, ConfigError> {
         Value::Object(map) if map.contains_key("owners") => Err(ConfigError::Rejected(format!(
             "{file}: owners: only {ROOT_CONFIG_FILE} sets this"
         ))),
+        Value::Object(map) if map.contains_key("editor") => Err(ConfigError::Rejected(format!(
+            "{file}: editor: only {ROOT_CONFIG_FILE} sets this"
+        ))),
         Value::Object(map) => {
             if let Some(path) = hook_command(&map) {
                 return Err(ConfigError::Rejected(format!(

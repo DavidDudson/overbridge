@@ -41,7 +41,7 @@ pub struct ScaffoldSite<'site> {
     pub claude_config: Option<&'site str>,
     /// `XDG_CACHE_HOME`.
     pub cache_home: Option<&'site str>,
-    /// `OVERBRIDGE_IDE`.
+    /// `OVERBRIDGE_IDE`, else `IDE_EDITOR`.
     pub ide_env: Option<&'site str>,
     pub vocabulary: Vocabulary,
 }

@@ -13,6 +13,7 @@
 | `OVERBRIDGE_BROWSER_BIN` | `chromium` | the browser panel's binary |
 | `OVERBRIDGE_CHROME_DEVTOOLS_MCP` | `chrome-devtools-mcp` | the DevTools MCP program |
 | `OVERBRIDGE_IDE` | none | the editor when `ide` is unset |
+| `IDE_EDITOR` | none | the editor when `ide` and `OVERBRIDGE_IDE` are unset |
 | `OVERBRIDGE_NEXT` | none | `1` turns on unreleased breaking changes |
 | `OVERBRIDGE_NO_SERVER` | none | `1` starts and uses no server |
 | `OVERBRIDGE_NO_HUMAN_TEXT` | none | ask history keeps only counts and times |

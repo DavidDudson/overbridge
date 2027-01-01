@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use ob_env::Env;
+use ob_env::editors::IdeEnv;
 use ob_gh::{GhCall, GhProcess, GhRunner as _};
 use ob_proto::state::AgentLaunch;
 use ob_ws::{ScaffoldSite, ScaffoldWorkspace, launch_fault, review_workspace};
@@ -152,7 +153,13 @@ impl SiteFiles {
                 }),
             claude_config: var("CLAUDE_CONFIG_DIR"),
             cache_home: var("XDG_CACHE_HOME"),
-            ide_env: var("OVERBRIDGE_IDE"),
+            ide_env: IdeEnv {
+                overbridge_ide: var("OVERBRIDGE_IDE").as_deref(),
+                ide_editor: var("IDE_EDITOR").as_deref(),
+                editor: None,
+            }
+            .named(ob_proc::next_major())
+            .map(str::to_owned),
         }
     }
 
