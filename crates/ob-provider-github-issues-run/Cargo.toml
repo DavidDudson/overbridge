@@ -1,0 +1,32 @@
+[package]
+name = "ob-provider-github-issues-run"
+description = "The tracker ports implemented over GitHub Issues"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+regress.workspace = true
+ob-config = { path = "../ob-config" }
+ob-config-run = { path = "../ob-config-run" }
+ob-env = { path = "../ob-env" }
+ob-git = { path = "../ob-git" }
+ob-ids = { path = "../ob-ids" }
+ob-refresh = { path = "../ob-refresh" }
+ob-tickets = { path = "../ob-tickets" }
+ob-workitem = { path = "../ob-workitem" }
+serde_json.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+ob-prlist = { path = "../ob-prlist" }
+pretty_assertions.workspace = true
+rstest.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

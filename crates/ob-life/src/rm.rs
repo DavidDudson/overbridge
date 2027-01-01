@@ -11,6 +11,7 @@ use ob_cli::Env;
 use ob_history::store;
 use ob_prlist::Bots;
 use ob_proc::tree::is_orchestration_tab;
+use ob_refresh::top_port::TopProviders;
 use ob_units::Millis;
 use ob_ws::{Hook, HookContext};
 use serde_json::{Map, Value};
@@ -43,6 +44,8 @@ pub struct RemoveIo<'io> {
     pub var: &'io dyn Fn(&str) -> Option<String>,
     /// obd, asked to end the PTY sessions of the removed workspace; none when the server is disabled.
     pub obd: Option<&'io dyn SessionApi>,
+    /// The linked trackers' top item reads, for the check that no work is unsaved.
+    pub tops: TopProviders,
 }
 
 impl std::fmt::Debug for RemoveIo<'_> {
@@ -274,6 +277,7 @@ fn remove_listed(
                 ws,
                 claims: &claims,
             },
+            io.tops,
             io.obd,
             &mut *io.err,
         )?;

@@ -3,11 +3,12 @@
 use std::path::Path;
 
 use crate::args::{Parsed, parse};
+use crate::decide::lock;
 use crate::env::{Env, Reply, USAGE, find};
 use crate::failure::Failure;
 use crate::patch::try_patch;
-use crate::source::advice;
-use crate::store::{Proposal, Status, create, read, read_config, read_text, write};
+use crate::source::refusal;
+use crate::store::{Ask, Proposal, Status, create, read, read_config, read_text, write};
 
 const REFUSED: i32 = 77;
 
@@ -32,6 +33,7 @@ fn patch_text(parsed: &Parsed) -> Result<String, Failure> {
 fn attach(env: &Env<'_>, found: &Proposal, patch: &str) -> Result<String, Failure> {
     let current = read_config(env.config_file)?;
     let diff = try_patch(&current, patch, env.vocabulary)?.diff;
+    let _lock = lock(env.meta)?;
     let latest = read(env.meta, &found.id).unwrap_or_else(|| found.clone());
 
     if !latest.status.is_open() {
@@ -74,10 +76,38 @@ pub(crate) fn propose(env: &Env<'_>, rest: &[String]) -> Reply {
     if let Some(problem) = conflict(&parsed) {
         return refused(1, "propose", problem);
     }
+    let patch = if parsed.patch.is_some() || parsed.diff.is_some() {
+        match patch_text(&parsed) {
+            Ok(patch) => Some(patch),
+            Err(problem) => return refused(1, "propose", &problem.text),
+        }
+    } else {
+        None
+    };
+
+    if let Some(why) = refusal(env.config_file, patch.as_deref()) {
+        return refused(1, "propose", &why);
+    }
+    // checked before anything is saved, so no proposal reaches the user that cannot apply
+    if let Some(patch) = patch.as_deref()
+        && let Err(problem) = read_config(env.config_file)
+            .and_then(|current| try_patch(&current, patch, env.vocabulary))
+    {
+        return refused(
+            1,
+            "propose",
+            &format!(
+                "nothing was saved: {problem}. Read the root config.yml again and propose a fixed diff"
+            ),
+        );
+    }
     let made = match create(
         env.meta,
         ws,
-        parsed.why.as_deref().unwrap_or_default(),
+        Ask {
+            why: parsed.why.as_deref().unwrap_or_default(),
+            patch: patch.as_deref(),
+        },
         env.now_ms,
         env.new_id,
     ) {
@@ -85,35 +115,12 @@ pub(crate) fn propose(env: &Env<'_>, rest: &[String]) -> Reply {
         Err(failure) => return refused(1, "propose", &failure.text),
     };
 
-    let mut diff = None;
-
-    if parsed.patch.is_some() || parsed.diff.is_some() {
-        match patch_text(&parsed).and_then(|patch| attach(env, &made, &patch)) {
-            Ok(saved) => diff = Some(saved),
-            Err(problem) => {
-                return Reply::said(
-                    1,
-                    &format!(
-                        "proposal {} is saved without a patch: {problem}. Read the root config.yml again and attach a fixed diff with `overbridge guard draft {} --diff <text>` (tool guard_draft). Do not propose again",
-                        made.id,
-                        short(&made.id)
-                    ),
-                );
-            }
-        }
-    }
-
     Reply::said(
         0,
-        &advice(env.config_file, &made.id, diff.as_deref()).map_or_else(
-            || {
-                format!(
-                    "proposal {}: {}",
-                    made.id,
-                    decide_hint(&made.id, ob_proc::next_major())
-                )
-            },
-            |advice| format!("proposal {}: {advice}", made.id),
+        &format!(
+            "proposal {}: {}",
+            made.id,
+            decide_hint(&made.id, ob_proc::next_major())
         ),
     )
 }
@@ -165,17 +172,21 @@ pub(crate) fn draft(env: &Env<'_>, rest: &[String]) -> Reply {
         return refused(1, "draft", problem);
     }
 
-    match patch_text(&parsed).and_then(|patch| attach(env, &found, &patch)) {
-        Ok(diff) => Reply::said(
+    let patch = match patch_text(&parsed) {
+        Ok(patch) => patch,
+        Err(problem) => return refused(1, "draft", &problem.text),
+    };
+
+    if let Some(why) = refusal(env.config_file, Some(&patch)) {
+        return refused(1, "draft", &why);
+    }
+
+    match attach(env, &found, &patch) {
+        Ok(_diff) => Reply::said(
             0,
-            &advice(env.config_file, &found.id, Some(&diff)).map_or_else(
-                || {
-                    format!(
-                        "patch saved on {}: the user reviews it with `overbridge guard show` and applies it",
-                        short(&found.id)
-                    )
-                },
-                |advice| format!("patch saved on {}: {advice}", short(&found.id)),
+            &format!(
+                "patch saved on {}: the user reviews it with `overbridge guard show` and applies it",
+                short(&found.id)
             ),
         ),
         Err(problem) => refused(1, "draft", &problem.text),

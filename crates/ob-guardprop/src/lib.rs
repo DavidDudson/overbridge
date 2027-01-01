@@ -10,6 +10,7 @@ mod open;
 mod patch;
 mod source;
 mod store;
+mod sweep;
 mod view;
 mod write;
 
@@ -24,6 +25,7 @@ pub use crate::caller::{Caller, caller};
 pub use crate::env::{Env, Reply};
 pub use crate::open::{Open, open};
 pub use crate::store::random_id;
+pub use crate::sweep::{Expired, expire};
 
 /// The words `ob` runs in Rust: the terminal forms of the served words.
 pub const ROUTES: &[&[&str]] = &[

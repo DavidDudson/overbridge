@@ -22,7 +22,7 @@ const PRS_PER_SEARCH: usize = 10;
 
 /// A claim of a branch by a workspace.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Claim {
+pub struct Claim {
     pub ws: String,
     pub repo: String,
     pub branch: String,
@@ -35,11 +35,18 @@ impl Claim {
 }
 
 /// What the brief reads from outside.
-pub(crate) trait Facts {
+pub trait Facts {
+    /// What GitHub answers.
+    ///
+    /// # Errors
+    /// It could not be asked.
     fn ask(&self, request: &GhRequest) -> Result<GhReply, Refusal>;
     /// Local and origin branch names.
     fn branches(&self) -> Vec<String>;
-    /// Every claim in this overbridge root; a damaged state is an error.
+    /// Every claim in this overbridge root.
+    ///
+    /// # Errors
+    /// The state is damaged.
     fn claims(&self) -> Result<Vec<Claim>, StateError>;
 }
 
@@ -685,9 +692,7 @@ pub(crate) fn build(
         facts,
         inputs,
     };
-    let number = (provider.is_github() && ob_tickets::is_digits(id))
-        .then(|| ob_tickets::github::issue_number(id))
-        .flatten();
+    let number = provider.forge_number(id);
     let mut done: Vec<&'static str> = Vec::new();
     let (title, issue) = guarded(
         "item",

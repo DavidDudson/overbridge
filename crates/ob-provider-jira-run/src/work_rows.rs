@@ -1,14 +1,13 @@
-//! The Jira board reader of `overbridge worklist refresh`: one row per assigned ticket.
+//! The Jira rows of `overbridge worklist refresh`: one row per assigned ticket.
 
 use std::collections::{HashMap, HashSet};
 
 use ob_proto::gui::LevelNames;
-use serde_json::{Value, json};
-
-use crate::worklist_board::{
+use ob_refresh::worklist_board::{
     Columns, Ctx, Fail, Scope, js_trim, opt_obj, opt_str, row_json, status_from_column, str_list,
 };
-use crate::worklist_waits::{MAX_OUTSIDE, Walk};
+use ob_refresh::worklist_waits::{MAX_OUTSIDE, Walk};
+use serde_json::{Value, json};
 
 /// The JQL filter used when the config sets none.
 const DEFAULT_JQL: &str = r#"(sprint in openSprints() OR statusCategory = "In Progress")"#;
@@ -201,7 +200,7 @@ fn read_ticket(ctx: &Ctx<'_>, key: &str) -> Option<Info> {
         (ctx.now)(),
         || {
             let cmd: Vec<String> = std::iter::once("jira")
-                .chain(ob_tickets::jira::view(key))
+                .chain(crate::ticket::view(key))
                 .map(str::to_owned)
                 .collect();
             let result = ctx.runner.run(&cmd);
@@ -343,7 +342,7 @@ fn finished_blockers(issue: &Value, base: Option<&str>) -> Result<Vec<Value>, Fa
 
 fn browse_url(base: Option<&str>, key: &str) -> String {
     match base {
-        Some(base) if !base.is_empty() => ob_tickets::jira::browse(base, key),
+        Some(base) if !base.is_empty() => crate::ticket::browse(base, key),
         _ => String::new(),
     }
 }
@@ -365,17 +364,14 @@ fn take_blocked(walk: &mut Walk<String>, issue: &Value) -> Result<(), Fail> {
 pub(crate) fn follow_blocked(ctx: &Ctx<'_>, walk: &mut Walk<String>) -> Result<(), Fail> {
     let mut followed: usize = 0;
 
-    while !walk.queue.is_empty() {
+    while walk.queued() > 0 {
         if followed >= MAX_OUTSIDE {
-            walk.capped = true;
+            walk.cap();
             break;
         }
-        let size = BLOCKED_BATCH
-            .min(walk.queue.len())
-            .min(MAX_OUTSIDE.saturating_sub(followed));
-        let batch: Vec<String> = walk.queue.drain(..size).collect();
+        let batch = walk.take_queued(BLOCKED_BATCH.min(MAX_OUTSIDE.saturating_sub(followed)));
 
-        followed = followed.saturating_add(size);
+        followed = followed.saturating_add(batch.len());
         let jql = format!(
             "project IS NOT EMPTY AND statusCategory != Done AND key in ({})",
             batch.join(",")
@@ -739,8 +735,8 @@ fn ticket_row(listing: &Listing<'_>, issue: &Value, info: &Info) -> Result<Value
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::worklist_board::{Out, Runner};
-    use crate::worklist_values::Values;
+    use ob_refresh::worklist_board::{Out, Runner};
+    use ob_refresh::worklist_values::Values;
     use pretty_assertions::assert_eq;
     use std::cell::RefCell;
 
@@ -819,7 +815,7 @@ mod tests {
         let vars = |_: &str| None;
         let now = || 1_000;
         let ctx = Ctx {
-            bots: crate::testkit_bots::BOTS,
+            bots: ob_prlist::Bots(&[]),
             runner: &runner,
             values: &values,
             vars: &vars,
@@ -864,7 +860,7 @@ mod tests {
             calls: RefCell::new(Vec::new()),
         };
         let ctx = Ctx {
-            bots: crate::testkit_bots::BOTS,
+            bots: ob_prlist::Bots(&[]),
             runner: &runner,
             values: &values,
             vars: &|_| None,
@@ -908,7 +904,7 @@ mod tests {
         };
         let (vars, now) = (|_: &str| None, || 1_000);
         let ctx = Ctx {
-            bots: crate::testkit_bots::BOTS,
+            bots: ob_prlist::Bots(&[]),
             runner: &runner,
             values: &values,
             vars: &vars,
@@ -1006,7 +1002,7 @@ mod tests {
             calls: RefCell::new(Vec::new()),
         };
         let ctx = Ctx {
-            bots: crate::testkit_bots::BOTS,
+            bots: ob_prlist::Bots(&[]),
             runner: &runner,
             values: &values,
             vars: &|_| None,
@@ -1037,7 +1033,7 @@ mod tests {
             calls: RefCell::new(Vec::new()),
         };
         let ctx = Ctx {
-            bots: crate::testkit_bots::BOTS,
+            bots: ob_prlist::Bots(&[]),
             runner: &runner,
             values: &values,
             vars: &|_| None,

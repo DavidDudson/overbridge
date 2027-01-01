@@ -4,6 +4,8 @@ paths:
   - "crates/ob-cmd/src/private.rs"
   - "crates/ob-guard/src/private.rs"
   - "crates/ob-workitem/src/**"
+  - "crates/ob-provider-github-issues-run/**"
+  - "crates/ob-provider-jira-run/**"
   - "crates/ob-work/src/pr_thread/**"
   - "crates/ob-work/src/pr_receipts/**"
   - "crates/ob-review/src/post.rs"

@@ -6,7 +6,6 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
 use ob_config::{ConfigError, RootLayers, load_root_layers, parse_yaml, resolve_config};
-use ob_ids::{GithubRepo, RepoSlug};
 use ob_prlist::Bots;
 use ob_proto::gui::LevelMapping;
 use serde::{Deserialize, Serialize};
@@ -14,162 +13,52 @@ use serde_json::{Value, json};
 
 use crate::refresh::{Asked, Exit, Server, ask};
 use crate::worklist_board::{
-    Columns, CommandRunner, Ctx, Fail, Project, Rows, Runner, Scope, add_hierarchy, github_login,
-    github_rows, key_of, parse_project, project_rows, pull_rows,
+    Columns, CommandRunner, Ctx, Fail, Rows, Runner, Scope, add_hierarchy, github_login, key_of,
+    pull_rows,
 };
-use crate::worklist_jira::{follow_blocked, jira_rows, jql_of};
 use crate::worklist_join::{UNJOINED, carry_joined, join_rows};
-use crate::worklist_pr::{add_issue_facts, add_key_facts};
+use crate::worklist_port::{Planned, ProjectBlock, RepoBoard, Source, WorkListProviders};
+use crate::worklist_pr::add_key_facts;
 use crate::worklist_values::Values;
-use crate::worklist_waits::Walk;
 use ob_env::env::Env;
 use ob_git::worktree::Git;
 
-/// A repo's `project-management` block, as the resolved config holds it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct Pm {
-    name: String,
-    project: String,
-    url: Option<String>,
-    jql: Option<String>,
-    scope: Option<Scope>,
-    worklist_project: Option<String>,
-    statuses: Option<Vec<String>>,
-    /// Whether its issues and PRs may be joined into tickets.
-    join: bool,
-}
-
-/// What the plan reads of one repo.
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct RepoBoard {
-    repo: String,
-    url: String,
-    pm: Option<Pm>,
-    columns: Columns,
-}
-
-/// One board read.
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum Source {
-    Github {
-        repo: String,
-        slug: String,
-        columns: Columns,
-        scope: Option<Scope>,
-        project: Option<Project>,
-        /// Whether to list its PRs, as a ticket system's rows may claim them.
-        list_pulls: bool,
-        join: bool,
-    },
-    Jira {
-        project: String,
-        repos: Vec<String>,
-        filter: Option<String>,
-        site: Option<String>,
-        /// Set by a caller's choice; `worklist-scope` does not shape a Jira read.
-        scope: Option<Scope>,
-        /// The GitHub repos whose PRs may name its tickets: (repo, `owner/name`).
-        slugs: Vec<(String, String)>,
-    },
-}
-
-impl Source {
-    fn name(&self) -> &str {
-        match self {
-            Self::Github { repo, .. } => repo,
-            Self::Jira { project, .. } => project,
-        }
-    }
-}
-
-fn github_slug(url: &str, project: &str) -> Option<String> {
-    url.parse::<GithubRepo>()
-        .ok()
-        .map(|repo| repo.to_string())
-        .or_else(|| {
-            project
-                .parse::<RepoSlug>()
-                .ok()
-                .map(|slug| slug.to_string())
-        })
-}
-
-/// Repos on one Jira project, filter and site: they share a read.
-type JiraGroup<'a> = (
-    (String, Option<String>, Option<String>),
-    Vec<(&'a RepoBoard, &'a Pm)>,
-);
-
-/// the reads a refresh makes, and a note for each repo whose board could not be planned.
-fn board_sources(repos: &[RepoBoard]) -> Result<(Vec<Source>, Vec<String>), Fail> {
-    let with_pm: Vec<(&RepoBoard, &Pm)> = repos
+/// The reads a refresh makes, and a note for each repo whose board could not be planned.
+///
+/// # Errors
+/// [`Fail::Unsupported`] when a provider cannot read a block.
+pub fn board_sources(
+    providers: WorkListProviders,
+    repos: &[RepoBoard],
+) -> Result<(Vec<Source>, Vec<String>), Fail> {
+    let planned = providers
         .iter()
-        .filter_map(|result| result.pm.as_ref().map(|pm| (result, pm)))
-        .collect();
-    let github: Vec<(&RepoBoard, &Pm, Option<String>)> = with_pm
-        .iter()
-        .filter(|(_, pm)| pm.name == "github")
-        .map(|(result, pm)| {
-            let slug = github_slug(&result.url, &pm.project);
+        .map(|provider| {
+            let mine: Vec<(&RepoBoard, &ProjectBlock)> = repos
+                .iter()
+                .filter_map(|board| board.pm.as_ref().map(|pm| (board, pm)))
+                .filter(|(_, pm)| pm.name == provider.name)
+                .collect();
 
-            (*result, *pm, slug)
+            (provider.plan)(provider, &mine)
         })
-        .collect();
-    let mut groups: Vec<JiraGroup<'_>> = Vec::new();
-
-    for (result, pm) in with_pm.iter().filter(|(_, pm)| pm.name == "jira") {
-        if !pm.project.is_ascii() {
-            return Err(Fail::Unsupported);
-        }
-        let key = (pm.project.to_uppercase(), pm.jql.clone(), pm.url.clone());
-
-        match groups.iter_mut().find(|(key_k, _)| *key_k == key) {
-            Some((_, group)) => group.push((result, pm)),
-            None => groups.push((key, vec![(result, pm)])),
-        }
-    }
+        .collect::<Result<Vec<Planned>, _>>()?;
     let mut sources = Vec::new();
     let mut cannot = Vec::new();
     let mut bad = Vec::new();
 
-    for (result, pm, slug) in &github {
-        let Some(slug) = slug else {
-            cannot.push(format!(
-                "{}: cannot tell the GitHub repo from {}",
-                result.repo, result.url
-            ));
-
-            continue;
-        };
-        let owner = slug.split('/').next();
-        let project = pm
-            .worklist_project
-            .as_deref()
-            .filter(|pred| !pred.is_empty())
-            .and_then(|spec| {
-                let parsed = parse_project(spec, owner, pm.statuses.as_deref());
-
-                if parsed.is_none() {
-                    bad.push(format!("{}: bad worklist-project {spec}", result.repo));
-                }
-
-                parsed
-            });
-
-        sources.push(Source::Github {
-            repo: result.repo.clone(),
-            slug: slug.clone(),
-            columns: result.columns.clone(),
-            scope: pm.scope,
-            project,
-            list_pulls: false,
-            join: pm.join,
-        });
+    for part in planned {
+        sources.extend(part.sources);
+        cannot.extend(part.cannot);
+        bad.extend(part.bad);
     }
 
-    if !groups.is_empty() {
+    if sources
+        .iter()
+        .any(|source| matches!(source, Source::Tickets { .. }))
+    {
         for source in &mut sources {
-            if let Source::Github {
+            if let Source::Repo {
                 list_pulls, join, ..
             } = source
             {
@@ -177,38 +66,14 @@ fn board_sources(repos: &[RepoBoard]) -> Result<(Vec<Source>, Vec<String>), Fail
             }
         }
     }
-
-    for ((project, filter, site), group) in groups {
-        sources.push(Source::Jira {
-            slugs: group
-                .iter()
-                .filter(|(result, _)| result.pm.as_ref().is_some_and(|pm| pm.join))
-                .filter_map(|(result, _)| {
-                    result
-                        .url
-                        .parse::<GithubRepo>()
-                        .ok()
-                        .map(|repo| repo.to_string())
-                        .map(|slug| (result.repo.clone(), slug))
-                })
-                .collect(),
-            project,
-            repos: group
-                .iter()
-                .map(|(result, _)| result.repo.clone())
-                .collect(),
-            filter,
-            site: site.filter(|state| !state.is_empty()),
-            scope: None,
-        });
-    }
     cannot.extend(bad);
 
     Ok((sources, cannot))
 }
 
-/// GitHub boards owned by one of `orgs` (any case); no orgs keeps all.
-fn filter_by_org(sources: Vec<Source>, orgs: &[String]) -> Vec<Source> {
+/// Forge boards owned by one of `orgs` (any case); no orgs keeps all.
+#[must_use]
+pub fn filter_by_org(sources: Vec<Source>, orgs: &[String]) -> Vec<Source> {
     if orgs.is_empty() {
         return sources;
     }
@@ -217,10 +82,10 @@ fn filter_by_org(sources: Vec<Source>, orgs: &[String]) -> Vec<Source> {
     sources
         .into_iter()
         .filter(|state| match state {
-            Source::Github { slug, .. } => {
+            Source::Repo { slug, .. } => {
                 owners.contains(&slug.split('/').next().unwrap_or("").to_lowercase())
             }
-            Source::Jira { .. } => true,
+            Source::Tickets { .. } => true,
         })
         .collect()
 }
@@ -254,7 +119,7 @@ pub struct Read {
     pub scope: Option<String>,
 }
 
-/// One read of a [`Plan`]: a GitHub board or a Jira project. The server caches each read by its [`Board::key`].
+/// One read of a [`Plan`]: a repo's board or a ticket project. The server caches each read by its [`Board::key`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Board(Source);
 
@@ -269,9 +134,11 @@ impl Board {
         format!("{:?}", self.0).hash(&mut hasher);
         let digest = hasher.finish() & 0xff_ffff_ffff;
 
+        let kind = self.0.provider().key;
+
         match &self.0 {
-            Source::Github { slug, repo, .. } => format!("board:gh:{slug}:{repo}:{digest:010x}"),
-            Source::Jira { project, .. } => format!("board:jira:{project}:{digest:010x}"),
+            Source::Repo { slug, repo, .. } => format!("board:{kind}:{slug}:{repo}:{digest:010x}"),
+            Source::Tickets { project, .. } => format!("board:{kind}:{project}:{digest:010x}"),
         }
     }
 
@@ -279,14 +146,16 @@ impl Board {
     #[must_use]
     pub fn scoped(self, chosen: Scope) -> Self {
         Self(match self.0 {
-            Source::Github {
+            Source::Repo {
+                provider,
                 repo,
                 slug,
                 columns,
                 list_pulls,
                 join,
                 ..
-            } => Source::Github {
+            } => Source::Repo {
+                provider,
                 repo,
                 slug,
                 columns,
@@ -295,14 +164,16 @@ impl Board {
                 list_pulls,
                 join,
             },
-            Source::Jira {
+            Source::Tickets {
+                provider,
                 project,
                 repos,
                 filter,
                 site,
                 slugs,
                 ..
-            } => Source::Jira {
+            } => Source::Tickets {
+                provider,
                 project,
                 repos,
                 filter,
@@ -322,7 +193,7 @@ impl Board {
     /// Whether the read calls GitHub, which a rate pause stops.
     #[must_use]
     pub const fn is_github(&self) -> bool {
-        matches!(self.0, Source::Github { .. })
+        matches!(self.0, Source::Repo { .. })
     }
 
     /// The scope this read lists; what [`Read::scope`] holds, also when it fails.
@@ -340,20 +211,26 @@ impl Board {
 
 fn repos_of(source: &Source) -> Vec<String> {
     match source {
-        Source::Github { repo, .. } => vec![repo.clone()],
-        Source::Jira { repos, .. } => repos.clone(),
+        Source::Repo { repo, .. } => vec![repo.clone()],
+        Source::Tickets { repos, .. } => repos.clone(),
     }
 }
 
-/// What a failed read holds on to: its repos, and a Jira project, which is the `repo` of its rows.
+/// What a failed read holds on to: its repos, and a ticket project, which is the `repo` of its rows.
 fn failed_of(source: &Source) -> Vec<String> {
     let mut failed = repos_of(source);
 
-    if let Source::Jira { project, .. } = source {
+    if let Source::Tickets { project, .. } = source {
         failed.push(project.clone());
     }
 
     failed
+}
+
+impl From<Source> for Board {
+    fn from(source: Source) -> Self {
+        Self(source)
+    }
 }
 
 /// The reads of one refresh and the notes of the repos that could not be planned.
@@ -369,8 +246,8 @@ pub struct Plan {
 ///
 /// # Errors
 /// [`Fail::Unsupported`] when the config or repo list cannot be read here.
-pub fn plan_boards(env: &Env, git: &dyn Git) -> Result<Plan, Fail> {
-    let (sources, notes) = plan(env, git)?;
+pub fn plan_boards(env: &Env, git: &dyn Git, providers: WorkListProviders) -> Result<Plan, Fail> {
+    let (sources, notes) = plan(env, git, providers)?;
 
     Ok(Plan {
         boards: sources.into_iter().map(Board).collect(),
@@ -515,14 +392,14 @@ fn source_viewers(
     facts: bool,
 ) -> (Vec<String>, bool) {
     let (mut viewers, on_github): (Vec<String>, bool) = match source {
-        Source::Github { .. } => (Vec::new(), true),
+        Source::Repo { .. } => (Vec::new(), true),
         // only your own tickets name you
-        Source::Jira {
+        Source::Tickets {
             scope: Some(Scope::Unassigned | Scope::All),
             slugs,
             ..
         } => (Vec::new(), !slugs.is_empty()),
-        Source::Jira { slugs, .. } => (
+        Source::Tickets { slugs, .. } => (
             rows.iter()
                 .filter_map(|row| row.get("owner").and_then(Value::as_str))
                 .map(str::to_owned)
@@ -546,10 +423,10 @@ fn source_viewers(
 /// A Projects board read for no chosen scope lists everyone's items, so it names none.
 fn scope_of(source: &Source) -> Option<String> {
     let scope = match source {
-        Source::Github {
+        Source::Repo {
             project: Some(_), ..
         } => None,
-        Source::Github { scope, .. } | Source::Jira { scope, .. } => {
+        Source::Repo { scope, .. } | Source::Tickets { scope, .. } => {
             Some(scope.unwrap_or(Scope::Assigned))
         }
     };
@@ -573,76 +450,30 @@ fn read_source(ctx: &Ctx<'_>, state: &Source, facts: bool) -> Read {
 
 /// A source that fails adds a note and no rows.
 fn read_tracker(ctx: &Ctx<'_>, state: &Source, facts: bool) -> Read {
-    let mut unread = None;
-    let mut uncounted = None;
-    let mut waits = Vec::new();
-    let mut limits = Vec::new();
-    let mut reread = Vec::new();
-    let rows: Rows = match state {
-        Source::Github {
-            repo,
-            slug,
-            columns,
-            scope,
-            project,
-            ..
-        } => project
-            .as_ref()
-            .map_or_else(
-                || github_rows(ctx, slug, repo, columns, scope.unwrap_or(Scope::Assigned)),
-                |pred| project_rows(ctx, pred, slug, repo, columns),
-            )
-            .map(|mut rows| {
-                if facts {
-                    let mut walk = Walk::new(&rows);
+    let listed = (state.provider().read)(ctx, state, facts).map(|mut listed| {
+        if facts && let Source::Tickets { slugs, .. } = state {
+            let names: Vec<String> = slugs.iter().map(|(_, slug)| slug.clone()).collect();
 
-                    unread = add_issue_facts(ctx, slug, &mut rows, &mut walk).err();
+            listed.unread = add_key_facts(ctx, &names, &mut listed.rows).err();
+        }
 
-                    if unread.is_none() {
-                        uncounted = walk.follow(ctx).err();
-                    }
-                    limits = walk.limits();
-                    reread = walk.reread();
-                    waits = walk.waits(repo);
-                }
-
-                rows
-            }),
-        Source::Jira {
-            project,
-            repos,
-            slugs,
-            filter,
-            site,
-            scope,
-        } => jira_rows(
-            ctx,
-            project,
-            repos,
-            &jql_of(project, filter.as_deref(), scope.unwrap_or(Scope::Assigned)),
-            site.as_deref(),
-        )
-        .map(|(mut rows, mut walk)| {
-            uncounted = follow_blocked(ctx, &mut walk)
-                .err()
-                .map(|fail| why(&fail).to_owned());
-            limits = walk.limits();
-            reread = walk.reread();
-            waits = walk.waits(project);
-
-            if facts {
-                let names: Vec<String> = slugs.iter().map(|(_, slug)| slug.clone()).collect();
-
-                unread = add_key_facts(ctx, &names, &mut rows).err();
-            }
-
-            rows
-        }),
+        listed
+    });
+    let (rows, unread, uncounted, waits, limits, reread) = match listed {
+        Ok(listed) => (
+            Ok(listed.rows),
+            listed.unread,
+            listed.uncounted,
+            listed.waits,
+            listed.limits,
+            listed.reread,
+        ),
+        Err(fail) => (Err(fail), None, None, Vec::new(), Vec::new(), Vec::new()),
     };
 
-    let rows = match state {
-        Source::Github { join: false, .. } => rows.map(unjoined),
-        Source::Github { .. } | Source::Jira { .. } => rows,
+    let rows: Rows = match state {
+        Source::Repo { join: false, .. } => rows.map(unjoined),
+        Source::Repo { .. } | Source::Tickets { .. } => rows,
     };
 
     match rows {
@@ -702,9 +533,9 @@ fn unjoined(rows: Vec<Value>) -> Vec<Value> {
 
 fn stale_waits(source: &Source, read_facts: bool, uncounted: Option<&str>) -> Vec<String> {
     match source {
-        Source::Github { .. } if !read_facts || uncounted.is_some() => repos_of(source),
-        Source::Jira { project, .. } if uncounted.is_some() => vec![project.clone()],
-        Source::Github { .. } | Source::Jira { .. } => Vec::new(),
+        Source::Repo { .. } if !read_facts || uncounted.is_some() => repos_of(source),
+        Source::Tickets { project, .. } if uncounted.is_some() => vec![project.clone()],
+        Source::Repo { .. } | Source::Tickets { .. } => Vec::new(),
     }
 }
 
@@ -714,7 +545,7 @@ fn read_beside(ctx: &Ctx<'_>, state: &Source, mut rows: Vec<Value>, facts: bool)
     let mut slugs: Vec<(&str, &str)> = Vec::new();
 
     match state {
-        Source::Github {
+        Source::Repo {
             repo,
             slug,
             project,
@@ -731,14 +562,14 @@ fn read_beside(ctx: &Ctx<'_>, state: &Source, mut rows: Vec<Value>, facts: bool)
                 slugs.push((repo, slug));
             }
         }
-        Source::Jira { slugs: named, .. } if !facts => {
+        Source::Tickets { slugs: named, .. } if !facts => {
             for (repo, _) in named {
                 read.partial
                     .push(format!("{repo}: GitHub is paused, PRs not read"));
                 read.unread.push(repo.clone());
             }
         }
-        Source::Jira { slugs: named, .. } => slugs.extend(
+        Source::Tickets { slugs: named, .. } => slugs.extend(
             named
                 .iter()
                 .map(|(repo, slug)| (repo.as_str(), slug.as_str())),
@@ -761,7 +592,8 @@ fn read_beside(ctx: &Ctx<'_>, state: &Source, mut rows: Vec<Value>, facts: bool)
 }
 
 /// The line a note gives for a failed read.
-fn why(fail: &Fail) -> &str {
+#[must_use]
+pub fn why(fail: &Fail) -> &str {
     match fail {
         Fail::Failed(why) => why.lines().next().unwrap_or(""),
         Fail::Unsupported => UNREADABLE_REPLY,
@@ -975,10 +807,10 @@ fn columns_of(config: &Value) -> Columns {
     })
 }
 
-fn pm_of(config: &Value) -> Option<Pm> {
+fn pm_of(config: &Value) -> Option<ProjectBlock> {
     let pm = object(config, "projectManagement")?;
 
-    Some(Pm {
+    Some(ProjectBlock {
         name: text_of(pm, "name")?,
         project: text_of(pm, "project")?,
         url: text_of(pm, "url"),
@@ -1032,7 +864,11 @@ fn committed(
 }
 
 /// The reads a refresh makes, and the notes for repos whose config cannot be read.
-fn plan(env: &Env, git: &dyn Git) -> Result<(Vec<Source>, Vec<String>), Fail> {
+fn plan(
+    env: &Env,
+    git: &dyn Git,
+    providers: WorkListProviders,
+) -> Result<(Vec<Source>, Vec<String>), Fail> {
     let text = match std::fs::read_to_string(env.root.join("repos.toml")) {
         Ok(ticket) => ticket,
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => String::new(),
@@ -1094,7 +930,7 @@ fn plan(env: &Env, git: &dyn Git) -> Result<(Vec<Source>, Vec<String>), Fail> {
             }
         }
     }
-    let (sources, planned) = board_sources(&boards)?;
+    let (sources, planned) = board_sources(providers, &boards)?;
 
     notes.extend(planned);
 
@@ -1112,20 +948,26 @@ struct Batch {
     reads: Vec<Read>,
 }
 
-fn gather(env: &Env, git: &dyn Git, ctx: &Ctx<'_>, now: i64) -> Result<Batch, Fail> {
-    let (sources, notes) = plan(env, git)?;
-    let needs = |program: &str| {
-        sources.iter().any(|state| match state {
-            Source::Github { .. } => program == "gh",
-            Source::Jira { .. } => program == "jira",
-        })
-    };
+fn gather(
+    env: &Env,
+    git: &dyn Git,
+    (ctx, providers): (&Ctx<'_>, WorkListProviders),
+    now: i64,
+) -> Result<Batch, Fail> {
+    let (sources, notes) = plan(env, git, providers)?;
+    let missing = sources.iter().any(|source| {
+        let program = source.provider().program;
 
-    if ["gh", "jira"]
-        .iter()
-        .any(|pred| needs(pred) && !ctx.runner.available(pred))
-    {
-        return Err(Fail::Failed("gh or jira is not installed".to_owned()));
+        !ctx.runner.available(program)
+    });
+
+    if missing {
+        let programs: Vec<&str> = providers.iter().map(|provider| provider.program).collect();
+
+        return Err(Fail::Failed(format!(
+            "{} is not installed",
+            programs.join(" or ")
+        )));
     }
 
     Ok(Batch {
@@ -1181,7 +1023,12 @@ fn now_ms() -> i64 {
 }
 
 #[must_use]
-pub fn read_now(env: &Env, bots: Bots, git: &dyn Git) -> Option<Value> {
+pub fn read_now(
+    env: &Env,
+    bots: Bots,
+    git: &dyn Git,
+    providers: WorkListProviders,
+) -> Option<Value> {
     let values = Values::new(&env.meta());
     let ctx = Ctx {
         bots,
@@ -1190,7 +1037,7 @@ pub fn read_now(env: &Env, bots: Bots, git: &dyn Git) -> Option<Value> {
         vars: &|key| std::env::var(key).ok(),
         now: &now_ms,
     };
-    let batch = gather(env, git, &ctx, now_ms()).ok()?;
+    let batch = gather(env, git, (&ctx, providers), now_ms()).ok()?;
 
     Some(merge(None, &batch.notes, batch.reads, batch.at))
 }
@@ -1204,6 +1051,7 @@ pub struct Ports<'a> {
     pub hand: &'a dyn Fn(&Value) -> Result<usize, String>,
     /// The user asked for this run, so no held PR detail is served.
     pub forced: bool,
+    pub trackers: WorkListProviders,
 }
 
 impl std::fmt::Debug for Ports<'_> {
@@ -1224,6 +1072,7 @@ pub fn run_with(env: &Env, git: &dyn Git, ports: &Ports<'_>) -> (Exit, Option<St
         ready,
         hand,
         forced,
+        trackers,
     } = *ports;
 
     if let Err(why) = ready() {
@@ -1238,7 +1087,7 @@ pub fn run_with(env: &Env, git: &dyn Git, ports: &Ports<'_>) -> (Exit, Option<St
         now,
     };
 
-    match gather(env, git, &ctx, now()) {
+    match gather(env, git, (&ctx, trackers), now()) {
         Ok(batch) => match hand(&json!(batch)) {
             Ok(count) => (Exit::Code(0), Some(summary(&batch, count))),
             Err(why) => unsaved(&why),
@@ -1288,6 +1137,7 @@ pub fn run(
         ready: server.ready,
         hand: server.hand,
         forced,
+        trackers: server.work_providers,
     };
     let (exit, line) = run_with(env, git, &ports);
 
@@ -1303,66 +1153,23 @@ mod tests {
     use super::*;
     use pretty_assertions::assert_eq;
 
-    fn pm(name: &str, project: &str) -> Pm {
-        Pm {
-            name: name.to_owned(),
-            project: project.to_owned(),
-            url: None,
-            jql: None,
-            scope: None,
-            worklist_project: None,
-            statuses: None,
-            join: true,
-        }
-    }
+    use crate::worklist_board::parse_project;
+    use crate::worklist_port::WorkListProvider;
 
-    fn board(repo: &str, url: &str, pm: Pm) -> RepoBoard {
-        RepoBoard {
-            repo: repo.to_owned(),
-            url: url.to_owned(),
-            pm: Some(pm),
-            columns: Columns::new(),
-        }
-    }
+    /// A provider that plans and reads nothing.
+    const NONE: &WorkListProvider = &WorkListProvider {
+        name: "none",
+        program: "none",
+        key: "none",
+        label: "None",
+        plan: |_, _| Ok(Planned::default()),
+        read: |_, _, _| Err(Fail::Unsupported),
+    };
 
     #[test]
-    fn repos_on_one_jira_project_share_a_read_and_a_bad_remote_adds_a_note() {
-        let (sources, notes) = board_sources(&[
-            board("a", "u", pm("jira", "eng")),
-            board("b", "u", pm("jira", "ENG")),
-            board("c", "elsewhere", pm("github", "nope")),
-        ])
-        .unwrap();
-
-        assert_eq!(
-            sources,
-            vec![Source::Jira {
-                project: "ENG".to_owned(),
-                repos: vec!["a".to_owned(), "b".to_owned()],
-                slugs: vec![],
-                filter: None,
-                site: None,
-                scope: None
-            }]
-        );
-        assert_eq!(notes, vec!["c: cannot tell the GitHub repo from elsewhere"]);
-    }
-
-    #[test]
-    fn a_bad_worklist_project_adds_a_note_and_reads_the_issues() {
-        let mut pred = pm("github", "x");
-
-        pred.worklist_project = Some("acme/two".to_owned());
-        let (sources, notes) =
-            board_sources(&[board("a", "git@github.com:acme/a.git", pred)]).unwrap();
-
-        assert_eq!(notes, vec!["a: bad worklist-project acme/two"]);
-        assert_eq!(sources.len(), 1);
-    }
-
-    #[test]
-    fn orgs_keep_their_boards_and_every_jira_source() {
-        let github = |slug: &str| Source::Github {
+    fn orgs_keep_their_boards_and_every_ticket_source() {
+        let board = |slug: &str| Source::Repo {
+            provider: NONE,
             repo: "r".to_owned(),
             slug: slug.to_owned(),
             columns: Columns::new(),
@@ -1371,7 +1178,8 @@ mod tests {
             list_pulls: false,
             join: true,
         };
-        let jira = Source::Jira {
+        let tickets = Source::Tickets {
+            provider: NONE,
             project: "ENG".to_owned(),
             repos: vec![],
             slugs: vec![],
@@ -1380,11 +1188,11 @@ mod tests {
             scope: None,
         };
         let kept = filter_by_org(
-            vec![github("Acme/a"), github("other/b"), jira.clone()],
+            vec![board("Acme/a"), board("other/b"), tickets.clone()],
             &["acme".to_owned()],
         );
 
-        assert_eq!(kept, vec![github("Acme/a"), jira]);
+        assert_eq!(kept, vec![board("Acme/a"), tickets]);
     }
 
     #[test]
@@ -1401,144 +1209,6 @@ mod tests {
         );
 
         assert_eq!(rows, vec![row("a", "1", "new"), row("a", "2", "old")]);
-    }
-
-    #[test]
-    fn a_failed_jira_read_keeps_the_projects_last_rows() {
-        use crate::worklist_board::Out;
-
-        struct Down;
-
-        impl Runner for Down {
-            fn run(&self, _: &[String]) -> Out {
-                Out {
-                    ok: false,
-                    stdout: String::new(),
-                    stderr: "HTTP 502".to_owned(),
-                }
-            }
-        }
-        let dir = tempfile::tempdir().unwrap();
-        let values = Values::new(dir.path());
-        let ctx = Ctx {
-            bots: crate::testkit_bots::BOTS,
-            runner: &Down,
-            values: &values,
-            vars: &|_| None,
-            now: &|| 0,
-        };
-        let source = Source::Jira {
-            project: "ENG".to_owned(),
-            repos: vec!["app".to_owned()],
-            slugs: vec![],
-            filter: None,
-            site: None,
-            scope: None,
-        };
-        let held = json!({"repo":"ENG","repos":["app"],"id":"ENG-1"});
-        let other = json!({"repo":"ENG","repos":["web"],"id":"ENG-5"});
-
-        let read = read_source(&ctx, &source, true);
-
-        assert_eq!(
-            keep_last_good(vec![held.clone(), other], read.rows, &read.failed),
-            vec![held]
-        );
-    }
-
-    #[test]
-    fn a_reply_of_the_wrong_shape_fails_its_source_with_a_note_and_keeps_its_repo_for_last_good_rows()
-     {
-        use crate::worklist_board::Out;
-
-        struct Odd;
-
-        impl Runner for Odd {
-            fn run(&self, _: &[String]) -> Out {
-                Out {
-                    ok: true,
-                    stdout: r#"{"data":{"repository":{"issues":{"nodes":[{"number":1}]}}}}"#
-                        .to_owned(),
-                    stderr: String::new(),
-                }
-            }
-        }
-        let dir = tempfile::tempdir().unwrap();
-        let values = Values::new(dir.path());
-        let ctx = Ctx {
-            bots: crate::testkit_bots::BOTS,
-            runner: &Odd,
-            values: &values,
-            vars: &|_| None,
-            now: &|| 0,
-        };
-        let source = Source::Github {
-            repo: "app".to_owned(),
-            slug: "acme/app".to_owned(),
-            columns: Columns::new(),
-            scope: Some(Scope::All),
-            project: None,
-            list_pulls: false,
-            join: true,
-        };
-        let read = read_source(&ctx, &source, true);
-
-        assert_eq!(
-            (read.rows, read.notes, read.failed),
-            (
-                vec![],
-                vec!["app: unexpected reply shape".to_owned()],
-                vec!["app".to_owned()]
-            )
-        );
-    }
-
-    #[test]
-    fn a_failed_hierarchy_read_keeps_the_board_rows() {
-        use crate::worklist_board::Out;
-
-        struct Down;
-
-        impl Runner for Down {
-            fn run(&self, cmd: &[String]) -> Out {
-                let graphql = cmd.iter().any(|arg| arg == "graphql");
-
-                Out {
-                    ok: !graphql,
-                    stdout: r#"{"items":[{"status":"Todo","content":{"type":"Issue","number":5,"repository":"acme/app"}}]}"#
-                        .to_owned(),
-                    stderr: "502".to_owned(),
-                }
-            }
-        }
-        let dir = tempfile::tempdir().unwrap();
-        let values = Values::new(dir.path());
-        let ctx = Ctx {
-            bots: crate::testkit_bots::BOTS,
-            runner: &Down,
-            values: &values,
-            vars: &|_| None,
-            now: &|| 0,
-        };
-        let source = Source::Github {
-            repo: "app".to_owned(),
-            slug: "acme/app".to_owned(),
-            columns: Columns::new(),
-            scope: None,
-            project: parse_project("acme/3", None, None),
-            list_pulls: false,
-            join: true,
-        };
-        let read = read_source(&ctx, &source, true);
-
-        assert_eq!(
-            (read.rows.len(), read.failed, read.partial),
-            (
-                1,
-                vec![],
-                vec!["app: github: reading acme/app failed: 502".to_owned()]
-            )
-        );
     }
 
     #[test]
@@ -1563,175 +1233,8 @@ mod tests {
         );
     }
 
-    #[derive(Clone, Copy)]
-    struct Chain {
-        walk_fails: bool,
-    }
-
-    impl Runner for Chain {
-        fn run(&self, cmd: &[String]) -> crate::worklist_board::Out {
-            let line = cmd.join(" ");
-            let node = |number| json!({"number":number,"url":format!("u{number}"),"state":"OPEN","repository":{"nameWithOwner":"acme/app"}});
-            let (ok, reply) = if line.contains("fragment I on Issue") {
-                (true, json!({"i1":{"blocking":{"nodes":[node(2)]}}}))
-            } else if line.contains("i2:issue(number:2){url blocking") {
-                (
-                    !self.walk_fails,
-                    json!({"i2":{"url":"u2","blocking":{"nodes":[node(3)]}}}),
-                )
-            } else if line.contains("i3:issue(number:3){url blocking") {
-                (true, json!({"i3":{"url":"u3","blocking":{"nodes":[]}}}))
-            } else {
-                return crate::worklist_board::Out {
-                    ok: true,
-                    stdout: json!({"data":{"repository":{"issues":{"pageInfo":{"hasNextPage":false},"nodes":[
-                        {"number":1,"title":"a","url":"u1","updatedAt":"t","projectItems":{"nodes":[]},
-                         "labels":{"nodes":[]},"blockedBy":{"nodes":[]}}
-                    ]}}}})
-                    .to_string(),
-                    stderr: String::new(),
-                };
-            };
-
-            crate::worklist_board::Out {
-                ok,
-                stdout: json!({"data":{"repository":reply}}).to_string(),
-                stderr: if ok {
-                    String::new()
-                } else {
-                    "API rate limit exceeded".to_owned()
-                },
-            }
-        }
-    }
-
-    fn read_chain(runner: Chain, facts: bool) -> Read {
-        let dir = tempfile::tempdir().unwrap();
-        let values = Values::new(dir.path());
-        let ctx = Ctx {
-            bots: crate::testkit_bots::BOTS,
-            runner: &runner,
-            values: &values,
-            vars: &|_| None,
-            now: &|| 0,
-        };
-        let source = Source::Github {
-            repo: "app".to_owned(),
-            slug: "acme/app".to_owned(),
-            columns: Columns::new(),
-            scope: Some(Scope::All),
-            project: None,
-            list_pulls: false,
-            join: true,
-        };
-
-        read_source(&ctx, &source, facts)
-    }
-
     fn wait(from: &str, to: &str) -> Value {
         json!({"repo":"app","blocker":from,"blocked":to})
-    }
-
-    #[rstest::rstest]
-    #[case::whole_chain(Chain { walk_fails: false }, true, vec![wait("u1", "u2"), wait("u2", "u3")], vec![], vec![])]
-    #[case::paused(Chain { walk_fails: false }, false, vec![], vec!["app"], vec![])]
-    #[case::rate_limited(
-        Chain { walk_fails: true },
-        true,
-        vec![wait("u1", "u2")],
-        vec!["app"],
-        vec!["app: reading the blocked tickets of acme/app failed: API rate limit exceeded".to_owned()]
-    )]
-    fn blocked_tickets_are_followed_outside_the_list_behind_the_gate(
-        #[case] runner: Chain,
-        #[case] facts: bool,
-        #[case] waits: Vec<Value>,
-        #[case] stale: Vec<&str>,
-        #[case] partial: Vec<String>,
-    ) {
-        let read = read_chain(runner, facts);
-
-        assert_eq!(
-            (read.waits, read.stale_waits, read.partial),
-            (
-                waits,
-                stale.into_iter().map(str::to_owned).collect::<Vec<_>>(),
-                partial
-            )
-        );
-    }
-
-    #[rstest::rstest]
-    #[case::github_reads_paused(false, false, vec![], vec![])]
-    #[case::walk_failed(
-        true,
-        true,
-        vec!["ENG"],
-        vec!["ENG: jira: reading the blocked tickets failed: HTTP 502. Check `jira me` works and project-management.worklist-jql is valid JQL".to_owned()]
-    )]
-    fn jira_edges_go_stale_only_when_the_walk_fails(
-        #[case] walk_fails: bool,
-        #[case] facts: bool,
-        #[case] stale: Vec<&str>,
-        #[case] partial: Vec<String>,
-    ) {
-        use crate::worklist_board::Out;
-
-        struct Jira {
-            walk_fails: bool,
-        }
-
-        impl Runner for Jira {
-            fn run(&self, cmd: &[String]) -> Out {
-                let walking = cmd.join(" ").contains("key in (");
-                let listed = json!([{"key":"ENG-1","fields":{"issueLinks":[{"type":{"name":"Blocks"},"outwardIssue":{"key":"OPS-2"}}]}}]);
-                let ok = !(walking && self.walk_fails);
-                let found = json!([{"key":"OPS-2","fields":{}}]);
-
-                Out {
-                    ok,
-                    stdout: if walking {
-                        found.to_string()
-                    } else {
-                        listed.to_string()
-                    },
-                    stderr: if ok {
-                        String::new()
-                    } else {
-                        "HTTP 502".to_owned()
-                    },
-                }
-            }
-        }
-        let dir = tempfile::tempdir().unwrap();
-        let values = Values::new(dir.path());
-        let runner = Jira { walk_fails };
-        let ctx = Ctx {
-            bots: crate::testkit_bots::BOTS,
-            runner: &runner,
-            values: &values,
-            vars: &|_| None,
-            now: &|| 0,
-        };
-        let source = Source::Jira {
-            project: "ENG".to_owned(),
-            repos: vec!["app".to_owned()],
-            slugs: vec![],
-            filter: None,
-            site: None,
-            scope: None,
-        };
-
-        let read = read_source(&ctx, &source, facts);
-
-        assert_eq!(
-            (read.waits, read.stale_waits, read.partial),
-            (
-                vec![json!({"repo":"ENG","blocker":"ENG-1","blocked":"OPS-2"})],
-                stale.into_iter().map(str::to_owned).collect::<Vec<_>>(),
-                partial
-            )
-        );
     }
 
     #[test]
@@ -1855,7 +1358,8 @@ mod tests {
 
     #[test]
     fn a_chosen_scope_reads_the_issues_instead_of_the_projects_board() {
-        let source = Source::Github {
+        let source = Source::Repo {
+            provider: NONE,
             repo: "app".to_owned(),
             slug: "acme/app".to_owned(),
             columns: Columns::new(),
@@ -1871,7 +1375,7 @@ mod tests {
             (scope_of(&source), scope_of(&scoped)),
             (None, Some("all".to_owned()))
         );
-        assert!(matches!(scoped, Source::Github { project: None, .. }));
+        assert!(matches!(scoped, Source::Repo { project: None, .. }));
     }
 
     #[rstest::rstest]
