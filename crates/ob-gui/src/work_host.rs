@@ -757,7 +757,7 @@ pub(super) fn leave_levels(
     window: &mut Window,
     cx: &mut Context<'_, Shell>,
 ) -> bool {
-    let editing = this.overlay == Overlay::Tab(Tab::Work)
+    let editing = this.layers.overlay == Overlay::Tab(Tab::Work)
         && this.work.levels_fields.is_some()
         && this.tabs.work().matches().is_some();
     if !editing || keystroke.key != "escape" {
@@ -855,7 +855,7 @@ pub(super) fn leave_work_filter(
     window: &mut Window,
     cx: &mut Context<'_, Shell>,
 ) -> bool {
-    let typing = this.overlay == Overlay::Tab(Tab::Work)
+    let typing = this.layers.overlay == Overlay::Tab(Tab::Work)
         && this.work.filter.focus_handle(cx).is_focused(window);
     if !typing || keystroke.key != "escape" {
         return false;

@@ -14,8 +14,10 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use ob_artifacts::{Wanted as ArtifactsWanted, gui_artifacts};
 use ob_decor_run::{pr_decor, worklist_decor, worklist_facts};
 use ob_env::Env;
+use ob_fs::SystemPace;
 use ob_fs::liveness::pid_alive;
 use ob_git::worktree::Cli as GitCli;
+use ob_inbox::Notice;
 use ob_prlist::Lists;
 use ob_proto::gui::{BindingRow, Bindings, Component, Figure, Restore, RuleRow, WorkRow};
 use ob_state::Finisher;
@@ -272,8 +274,41 @@ fn facts_of(root: &Path, rows: &[WorkRow], decorate: bool) -> Facts {
 /// Outlives a view build, so an unchanged proposal runs no git on the next one.
 static PATCHES: LazyLock<ob_guardprop::PatchCache> = LazyLock::new(Default::default);
 
+/// Rejects the rule proposals that can no longer apply and tells each one's workspace it may propose
+/// again.
+pub fn expire_rules(root: &Path, meta: &Path) {
+    let expired = ob_guardprop::expire(
+        meta,
+        &root.join("config.yml"),
+        &PATCHES,
+        crate::providers::PROVIDERS.vocabulary(),
+        i64::try_from(now_ms()).unwrap_or(i64::MAX),
+    );
+
+    for found in expired {
+        // a removed workspace keeps only the record
+        if !found.ws.starts_with('@') && !root.join(&found.ws).is_dir() {
+            continue;
+        }
+        let next = if found.read_only {
+            "The root config.yml is read-only: do not propose again, ask the user to make the change in the source that generates it."
+        } else {
+            "If the change is still needed, read the root config.yml again and propose it anew with `guard_propose`."
+        };
+        let body = format!(
+            "Your config proposal {} was rejected: no longer applicable. {next}",
+            found.id.get(..8).unwrap_or(&found.id)
+        );
+
+        if !ob_inbox::push(meta, &found.ws, Notice::Info, &body, &SystemPace) {
+            tracing::warn!(ws = %found.ws, "could not tell the workspace its proposal was rejected");
+        }
+    }
+}
+
 /// `ob-view` may not read the proposal store (`ob-guardprop` is in its layer), so obd joins it.
 fn with_rules(root: &Path, meta: &Path, model: &mut Value) {
+    expire_rules(root, meta);
     let rules: Vec<RuleRow> = ob_guardprop::open(
         meta,
         &root.join("config.yml"),

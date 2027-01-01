@@ -34,7 +34,7 @@ mod panel;
 mod persona;
 pub use persona::is_persona_name;
 mod plan;
-pub use plan::{Disabled, ReadIssue, Reads};
+pub use plan::{Disabled, Named, ReadIssue, Reads};
 #[cfg(test)]
 mod plan_tests;
 mod post;
@@ -473,6 +473,7 @@ fn run_as(
         ["show", rest @ ..] => show(env, rest, io),
         ["plan", rest @ ..] => {
             let reads = Reads {
+                named: &|_, _, _, _| None,
                 issue: &|_, _, _| None,
                 disabled: &|_| Vec::new(),
             };

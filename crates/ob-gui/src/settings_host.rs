@@ -107,7 +107,7 @@ pub(super) fn toggle(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_
 }
 
 pub(super) fn open(shell: &Shell) -> bool {
-    shell.overlay == Overlay::Tab(Tab::Settings)
+    shell.layers.overlay == Overlay::Tab(Tab::Settings)
 }
 
 pub(super) fn save(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
@@ -174,12 +174,12 @@ fn open_config(
 ) {
     let file = PathBuf::from(shell.tabs.settings_shown().file());
     let Some(workspace) = shell.controller.workspaces().focused().map(str::to_owned) else {
-        shell.notice = Some("Open a workspace first: the editor runs in one".to_owned());
+        shell.reports.notice = Some("Open a workspace first: the editor runs in one".to_owned());
         return;
     };
-    shell.overlay = Overlay::None;
+    shell.layers.overlay = Overlay::None;
     if !shell.start_editor(&workspace, (&file, line), window, cx) {
-        shell.overlay = Overlay::Tab(Tab::Settings);
+        shell.layers.overlay = Overlay::Tab(Tab::Settings);
     }
 }
 

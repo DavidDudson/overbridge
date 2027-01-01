@@ -8,6 +8,8 @@ paths:
   - "crates/ob-decor-run/**"
   - "crates/ob-diff-panel/**"
   - "crates/ob-workitem/**"
+  - "crates/ob-provider-github-issues-run/**"
+  - "crates/ob-provider-jira-run/**"
   - "crates/ob-cmd/**"
   - "crates/ob-review/**"
   - "crates/ob-life/**"

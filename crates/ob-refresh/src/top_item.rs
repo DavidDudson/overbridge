@@ -1,28 +1,23 @@
 //! The work item a claimed branch names, for `top refresh`, with the title and lineage caches.
 
 use std::path::Path;
-use std::time::Duration;
 
-use ob_config::{Tracker, item_id_of, tracker};
-use ob_tickets::github::{Issue, REPO_VIEW, issue_path, issue_url, issue_view};
-use ob_tickets::jira::{Ticket, lineage, view};
-use ob_tickets::{Kind, Tickets, github};
+use ob_config::item_id_of;
 use serde_json::Value;
 
 use crate::prlist_refresh::Gh;
-use crate::shared_read::{self, Shared};
+use crate::shared_read::Shared;
 use crate::top_json::{Json, Unserved, parse};
+use crate::top_port::{ItemRead, ItemSettings, Node, TopProvider};
 
 /// A refetch waits until the stored title or lineage is this old (ms).
 const TTL_MS: i64 = 10 * 60_000;
 
-const LIMIT: Duration = Duration::from_secs(60);
-
 /// The `project-management` block of a repo's config, as far as a refresh reads it.
 pub(crate) struct Pm {
     block: Value,
-    tickets: Tickets,
-    project: String,
+    provider: TopProvider,
+    settings: ItemSettings,
 }
 
 /// What a refresh keeps of the item: the headline, the title and the hierarchy rows.
@@ -34,27 +29,22 @@ pub(crate) struct Item {
 }
 
 impl Pm {
-    /// `projectManagement`; None when unset, Err for a block no id can be read with or a Jira one with no `url`.
-    pub(crate) fn of(config: &Value) -> Result<Option<Self>, ()> {
+    /// `projectManagement`; None when unset, Err for a block its provider cannot read an id with.
+    pub(crate) fn of(config: &Value, providers: &[TopProvider]) -> Result<Option<Self>, ()> {
         let Some(block) = config.get("projectManagement").filter(|pm| !pm.is_null()) else {
             return Ok(None);
         };
-        let text = |key: &str| block.get(key).and_then(Value::as_str);
-        let kind = text("name").and_then(Kind::from_name).ok_or(())?;
-        let project = match tracker(block).ok_or(())? {
-            Tracker::Jira(key) => key,
-            Tracker::Github => text("project").ok_or(())?.to_owned(),
-        };
-        let tickets = Tickets::new(kind, &project, text("url"));
-
-        if kind == Kind::Jira && !tickets.has_url() {
-            return Err(());
-        }
+        let name = block.get("name").and_then(Value::as_str);
+        let provider = *providers
+            .iter()
+            .find(|provider| Some(provider.name) == name)
+            .ok_or(())?;
+        let settings = (provider.settings)(block).ok_or(())?;
 
         Ok(Some(Self {
             block: block.clone(),
-            tickets,
-            project,
+            provider,
+            settings,
         }))
     }
 
@@ -62,14 +52,6 @@ impl Pm {
     pub(crate) fn item_id(&self, branch: &str) -> String {
         item_id_of(Some(&self.block), Some(branch))
     }
-}
-
-struct Node {
-    id: String,
-    title: String,
-    status: String,
-    url: String,
-    labels: Vec<String>,
 }
 
 /// The labels of a stored row.
@@ -93,182 +75,35 @@ fn labels_entry(labels: &[String]) -> Option<(String, Json)> {
     })
 }
 
-impl Node {
-    fn json(&self) -> Json {
-        let text = |value: &str| Json::Str(value.to_owned());
+/// The stored row of a node.
+fn node_json(node: &Node) -> Json {
+    let text = |value: &str| Json::Str(value.to_owned());
 
-        let fields = [
-            ("id".to_owned(), text(&self.id)),
-            ("title".to_owned(), text(&self.title)),
-            ("status".to_owned(), text(&self.status)),
-            ("url".to_owned(), text(&self.url)),
-        ];
+    let fields = [
+        ("id".to_owned(), text(&node.id)),
+        ("title".to_owned(), text(&node.title)),
+        ("status".to_owned(), text(&node.status)),
+        ("url".to_owned(), text(&node.url)),
+    ];
 
-        Json::Obj(
-            fields
-                .into_iter()
-                .chain(labels_entry(&self.labels))
-                .collect(),
-        )
-    }
-
-    fn from_json(row: &Json) -> Option<Self> {
-        let text = |name: &str| row.get(name).and_then(Json::as_str).map(str::to_owned);
-
-        Some(Self {
-            id: text("id")?,
-            title: text("title")?,
-            status: text("status")?,
-            url: text("url")?,
-            labels: names_of(row.get("labels")),
-        })
-    }
-}
-
-/// Everything the provider reads goes through the injected `gh` (and `jira`) in the repo's folder.
-struct Provider<'a> {
-    pm: &'a Pm,
-    gh: &'a dyn Gh,
-    dir: &'a Path,
-    repo: Option<String>,
-    shared: Shared<'a>,
-    fresh: bool,
-}
-
-impl Provider<'_> {
-    fn out(&self, cmd: &[&str]) -> Option<String> {
-        let words: Vec<String> = cmd.iter().map(|word| (*word).to_owned()).collect();
-        let done = self.gh.run_in(&words, self.dir, LIMIT)?;
-        let text = done.stdout.trim().to_owned();
-
-        (done.ok && !text.is_empty()).then_some(text)
-    }
-
-    /// `owner/repo`: the project, or looked up from the folder the first time a project number needs it.
-    fn repo(&mut self) -> Option<String> {
-        if let Some(found) = &self.repo {
-            return Some(found.clone());
-        }
-        let found = match self.pm.tickets.repo() {
-            Some(repo) => repo.to_owned(),
-            None => self.out(&[&["gh"], REPO_VIEW.as_slice()].concat())?,
-        };
-
-        self.repo = Some(found.clone());
-
-        Some(found)
-    }
-
-    fn link(&mut self, id: &str) -> Option<String> {
-        let id = self.pm.tickets.normalize(id);
-
-        match self.pm.tickets.kind() {
-            Kind::Github => Some(issue_url(&self.repo()?, &id)),
-            Kind::Jira => self.pm.tickets.browse(&id),
-        }
-    }
-
-    fn shared_item(&self, repo: &str, number: &str, fresh: bool) -> shared_read::Item {
-        number
-            .parse()
-            .map_or(shared_read::Item::Unserved, |number| {
-                shared_read::item(self.shared, repo, number, fresh)
-            })
-    }
-
-    fn title(&mut self, id: &str) -> Option<String> {
-        match self.pm.tickets.kind() {
-            Kind::Github => {
-                let repo = self.repo()?;
-                let number = self.pm.tickets.normalize(id);
-                match self.shared_item(&repo, &number, false) {
-                    shared_read::Item::Found(item) => return Some(item.title),
-                    shared_read::Item::Unread => return None,
-                    shared_read::Item::Unserved => {}
-                }
-                let words = issue_view(&number, &repo, "title", ".title");
-
-                self.out(&[&["gh"], words.as_slice()].concat())
-            }
-            Kind::Jira => self
-                .ticket(&self.pm.tickets.normalize(id))?
-                .summary
-                .filter(|text| !text.is_empty()),
-        }
-    }
-
-    fn ticket(&self, key: &str) -> Option<Ticket> {
-        let text = self.out(&[&["jira"], view(key).as_slice()].concat())?;
-
-        Ticket::parse(&text)
-    }
-
-    /// The item and its parents, top first; empty when it cannot be read. None when a lookup that cannot be served failed.
-    fn lineage(&mut self, id: &str) -> Option<Vec<Node>> {
-        match self.pm.tickets.kind() {
-            Kind::Github => self.issue_node(id),
-            Kind::Jira => self.climb(id),
-        }
-    }
-
-    fn issue_node(&mut self, id: &str) -> Option<Vec<Node>> {
-        let id = self.pm.tickets.normalize(id);
-        let Some(number) = github::number(&id) else {
-            return Some(Vec::new());
-        };
-        let repo = self.repo()?;
-        match self.shared_item(&repo, number, self.fresh) {
-            shared_read::Item::Found(item) => {
-                return Some(if item.pull {
-                    Vec::new()
-                } else {
-                    vec![Node {
-                        id: number.to_owned(),
-                        title: item.title,
-                        status: item.state.to_lowercase(),
-                        url: item.url,
-                        labels: item.labels,
-                    }]
-                });
-            }
-            shared_read::Item::Unread => return Some(Vec::new()),
-            shared_read::Item::Unserved => {}
-        }
-        let issue = self
-            .out(&["gh", "api", &issue_path(&repo, number)])
-            .and_then(|text| serde_json::from_str(&text).ok())
-            .and_then(|raw| Issue::from_rest(&raw));
-        let Some(issue) = issue else {
-            return Some(Vec::new());
-        };
-        let url = match issue.url {
-            Some(url) => url,
-            None => self.link(number)?,
-        };
-
-        Some(vec![Node {
-            id: number.to_owned(),
-            title: issue.title,
-            status: issue.state,
-            url,
-            labels: issue.labels,
-        }])
-    }
-
-    fn climb(&mut self, id: &str) -> Option<Vec<Node>> {
-        lineage(self.pm.tickets.normalize(id), |key| self.ticket(key))
+    Json::Obj(
+        fields
             .into_iter()
-            .map(|(key, ticket)| {
-                Some(Node {
-                    title: ticket.summary.unwrap_or_default(),
-                    status: ticket.status.unwrap_or_default(),
-                    url: self.link(&key)?,
-                    id: key,
-                    labels: ticket.labels,
-                })
-            })
-            .collect()
-    }
+            .chain(labels_entry(&node.labels))
+            .collect(),
+    )
+}
+
+fn node_of(row: &Json) -> Option<Node> {
+    let text = |name: &str| row.get(name).and_then(Json::as_str).map(str::to_owned);
+
+    Some(Node {
+        id: text("id")?,
+        title: text("title")?,
+        status: text("status")?,
+        url: text("url")?,
+        labels: names_of(row.get("labels")),
+    })
 }
 
 /// A `titles.json` or `lineage.json` store: its entries in order, empty when missing or not an object; None when unreadable.
@@ -327,10 +162,10 @@ pub(crate) struct Read<'a> {
 
 /// The stored title while it is fresh, else the fetched one (stored); the old one when the fetch yields nothing.
 fn title_of(
-    provider: &mut Provider<'_>,
+    pm: &Pm,
+    source: &mut ItemRead<'_>,
     meta: &Path,
-    key: &str,
-    id: &str,
+    (key, id): (&str, &str),
     now: i64,
 ) -> Result<Option<String>, Unserved> {
     let file = meta.join("titles.json");
@@ -345,7 +180,7 @@ fn title_of(
         return Ok(text_of(entry));
     }
 
-    match provider.title(id) {
+    match (pm.provider.title)(&pm.settings, source, id) {
         Some(text) => {
             put(
                 &mut stored,
@@ -362,10 +197,10 @@ fn title_of(
 
 /// The stored hierarchy while it is fresh (a forced refresh rereads it), else the fetched one (stored).
 fn lineage_of(
-    provider: &mut Provider<'_>,
+    pm: &Pm,
+    source: &mut ItemRead<'_>,
     rd: &Read<'_>,
-    key: &str,
-    id: &str,
+    (key, id): (&str, &str),
     now: i64,
 ) -> Option<Vec<Node>> {
     let file = rd.meta.join("lineage.json");
@@ -374,7 +209,7 @@ fn lineage_of(
     let held_nodes: Vec<Node> = held
         .as_ref()
         .and_then(|entry| match entry.get("nodes")? {
-            Json::Arr(rows) => rows.iter().map(Node::from_json).collect::<Option<Vec<_>>>(),
+            Json::Arr(rows) => rows.iter().map(node_of).collect::<Option<Vec<_>>>(),
             Json::Null | Json::Bool(_) | Json::Int(_) | Json::Str(_) | Json::Obj(_) => None,
         })
         .unwrap_or_default();
@@ -386,12 +221,12 @@ fn lineage_of(
     if !held_nodes.is_empty() && fresh && !rd.force {
         return Some(held_nodes);
     }
-    let fetched = provider.lineage(id)?;
+    let fetched = (pm.provider.lineage)(&pm.settings, source, id)?;
 
     if fetched.is_empty() {
         return Some(held_nodes);
     }
-    let rows = Json::Arr(fetched.iter().map(Node::json).collect());
+    let rows = Json::Arr(fetched.iter().map(node_json).collect());
 
     put(&mut stored, key, stamped("nodes", rows, now));
     write_store(&file, stored)?;
@@ -428,20 +263,20 @@ pub(crate) fn read(pm: &Pm, rd: &Read<'_>, branch: &str) -> Result<Option<Item>,
     if id.is_empty() {
         return Ok(None);
     }
-    let mut provider = Provider {
-        pm,
+    let mut source = ItemRead {
         gh: rd.gh,
         dir: rd.dir,
         repo: None,
         shared: rd.shared,
         fresh: rd.force,
     };
+    let page = |source: &mut ItemRead<'_>, id: &str| (pm.provider.page)(&pm.settings, source, id);
     let now = rd.gh.now();
-    let key = format!("{}:{}:{id}", pm.tickets.kind().name(), pm.project);
-    let title = title_of(&mut provider, rd.meta, &key, &id, now)?;
-    let link = provider.link(&id).ok_or(Unserved)?;
+    let key = format!("{}:{}:{id}", pm.provider.name, pm.settings.project);
+    let title = title_of(pm, &mut source, rd.meta, (&key, &id), now)?;
+    let link = page(&mut source, &id).ok_or(Unserved)?;
     let nodes =
-        lineage_of(&mut provider, rd, &format!("{key}:{link}"), &id, now).ok_or(Unserved)?;
+        lineage_of(pm, &mut source, rd, (&format!("{key}:{link}"), &id), now).ok_or(Unserved)?;
     let links = if nodes.is_empty() {
         let only = Node {
             id: id.clone(),
@@ -457,7 +292,7 @@ pub(crate) fn read(pm: &Pm, rd: &Read<'_>, branch: &str) -> Result<Option<Item>,
             .iter()
             .map(|node| {
                 let url = if node.url.is_empty() {
-                    provider.link(&node.id)?
+                    page(&mut source, &node.id)?
                 } else {
                     node.url.clone()
                 };
@@ -484,26 +319,46 @@ pub(crate) fn read(pm: &Pm, rd: &Read<'_>, branch: &str) -> Result<Option<Item>,
 mod tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
-    use serde_json::json;
+    use serde_json::{Value, json};
+
+    use ob_tickets::{Style, Tickets};
 
     use super::Pm;
+    use crate::top_port::{ItemSettings, TopProvider};
+
+    const PLAIN: Style = Style {
+        normalize: |_, id| id.to_owned(),
+        workspace: String::new,
+    };
+
+    /// A provider that takes any block.
+    const ANY: TopProvider = TopProvider {
+        name: "github",
+        settings: |_| {
+            Some(ItemSettings {
+                project: "acme/widget".to_owned(),
+                tickets: Tickets::new(PLAIN, "acme/widget", None),
+            })
+        },
+        page: |_, _, _| None,
+        title: |_, _, _| None,
+        lineage: |_, _, _| None,
+    };
 
     #[rstest]
-    #[case::plain_github(json!({"name": "github", "project": "acme/widget"}), Some("8"))]
+    #[case::plain(json!({"name": "github", "project": "acme/widget"}), Some("8"))]
     #[case::fitting_template(
         json!({"name": "github", "project": "acme/widget", "branch": "feat/{number}-{slug}"}),
         Some("8")
     )]
-    #[case::unfit_template(
-        json!({"name": "github", "project": "acme/widget", "branch": "x-{id}"}),
-        None
-    )]
-    #[case::jira_with_no_url(json!({"name": "jira", "project": "ENG"}), None)]
-    fn reads_the_item_only_from_a_usable_block(
-        #[case] block: serde_json::Value,
+    #[case::no_provider(json!({"name": "other"}), None)]
+    fn reads_the_item_only_from_a_block_its_provider_takes(
+        #[case] block: Value,
         #[case] want: Option<&str>,
     ) {
-        let pm = Pm::of(&json!({"projectManagement": block})).ok().flatten();
+        let pm = Pm::of(&json!({"projectManagement": block}), &[ANY])
+            .ok()
+            .flatten();
 
         assert_eq!(pm.map(|pm| pm.item_id("feat/8-x")).as_deref(), want);
     }

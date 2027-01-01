@@ -5,7 +5,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
-use super::pm::{ProcPath, Provider, Settings};
+use super::pm::{ItemProviders, ProcPath, Provider, Settings};
 
 /// What `agent-rules` match an item on.
 pub use super::pm::ItemFacts;
@@ -39,6 +39,7 @@ pub struct ItemNames<'run> {
     dir: &'run Path,
     path: Option<&'run str>,
     tracker: String,
+    items: ItemProviders,
 }
 
 /// Minutes since the epoch in base 36, left-padded to six characters: the suffix of a stamped branch name.
@@ -52,15 +53,21 @@ impl<'run> ItemNames<'run> {
     ///
     /// # Errors
     /// The block names no known tracker or project, or its settings do not fit the tracker.
-    pub fn new(block: &Value, dir: &'run Path, path: Option<&'run str>) -> Result<Self, NameFault> {
+    pub fn new(
+        block: &Value,
+        dir: &'run Path,
+        path: Option<&'run str>,
+        items: ItemProviders,
+    ) -> Result<Self, NameFault> {
         let settings = Settings::from_json(block).ok_or_else(|| {
             NameFault("project-management names no known tracker or project".to_owned())
         })?;
         let proc = ProcPath { dir, path };
 
-        Provider::new(settings.clone(), &proc).map_err(|refusal| NameFault(refusal.0))?;
+        Provider::new(settings.clone(), &proc, items).map_err(|refusal| NameFault(refusal.0))?;
 
         Ok(Self {
+            items,
             settings,
             dir,
             path,
@@ -86,8 +93,8 @@ impl<'run> ItemNames<'run> {
             dir: self.dir,
             path: self.path,
         };
-        let provider =
-            Provider::new(self.settings.clone(), &proc).map_err(|refusal| NameFault(refusal.0))?;
+        let provider = Provider::new(self.settings.clone(), &proc, self.items)
+            .map_err(|refusal| NameFault(refusal.0))?;
 
         read(&provider)
     }
@@ -138,6 +145,6 @@ impl<'run> ItemNames<'run> {
     /// # Errors
     /// The tracker cannot be reached at all.
     pub fn facts(&self, id: &str) -> Result<Option<ItemFacts>, NameFault> {
-        self.with(|provider| super::pm::facts(provider, id).map_err(|refusal| NameFault(refusal.0)))
+        self.with(|provider| provider.facts(id).map_err(|refusal| NameFault(refusal.0)))
     }
 }
