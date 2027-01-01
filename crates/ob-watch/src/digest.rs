@@ -4,7 +4,7 @@
 //! The task and digest are one line. Only bot thread text is quoted: human words and CI log text never ride in an
 //! automated prompt (a failing check is named; `pr_context` has its tail).
 
-use ob_gh::PrContext;
+use ob_forge::PrContext;
 
 use crate::trigger::Wants;
 
