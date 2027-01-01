@@ -516,6 +516,75 @@ pub fn resume_sleepers(meta: &Path, rt: &Handle) -> Vec<String> {
 }
 
 #[cfg(test)]
+mod failed_pass_tests {
+    use std::collections::BTreeMap;
+
+    use super::*;
+    use crate::pressure_state::Sleeper;
+    use pretty_assertions::assert_eq;
+    use rstest::rstest;
+
+    #[rstest]
+    #[case::config_dry(false, true, 1)]
+    #[case::config(false, false, 0)]
+    #[case::state_dry(true, true, 1)]
+    #[case::state(true, false, 0)]
+    fn only_a_real_pass_that_cannot_run_continues_its_sleepers(
+        #[case] damaged_state: bool,
+        #[case] dry_run: bool,
+        #[case] kept: usize,
+    ) {
+        let root = tempfile::tempdir().expect("tempdir");
+        let meta = root.path().join(".overbridge");
+        fs::create_dir_all(&meta).expect("meta");
+        let cases: Value =
+            serde_json::from_str(include_str!("../../../proto/fixtures/reclaim/cases.json"))
+                .expect("cases");
+        let block = if damaged_state {
+            fs::write(meta.join("state.json"), "[]").expect("state");
+            cases["reclaim"][0]["input"]["config"].clone()
+        } else {
+            serde_json::json!(7)
+        };
+        let config = serde_json::json!({ "reclaim": block });
+        fs::write(root.path().join("config.yml"), config.to_string()).expect("config");
+        // pid 0 names no process, so nothing is signalled
+        let held = PressureState {
+            asleep: vec![Sleeper {
+                ws: "w1".to_owned(),
+                pids: vec![0],
+                label: "tsc".to_owned(),
+                since: 1.0,
+            }],
+            ..PressureState::default()
+        };
+        write_pressure(&meta, &held).expect("held");
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .expect("runtime");
+
+        let got = run_reported(&Pass {
+            providers: Registry::new(&[]),
+            root: root.path(),
+            meta: &meta,
+            rt: runtime.handle(),
+            procs: &[],
+            taken: None,
+            previous: None,
+            held: None,
+            tops: &BTreeMap::new(),
+            now: 1.0,
+            dry_run,
+        });
+
+        assert_eq!(
+            (got.is_err(), read_pressure(&meta).asleep.len()),
+            (true, kept)
+        );
+    }
+}
+
+#[cfg(test)]
 mod journal_tests {
     use super::*;
     use pretty_assertions::assert_eq;

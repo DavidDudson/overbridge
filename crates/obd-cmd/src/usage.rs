@@ -358,6 +358,63 @@ mod tests {
     }
 
     #[test]
+    fn a_damaged_state_fails_before_any_wait() -> std::io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let env = Env {
+            cwd: dir.path().to_path_buf(),
+            root: dir.path().to_path_buf(),
+            name: None,
+        };
+        std::fs::create_dir_all(env.meta())?;
+        std::fs::write(env.meta().join("state.json"), "[]")?;
+        let recent = Snapshot {
+            at: 4_000.0,
+            groups: Vec::new(),
+            cpu_seconds: BTreeMap::new(),
+        };
+
+        for stored in [None, Some(recent)] {
+            let pace = Counting(Cell::new(0));
+            let (mut out, mut err) = (Vec::new(), Vec::new());
+
+            let exit = run_with(
+                &env,
+                &[],
+                &mut Io {
+                    now_ms: 5_000,
+                    out: &mut out,
+                    err: &mut err,
+                },
+                &mut Feed {
+                    list: &mut || Some(Vec::new()),
+                    stored: &|| stored.clone(),
+                    gpu: &|| None,
+                },
+                &pace,
+            );
+
+            assert_eq!(
+                (
+                    exit,
+                    out,
+                    String::from_utf8_lossy(&err).into_owned(),
+                    pace.0.get()
+                ),
+                (
+                    Exit::Code(1),
+                    Vec::new(),
+                    "overbridge usage: state.json: expected a mapping, got an array\n".to_owned(),
+                    0
+                ),
+                "stored: {}",
+                stored.is_some()
+            );
+        }
+
+        Ok(())
+    }
+
+    #[test]
     fn a_recent_server_sample_saves_the_second_one() -> Result<(), serde_json::Error> {
         let dir = tempfile::tempdir().map(tempfile::TempDir::keep);
         let root = dir.unwrap_or_default();
