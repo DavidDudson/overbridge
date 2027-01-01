@@ -4,6 +4,8 @@
 use ob_shellview::Vocabulary;
 use std::path::{Path, PathBuf};
 
+use ob_fs::is_read_only;
+
 use crate::gh_direct::GhDirect;
 use crate::local_dirs::{Reach, glob_base};
 
@@ -116,17 +118,36 @@ const PATH_KEYS: [&str; 3] = ["file_path", "path", "notebook_path"];
 const ASK_TOOL: &str = "AskUserQuestion";
 const BASH_TOOL: &str = "Bash";
 const BROWSER_MCP_PREFIX: &str = "mcp__chrome-devtools__";
-const BROWSER_MCP_REASON: &str = "Driving the browser panel through chrome-devtools is off. The root config.yml needs `guard.browser-mcp: true`. Propose it with the `guard_propose` tool. The user applies it.";
+const BROWSER_MCP_REASON: &str = "Driving the browser panel through chrome-devtools is off. The root config.yml needs `guard.browser-mcp: true`.";
 const GLOB_TOOL: &str = "Glob";
 const READ_TOOL: &str = "Read";
 const REPL_TOOL: &str = "REPL";
 
 pub(crate) const PROPOSE_CALL: &str = "the `guard_propose` tool (`overbridge guard propose --why <reason> --diff <unified diff of config.yml>`)";
 
-pub(crate) fn propose_hint() -> String {
+/// For a config that cannot be written, where no proposal is made.
+pub(crate) const SOURCE_HINT: &str = "The root config.yml is read-only: do not edit it or propose a change to it. Ask the user to make the change in the source that generates the file (their OS or dotfiles configuration), and show them the diff.";
+
+pub(crate) fn propose_hint(root: &Path) -> String {
+    if is_read_only(&root_config(root)) {
+        return format!(
+            "{SOURCE_HINT} A blocked command goes through `overbridge request` instead."
+        );
+    }
+
     format!(
         "The root config.yml is the user's: propose the change with {PROPOSE_CALL}, and the user applies it. A blocked command goes through `overbridge request` instead."
     )
+}
+
+fn browser_refusal(root: &Path) -> String {
+    let how = if is_read_only(&root_config(root)) {
+        SOURCE_HINT
+    } else {
+        "Propose it with the `guard_propose` tool. The user applies it."
+    };
+
+    format!("{BROWSER_MCP_REASON} {how}")
 }
 
 fn string_field<'a>(ti: &'a Map<String, Value>, key: &str) -> Option<&'a str> {
@@ -299,7 +320,7 @@ fn rules(input: &hook::Input, ctx: &Ctx, vocabulary: Vocabulary) -> Verdict {
     if tool.starts_with(BROWSER_MCP_PREFIX) {
         return match ctx.browser_mcp {
             BrowserMcp::On => Verdict::Allow,
-            BrowserMcp::Off => Verdict::Block(BROWSER_MCP_REASON.to_owned()),
+            BrowserMcp::Off => Verdict::Block(browser_refusal(&ctx.root)),
         };
     }
 
@@ -461,7 +482,7 @@ fn write_refusal(
 
     if !is_inside(abs, ws_path) && !scope.in_tmp(abs) {
         let hint = if abs == root_cfg {
-            format!(". {}", propose_hint())
+            format!(". {}", propose_hint(&scope.ctx.root))
         } else {
             String::new()
         };
