@@ -441,12 +441,15 @@ fn a_background_subagent_keeps_working_through_an_interrupt() {
 fn an_open_question_stays_waiting_until_its_own_call_ends() {
     let seed = format!(
         r#"{{"state":"waiting","at":{},"tool":"AskUserQuestion"}}"#,
-        now_ms()
+        // old enough that an unchanged state is written again
+        now_ms() - 5_000
     );
     let cases = [
         ("PostToolUse", "REPL", "waiting"),
         ("PostToolUseFailure", "Bash", "waiting"),
         ("Notification", "", "waiting"),
+        ("Notification", "Bash", "waiting"),
+        ("PermissionRequest", "Bash", "waiting"),
         ("PostToolUse", "AskUserQuestion", "busy"),
         ("UserPromptSubmit", "", "busy"),
     ];

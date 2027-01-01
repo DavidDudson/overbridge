@@ -741,7 +741,10 @@ fn state(call: &Hook<'_>, (timer, ports): (&mut Timer, &Ports<'_>)) {
 
         return;
     };
-    let asked = if matches!(event, "Notification" | "PostToolUse" | "PostToolUseFailure") {
+    let asked = if matches!(
+        event,
+        "Notification" | "PermissionRequest" | "PostToolUse" | "PostToolUseFailure"
+    ) {
         open_question(meta, ws, now)
     } else {
         None
@@ -757,7 +760,7 @@ fn state(call: &Hook<'_>, (timer, ports): (&mut Timer, &Ports<'_>)) {
     }
 
     let tool = if next == State::Waiting {
-        waiting_tool(input).or(asked)
+        asked.or_else(|| waiting_tool(input))
     } else {
         None
     };
