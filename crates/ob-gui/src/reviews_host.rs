@@ -37,6 +37,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Duration;
 
+use super::diff_open;
 use super::finish_bar::finish_bar;
 use super::review_brief::review_brief;
 use super::{
@@ -576,7 +577,8 @@ fn review_diff_area(
         pane.state().everything(),
     );
     let files = pane.file_column(&on_pick);
-    let body = pane.view_picking(&on_pick);
+    let menu = diff_open::row_menu("review-diff-menu", &this.theme, &on_pick);
+    let body = pane.view_opening(&on_pick, &menu);
     // beside the Claude panel the file column takes its share of the diff's own width, not of the window's
     let columns = match this.reviews.agent.width {
         panel if panel > 0.0 => {
@@ -685,6 +687,11 @@ pub(super) fn pick_in_review_diff(
     window: &mut Window,
     cx: &mut Context<'_, Shell>,
 ) {
+    if let Pick::Open { file, line, target } = pick {
+        let asked = diff_open::Asked { file, line, target };
+        diff_open::from_review(this, asked, window, cx);
+        return;
+    }
     if let Pick::Card(id, act) = pick {
         press_card(this, id, act, cx);
     }

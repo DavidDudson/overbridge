@@ -8,14 +8,14 @@ use gpui::{
     MouseButton, ParentElement as _, SharedString, Styled as _, Window, canvas, div, px, rgb,
 };
 use ob_action::{Scope, TurnSpan};
-use ob_diff::FileDiff;
+use ob_diff::{FileDiff, FileStatus};
 use ob_diffview::{HunkId, Mode, Row, SpanCache};
 use ob_gui_api::control_ids::{
     ControlId, DIFF_CANCEL_DRAFT, DIFF_CARD_COMMENT, DIFF_CARD_DISCARD, DIFF_CARD_EDIT,
     DIFF_CARD_TOGGLE, DIFF_COMMAND, DIFF_COMMENT, DIFF_EXTEND, DIFF_FILE, DIFF_FILE_LIST, DIFF_GAP,
-    DIFF_HIDDEN, DIFF_HUNK, DIFF_ITEM, DIFF_LINE, DIFF_LIST_ROW, DIFF_MINIMAP, DIFF_REPLY,
-    DIFF_RESOLVE_THREAD, DIFF_SAVE_DRAFT, DIFF_SEND_COMMENTS, DIFF_SUBMIT_REVIEW, DIFF_THREAD_FOLD,
-    DIFF_THREADS,
+    DIFF_HIDDEN, DIFF_HUNK, DIFF_ITEM, DIFF_LINE, DIFF_LIST_ROW, DIFF_MINIMAP, DIFF_OPEN_FILE,
+    DIFF_REPLY, DIFF_RESOLVE_THREAD, DIFF_SAVE_DRAFT, DIFF_SEND_COMMENTS, DIFF_SUBMIT_REVIEW,
+    DIFF_THREAD_FOLD, DIFF_THREADS,
 };
 use ob_gui_api::metrics::space;
 use ob_gui_api::{Key, KeyOutcome, Pane, Size, Theme, Token};
@@ -26,7 +26,7 @@ use ob_gui_diff::{
 };
 use ob_proto::gui::ItemStatus;
 
-use crate::keys::{Command, Effect, Event, apply, command, next_scope};
+use crate::keys::{Command, Effect, Event, OpenIn, apply, command, next_scope};
 use crate::rows::{
     Cell, HiddenFile, RowView, Segment, Tone, annotated, hidden_view, index_tag, item_view,
     risk_view, row_view, thread_view, why_view, wrap_segments,
@@ -208,7 +208,24 @@ pub enum Pick {
     Minimap(usize, usize),
     /// Does what the command's key does.
     Command(Command),
+    /// Opens a file of the diff, at a line when a row gave one.
+    Open {
+        file: usize,
+        line: Option<usize>,
+        target: OpenIn,
+    },
 }
+
+/// A drawn row that stands for a file, and a line of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RowTarget {
+    pub row: usize,
+    pub file: usize,
+    pub line: Option<usize>,
+}
+
+/// Wraps a row in the host's context menu.
+pub type RowMenu = Rc<dyn Fn(RowTarget, AnyElement) -> AnyElement>;
 
 impl Pick {
     /// `None` for the wheel, which presses nothing.
@@ -241,6 +258,7 @@ impl Pick {
             Self::Command(Command::Reply) => Some(DIFF_REPLY),
             Self::Command(Command::ResolveThread) => Some(DIFF_RESOLVE_THREAD),
             Self::Command(_) => Some(DIFF_COMMAND),
+            Self::Open { .. } => Some(DIFF_OPEN_FILE),
         }
     }
 }
@@ -251,6 +269,8 @@ struct Gutter<'a> {
     old: bool,
     new: bool,
     on_pick: Option<&'a OnPick>,
+    /// Set where the row's file can be opened.
+    open: Option<(&'a OnPick, usize)>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -890,6 +910,9 @@ impl DiffPane {
     pub fn pick(&mut self, pick: Pick) {
         match pick {
             Pick::Wheel(pixels) => self.wheel_body(pixels),
+            Pick::Open { file, line, target } => {
+                self.effects.push(Effect::Edit { file, line, target });
+            }
             Pick::ColumnWheel(pixels) => self.wheel_column(pixels),
             Pick::Comment(row, side) if self.commenting => {
                 self.pressed = None;
@@ -1095,7 +1118,29 @@ impl DiffPane {
     }
 
     pub fn view_picking(&mut self, on_pick: &OnPick) -> AnyElement {
-        self.draw(Some(on_pick))
+        self.draw(Some(on_pick), None)
+    }
+
+    /// Also draws an open button on each file header and wraps each row of a file in `menu`.
+    pub fn view_opening(&mut self, on_pick: &OnPick, menu: &RowMenu) -> AnyElement {
+        self.draw(Some(on_pick), Some(menu))
+    }
+
+    /// The repo and path of `file`; None once the change deleted it.
+    #[must_use]
+    pub fn location(&self, file: usize) -> Option<(&str, &str)> {
+        let diff = self.state.files().get(file)?;
+        if diff.status == FileStatus::Deleted {
+            return None;
+        }
+        let repo = repo_of(self.state.repos(), file).map_or("", |repo| repo.name.as_str());
+        Some((repo, diff.path.as_str()))
+    }
+
+    fn row_target(&self, row: usize) -> Option<RowTarget> {
+        let (file, line) = self.state.row_target(row)?;
+        self.location(file)?;
+        Some(RowTarget { row, file, line })
     }
 
     #[must_use]
@@ -1529,6 +1574,11 @@ impl DiffPane {
                             .then(|| part(Token::StatusAttention, &format!("\u{25c6}{kept}"))),
                     )
                     .children((*off > 0).then(|| part(Token::InkMuted, &format!("\u{25c7}{off}"))))
+                    .children(
+                        gutter
+                            .open
+                            .map(|(on_pick, file)| self.open_button(file, on_pick)),
+                    )
             }
             RowView::Outside => wide
                 .pl(px(f32::from(space::S8)))
@@ -1564,15 +1614,7 @@ impl DiffPane {
                 folded,
                 index,
             } => self.hunk_header(wide, header, *folded, *index),
-            RowView::Gap { lines, why } => {
-                wide.text_color(self.colour(Token::InkMuted))
-                    .child(display(&format!(
-                        "\u{22ef} {lines} hidden line{}{}{}",
-                        if *lines == 1 { "" } else { "s" },
-                        why.map_or("", |_| " \u{b7} "),
-                        why.unwrap_or_default()
-                    )))
-            }
+            RowView::Gap { lines, why } => self.gap_row(wide, *lines, *why),
             RowView::Why { text } => self.thread_row(wide, Token::InkMuted, text),
             RowView::Item { status, text } => self.item_row(wide, *status, text),
             RowView::Risk { text } => self.thread_row(wide, Token::StatusAttention, text),
@@ -1592,6 +1634,16 @@ impl DiffPane {
                 .child(self.half(left.as_ref(), (Side::Old, gutter)))
                 .child(self.half(right.as_ref(), (Side::New, gutter))),
         }
+    }
+
+    fn gap_row(&self, wide: Div, lines: usize, why: Option<&str>) -> Div {
+        wide.text_color(self.colour(Token::InkMuted))
+            .child(display(&format!(
+                "\u{22ef} {lines} hidden line{}{}{}",
+                if lines == 1 { "" } else { "s" },
+                why.map_or("", |_| " \u{b7} "),
+                why.unwrap_or_default()
+            )))
     }
 
     fn thread_row(&self, wide: Div, token: Token, text: &str) -> Div {
@@ -1662,6 +1714,21 @@ impl DiffPane {
             Mark::Removed => self.colour(Token::StatusFailed),
             Mark::Changed => self.colour(Token::StatusAttention),
         }
+    }
+
+    fn open_button(&self, file: usize, on_pick: &OnPick) -> Div {
+        let button = div()
+            .px(px(f32::from(space::S8)))
+            .border_1()
+            .border_color(self.colour(Token::Line))
+            .text_color(self.colour(Token::InkBright))
+            .child("Open");
+        let pick = Pick::Open {
+            file,
+            line: None,
+            target: OpenIn::Ide,
+        };
+        self.clickable(button, pick, Some(on_pick))
     }
 
     fn row(&self, view: &RowView, mark: Mark, gutter: Gutter<'_>) -> Div {
@@ -1970,7 +2037,7 @@ impl DiffPane {
             .children(rows)
     }
 
-    fn diff_body(&mut self, on_pick: Option<&OnPick>) -> Div {
+    fn diff_body(&mut self, on_pick: Option<&OnPick>, menu: Option<&RowMenu>) -> Div {
         let top = self.state.top();
         let marks = self.state.gutter_marks(self.rows);
         let mode = self.state.mode();
@@ -2015,7 +2082,7 @@ impl DiffPane {
             .iter()
             .filter_map(|&(row, at)| Some((row, self.state.comments().items().get(at)?.side)))
             .collect();
-        let rows: Vec<Div> = views
+        let rows: Vec<AnyElement> = views
             .iter()
             .enumerate()
             .map(|(offset, (view, mark))| {
@@ -2027,13 +2094,17 @@ impl DiffPane {
                     old: has(Side::Old),
                     new: has(Side::New) || (!split && has(Side::Old)),
                     on_pick: on_pick.filter(|_| !self.read_only || self.commenting),
+                    open: menu
+                        .and(on_pick)
+                        .zip(self.row_target(index).map(|target| target.file)),
                 };
                 let row = self.row(view, *mark, gutter);
-                match row_pick(view, index) {
+                let row = match row_pick(view, index) {
                     Some(Pick::Line(at)) if self.commenting => self.selectable(row, at, on_pick),
                     Some(pick) => self.clickable(row, pick, on_pick),
                     None => row,
-                }
+                };
+                self.with_menu(row.into_any_element(), index, menu)
             })
             .collect();
         let all_hidden = self.state.layout().is_empty() && !self.state.files().is_empty();
@@ -2042,7 +2113,8 @@ impl DiffPane {
                 div()
                     .px(px(f32::from(space::S8)))
                     .text_color(self.colour(Token::InkMuted))
-                    .child("Every change is hidden"),
+                    .child("Every change is hidden")
+                    .into_any_element(),
             ]
         } else {
             rows
@@ -2068,6 +2140,13 @@ impl DiffPane {
             .child(self.minimap(on_pick))
     }
 
+    fn with_menu(&self, row: AnyElement, index: usize, menu: Option<&RowMenu>) -> AnyElement {
+        match menu.zip(self.row_target(index)) {
+            Some((menu, target)) => menu(target, row),
+            None => row,
+        }
+    }
+
     fn frame(&self) -> Vec<Framed> {
         let top = self.state.top();
         let height = f32::from(self.config.row_height);
@@ -2087,7 +2166,7 @@ impl DiffPane {
             .collect()
     }
 
-    fn draw(&mut self, on_pick: Option<&OnPick>) -> AnyElement {
+    fn draw(&mut self, on_pick: Option<&OnPick>, menu: Option<&RowMenu>) -> AnyElement {
         self.fit_rows();
         let columns = self.measured.get().map(|size| self.columns_for(size));
         self.state.set_columns(columns, self.rows);
@@ -2111,7 +2190,7 @@ impl DiffPane {
         };
         let body = match listing {
             Some(at) => self.list_body(at, on_pick),
-            None => self.diff_body(on_pick),
+            None => self.diff_body(on_pick, menu),
         };
         div()
             .size_full()
@@ -2296,7 +2375,7 @@ impl Pane<AnyElement> for DiffPane {
     }
 
     fn view(&mut self) -> AnyElement {
-        self.draw(None)
+        self.draw(None, None)
     }
 }
 
@@ -2340,6 +2419,38 @@ mod tests {
         };
         pane.set_threads(Threads::new(vec![item], vec!["acme/api#1".to_owned()]));
         pane
+    }
+
+    #[test]
+    fn an_open_pick_reaches_the_shell_and_a_deleted_file_has_nothing_to_open() {
+        let text = "diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -1 +1 @@\n-a\n+b\n\
+                    diff --git a/gone.rs b/gone.rs\ndeleted file mode 100644\n--- a/gone.rs\n+++ /dev/null\n\
+                    @@ -1 +0,0 @@\n-a\n";
+        let mut pane = DiffPane::new(
+            ob_diff::parse_diff(text).expect("diff"),
+            Theme::darcula(),
+            DiffConfig::default(),
+        )
+        .read_only();
+
+        pane.pick(Pick::Open {
+            file: 0,
+            line: Some(1),
+            target: OpenIn::Ide,
+        });
+
+        assert_eq!(
+            pane.take_effects(),
+            [Effect::Edit {
+                file: 0,
+                line: Some(1),
+                target: OpenIn::Ide,
+            }]
+        );
+        assert_eq!(
+            (pane.location(0), pane.location(1)),
+            (Some(("", "a.rs")), None)
+        );
     }
 
     #[test]

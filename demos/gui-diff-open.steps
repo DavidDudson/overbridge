@@ -1,0 +1,9 @@
+# The clicks of demos/gui-diff-open.sh, in window pixels at 1280x720.
+wait 2000
+move 664 120
+wait 2000
+move 1010 239
+click right
+wait 3500
+key Escape
+wait 1500

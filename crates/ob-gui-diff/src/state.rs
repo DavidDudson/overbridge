@@ -1882,7 +1882,13 @@ impl DiffState {
     /// New-file line of a context or added row, first line of a header's hunk, none on a file header. A removed row gives its old number, the nearest place the file still has.
     #[must_use]
     pub fn cursor_target(&self) -> Option<(usize, Option<usize>)> {
-        let row = self.layout.row(self.cursor)?;
+        self.row_target(self.cursor)
+    }
+
+    /// The file and the line to open for the row at `index`.
+    #[must_use]
+    pub fn row_target(&self, index: usize) -> Option<(usize, Option<usize>)> {
+        let row = self.layout.row(index)?;
         match anchor_of(row) {
             Anchor::Loose(..) | Anchor::Hidden(_) | Anchor::Why(_) => None,
             Anchor::Thread(file, thread, _) => {

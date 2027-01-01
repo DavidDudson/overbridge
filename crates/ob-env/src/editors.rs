@@ -55,8 +55,36 @@ impl<'a> IdeEnv<'a> {
     }
 }
 
+/// The argv that opens `file`, at `line`, in the IDE that `command` starts, with `dir` as its project.
+/// An IDE whose line syntax is unknown gets the file alone.
+#[must_use]
+pub fn ide_argv(command: &[String], dir: &str, file: &str, line: Option<u32>) -> Vec<String> {
+    let name = command
+        .first()
+        .map_or("", |program| program.rsplit('/').next().unwrap_or_default());
+    let at = |line: u32| format!("{file}:{line}");
+    let target: Vec<String> = match (name, line) {
+        ("code" | "code-insiders" | "codium" | "cursor", Some(line)) => {
+            vec!["--goto".to_owned(), at(line)]
+        }
+        ("zed" | "zeditor", Some(line)) => vec![at(line)],
+        ("webstorm" | "idea" | "pycharm" | "goland" | "clion" | "rustrover", Some(line)) => {
+            vec!["--line".to_owned(), line.to_string(), file.to_owned()]
+        }
+        _ => vec![file.to_owned()],
+    };
+
+    command
+        .iter()
+        .cloned()
+        .chain([dir.to_owned()])
+        .chain(target)
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
+    use pretty_assertions::assert_eq;
     use rstest::rstest;
 
     use super::*;
@@ -103,5 +131,22 @@ mod tests {
         };
 
         assert_eq!(from.named(next_major), want);
+    }
+
+    #[rstest]
+    #[case::vscode("code", Some(7), "code /w --goto /w/a.rs:7")]
+    #[case::vscode_by_path("/usr/bin/code -n", Some(7), "/usr/bin/code -n /w --goto /w/a.rs:7")]
+    #[case::zed("zed", Some(7), "zed /w /w/a.rs:7")]
+    #[case::webstorm("webstorm", Some(7), "webstorm /w --line 7 /w/a.rs")]
+    #[case::unknown_takes_no_line("myide", Some(7), "myide /w /w/a.rs")]
+    #[case::no_line("code", None, "code /w /w/a.rs")]
+    fn an_ide_takes_the_line_in_its_own_syntax(
+        #[case] command: &str,
+        #[case] line: Option<u32>,
+        #[case] want: &str,
+    ) {
+        let command: Vec<String> = command.split(' ').map(str::to_owned).collect();
+
+        assert_eq!(ide_argv(&command, "/w", "/w/a.rs", line).join(" "), want);
     }
 }

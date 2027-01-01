@@ -12,7 +12,7 @@ pub(super) struct DiffArea {
     pub(super) over: DiffOver,
     pub(super) header: DiffHeader,
     /// The key handler opens it.
-    pub(super) edit_request: Option<(usize, Option<usize>)>,
+    pub(super) edit_request: Option<super::diff_open::Asked>,
     pub(super) error: Failed,
     /// The diff it showed stays up.
     pub(super) switch_error: Failed,

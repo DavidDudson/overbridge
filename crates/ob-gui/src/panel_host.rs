@@ -11,10 +11,10 @@ use ob_action::Action;
 use ob_gui_api::control_ids::DIFF_PANEL_CLOSE;
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{Key, KeyOutcome, Modifiers, Pane as _, Theme, Token};
-use ob_gui_diff_gpui::{Command, DiffPane, Effect as PaneEffect, Mode, OnPick, Pick};
+use ob_gui_diff_gpui::{Command, DiffPane, Effect as PaneEffect, Mode, OnPick, Pick, RowMenu};
 use ob_proto::gui::DiffPanel;
 
-use super::{Shell, layout_switch, panel_glue};
+use super::{Shell, diff_open, layout_switch, panel_glue};
 use crate::context_ring::ContextRing;
 use crate::controls::button::{Button, Variant};
 use crate::controls::view_header::{Control, ViewHeader, button_width};
@@ -169,13 +169,13 @@ pub(super) fn body(
     panel: &mut Panel,
     narrow: bool,
     picked: Option<Mode>,
-    on_pick: &OnPick,
+    (on_pick, menu): (&OnPick, &RowMenu),
 ) -> Option<(Mode, AnyElement)> {
     let pane = panel.pane.as_mut()?;
     pane.fit_mode(narrow, picked);
     let mode = pane.state().mode();
 
-    Some((mode, pane.view_picking(on_pick)))
+    Some((mode, pane.view_opening(on_pick, menu)))
 }
 
 pub(super) fn area(
@@ -238,9 +238,16 @@ pub(super) fn copy_from(pane: &mut DiffPane, cx: &Context<'_, Shell>) -> Option<
 
 pub(super) fn on_pick(cx: &Context<'_, Shell>) -> OnPick {
     let picker = cx.weak_entity();
-    Rc::new(move |pick, _, cx| {
+    Rc::new(move |pick, window, cx| {
         picker
-            .update(cx, |shell, cx| panel_glue::pick(shell, pick, cx))
+            .update(cx, |shell, cx| {
+                if let Pick::Open { file, line, target } = pick {
+                    let asked = diff_open::Asked { file, line, target };
+                    diff_open::from_panel(shell, asked, window, cx);
+                } else {
+                    panel_glue::pick(shell, pick, cx);
+                }
+            })
             .unwrap_or_default();
     })
 }
