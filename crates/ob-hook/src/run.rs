@@ -5,6 +5,7 @@ use std::path::Path;
 
 use ob_fs::SystemPace;
 use ob_fs::inbox::Once;
+use ob_inbox::Notice;
 use serde_json::Value;
 
 use crate::agent_gate;
@@ -583,6 +584,45 @@ fn report_background(meta: &Path, ws: &str, id: &str) {
     let _stored = ob_inbox::push_once(meta, ws, &once, &SystemPace);
 }
 
+/// A held question that closed unanswered is recorded as such. One open when a session starts went with the old session,
+/// so the new one is woken to ask it again.
+fn close_questions(call: &Hook<'_>) {
+    let Hook {
+        env,
+        meta,
+        ws,
+        event,
+        input,
+        now,
+    } = *call;
+    let restarted =
+        event == "SessionStart" && matches!(str_field(input, "source"), Some("startup" | "resume"));
+
+    if !restarted && !unanswered::closed_unanswered(event, input) {
+        return;
+    }
+
+    let ask = Ask {
+        meta,
+        ws,
+        at: now,
+        keep: env.human_text,
+    };
+    let Ok(Some(questions)) = asks::close_open(&ask) else {
+        return;
+    };
+
+    if restarted {
+        drop(ob_guard::unanswered::set(meta, ws));
+
+        let body = format!(
+            "A question was open when your last session ended, and the user has not answered it. Ask it again with AskUserQuestion before anything that depends on it: {}",
+            Value::from(questions)
+        );
+        let _sent = ob_inbox::push(meta, ws, Notice::Info, &body, &SystemPace);
+    }
+}
+
 /// What a prompt starts: the turn's start trees, the approval-nudge memory, the watch marker and the typed text.
 fn prompt_bookkeeping(call: &Hook<'_>, ports: &Ports<'_>, timer: &mut Timer) {
     let Hook {
@@ -644,6 +684,22 @@ fn state(call: &Hook<'_>, (timer, ports): (&mut Timer, &Ports<'_>)) {
     let _lock = calls::lock(meta, ws);
 
     calls::record(meta, ws, event, input, now);
+
+    // the card keeps waiting on a held question, whatever the turn did meanwhile
+    if event == "Stop" && unanswered::on_screen(meta, ws) {
+        drop(record_state(
+            meta,
+            ws,
+            State::Waiting,
+            now,
+            &Activity {
+                tool: Some("AskUserQuestion"),
+                ..Activity::default()
+            },
+        ));
+
+        return;
+    }
 
     let shown = calls::shown(meta, ws, &subagent_ids(meta, ws, now), now);
     let current = if matches!(event, "Notification" | "PreToolUse") {
@@ -760,7 +816,8 @@ fn stop_block(call: &Hook<'_>, ports: &Ports<'_>) -> Option<Reply> {
         ..
     } = *call;
 
-    if event != "Stop" {
+    // the turn that asked ends while the dialog stays open, which is no reason to send it back
+    if event != "Stop" || unanswered::on_screen(meta, ws) {
         return None;
     }
 
@@ -874,6 +931,7 @@ pub fn run(env: &Env, input: &Value, ports: &Ports<'_>, timer: &mut Timer) -> Op
 
     if env.name.is_some() {
         drop(unanswered::record(&meta, ws, event, input));
+        close_questions(&call);
     }
 
     let reply = advice(&call, (timer, ports));

@@ -8,6 +8,14 @@
     {
       "name": "compact-work",
       "source": "./compact-work"
+    },
+    {
+      "name": "keep-question",
+      "source": "./keep-question"
+    },
+    {
+      "name": "keep-question-form",
+      "source": "./keep-question-form"
     }
   ]
 }

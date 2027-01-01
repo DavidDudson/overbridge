@@ -472,6 +472,61 @@ fn an_open_question_stays_waiting_until_its_own_call_ends() {
     }
 }
 
+#[rstest::rstest]
+#[case::a_mod_holds_it("toolu_plugin_1", true)]
+#[case::the_agent_asked_it("toolu_1", false)]
+fn only_a_held_question_marks_the_workspace_while_it_is_open(#[case] id: &str, #[case] held: bool) {
+    let input = serde_json::json!({
+        "hook_event_name": "PreToolUse",
+        "tool_name": "AskUserQuestion",
+        "tool_use_id": id,
+    });
+
+    let (files, _) = record(&input).unwrap();
+
+    assert_eq!(files.contains_key("agent/ws1.held"), held);
+    assert_eq!(files.contains_key("agent/ws1.unanswered"), held);
+}
+
+#[test]
+fn a_turn_ending_under_a_held_question_keeps_the_card_waiting_and_is_not_sent_back() {
+    let folder = tempfile::tempdir().unwrap();
+    let transcript = folder.path().join("t.jsonl");
+    let line = serde_json::json!({
+        "type": "assistant",
+        "message": {"content": [{"type": "text", "text": "Which one should I use?"}]},
+    });
+    fs::write(&transcript, format!("{line}\n")).unwrap();
+    let input = serde_json::json!({"hook_event_name": "Stop", "transcript_path": transcript});
+
+    let (files, reply) = record_over(&input, &[("agent/ws1.held", "")]).unwrap();
+
+    assert!(files["agent/ws1.json"].contains(r#""state":"waiting""#));
+    assert_eq!(reply["decision"], Value::Null);
+}
+
+#[rstest::rstest]
+#[case::closed_without_an_answer(
+    serde_json::json!({"hook_event_name": "UserPromptSubmit", "prompt": "overbridge-question-unanswered: dismissed"}),
+    false
+)]
+#[case::session_resumed(serde_json::json!({"hook_event_name": "SessionStart", "source": "resume"}), true)]
+fn an_open_question_that_can_no_longer_be_answered_is_recorded_unanswered(
+    #[case] input: Value,
+    #[case] asks_again: bool,
+) {
+    let asked = "{\"at\":1,\"event\":\"asked\",\"id\":\"q1\",\"questions\":[{\"question\":\"Red or blue?\"}]}\n";
+
+    let (files, _) = record_over(&input, &[("asks/ws1.jsonl", asked)]).unwrap();
+
+    assert!(files["asks/ws1.jsonl"].contains(r#""event":"unanswered","id":"q1""#));
+    assert!(files.contains_key("agent/ws1.unanswered"));
+    let woken = files
+        .iter()
+        .any(|(name, text)| name.starts_with("inbox/") && text.contains("Red or blue?"));
+    assert_eq!(woken, asks_again);
+}
+
 #[test]
 fn a_timed_out_question_marks_the_workspace_and_tells_the_agent_not_to_assume() {
     let input = serde_json::json!({

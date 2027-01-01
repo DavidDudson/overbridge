@@ -1,12 +1,14 @@
 //! `<meta>/asks/<ws>.jsonl` (0600): each `AskUserQuestion` and how it ended, for the asks audit (`history --by asks`).
 //! Secrets are blanked. With `keep` false a row holds no wording, only counts and times.
 
+use std::collections::BTreeSet;
 use std::path::Path;
 
 use serde_json::{Map, Value, json};
 
 use crate::prompt::append_private;
 use crate::redact::redact_output;
+use crate::unanswered;
 use crate::util::{cut, str_field};
 
 const ASK_TOOL: &str = "AskUserQuestion";
@@ -108,6 +110,42 @@ fn answers(input: &Value) -> Vec<Value> {
         .collect()
 }
 
+/// Record every question still open as unanswered, and return the latest one's questions (empty when wording is not kept).
+pub(crate) fn close_open(ask: &Ask<'_>) -> std::io::Result<Option<Vec<Value>>> {
+    let path = ask.meta.join("asks").join(format!("{}.jsonl", ask.ws));
+    let text = match std::fs::read_to_string(path) {
+        Err(fault) if fault.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        read => read?,
+    };
+    let rows: Vec<Value> = text
+        .lines()
+        .filter_map(|line| serde_json::from_str(line).ok())
+        .collect();
+    let ended: BTreeSet<&str> = rows
+        .iter()
+        .filter(|row| str_field(row, "event") != Some("asked"))
+        .filter_map(|row| str_field(row, "id"))
+        .collect();
+    let open: Vec<&Value> = rows
+        .iter()
+        .filter(|row| str_field(row, "event") == Some("asked"))
+        .filter(|row| str_field(row, "id").is_some_and(|id| !ended.contains(id)))
+        .collect();
+
+    open.iter().try_for_each(|row| {
+        let closed = json!({ "at": ask.at, "event": "unanswered", "id": str_field(row, "id") });
+
+        append_private(&ask.meta.join("asks"), ask.ws, &closed)
+    })?;
+
+    Ok(open.last().map(|row| {
+        row.get("questions")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default()
+    }))
+}
+
 /// Append the row for an `AskUserQuestion` hook event; any other call writes nothing. `event` is the hook's event name, or
 /// `Refused` for a call the guard turned down.
 pub(crate) fn record(ask: &Ask<'_>, event: &str, input: &Value) -> std::io::Result<()> {
@@ -117,6 +155,7 @@ pub(crate) fn record(ask: &Ask<'_>, event: &str, input: &Value) -> std::io::Resu
 
     let kind = match event {
         "PreToolUse" => "asked",
+        "PostToolUse" if unanswered::timed_out(event, input) => "unanswered",
         "PostToolUse" => "answered",
         "PostToolUseFailure" => "declined",
         "Refused" => "refused",

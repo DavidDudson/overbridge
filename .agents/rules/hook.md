@@ -85,6 +85,9 @@ paths:
 
 - Block a turn that ends on a plain-text question once with `ASK_TOOL_REASON`, so the agent asks through `AskUserQuestion` and shows `waiting`.
 - Mark a workspace unanswered (`ob_guard::unanswered`) on a question that timed out (`tool_response.afkTimeoutMs`) or a plain-text question that offers no ship. Only an answered `AskUserQuestion`, a verified ship request or a typed prompt clears it (a scheduled firing is told apart by the transcript's `turnOrigin`), and the guard refuses every way of shipping meanwhile.
+- Keep a question asked from a script open outside it: `mods/keep-question` answers a `repl_` call and asks from a `$.ui.ask`, and `mods/keep-question-form` restores the input and submits the answers. They stay two plugins, since a plugin's hooks never see its own calls.
+- While a held question (a `toolu_plugin_` call) is on screen, mark the workspace unanswered, keep the card `waiting` through a `Stop` and never block that `Stop`.
+- Record a question that can no longer be answered as `unanswered` in `<meta>/asks`: timed out, closed held question, or still open at a `startup` or `resume` `SessionStart`, which also wakes the agent to ask it again.
 - While a card waits on `AskUserQuestion`, only that tool's own `PostToolUse`, a new prompt or a turn end may leave `waiting`. A script's or subagent's other calls finish while the question is open.
 
 - Raise a permission prompt, never a block, for an agent's `start` or `new` past `max-workspaces` (`crates/ob-guard/src/capacity.rs`); a block wins over it. For those calls only, the hook takes the limit from `<meta>/capacity.json`, never folding the history into it, and counts active workspaces with `ob_fs::capacity::active`, which reads state, the check queue, agent records and subagent markers, never history.

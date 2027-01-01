@@ -1,6 +1,6 @@
 //! Keeps the guard's mark of a question the user has not answered: see `ob_guard::unanswered`.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use ob_guard::unanswered::{clear, held, prompted, set};
 use serde_json::Value;
@@ -19,9 +19,57 @@ pub(crate) fn timed_out(event: &str, input: &Value) -> bool {
         && input.pointer("/tool_response/afkTimeoutMs").is_some()
 }
 
-/// A timeout marks the workspace; an answer clears it, and a typed prompt does once the transcript shows the user sent it.
+/// How `mods/keep-question-form` starts the prompt for a held question that closed without an answer.
+const CLOSED: &str = "overbridge-question-unanswered";
+
+/// The id prefix of a call a mod made: the dialog `mods/keep-question` holds open outside a script.
+const MOD_CALL: &str = "toolu_plugin_";
+
+pub(crate) fn closed_unanswered(event: &str, input: &Value) -> bool {
+    event == "UserPromptSubmit"
+        && str_field(input, "prompt").is_some_and(|prompt| prompt.starts_with(CLOSED))
+}
+
+fn held_marker(meta: &Path, ws: &str) -> PathBuf {
+    meta.join("agent").join(format!("{ws}.held"))
+}
+
+/// Whether a held question is still on screen. Its turn may end meanwhile.
+pub(crate) fn on_screen(meta: &Path, ws: &str) -> bool {
+    held_marker(meta, ws).exists()
+}
+
+fn track_held(meta: &Path, ws: &str, event: &str, input: &Value) -> std::io::Result<()> {
+    let asks = str_field(input, "tool_name") == Some("AskUserQuestion");
+    let over = match event {
+        "PostToolUse" | "PostToolUseFailure" => asks,
+        "UserPromptSubmit" => is_typed(str_field(input, "prompt")),
+        "SessionStart" => str_field(input, "source") != Some("compact"),
+        "SessionEnd" => true,
+        _ => false,
+    };
+
+    if over {
+        drop(std::fs::remove_file(held_marker(meta, ws)));
+    }
+
+    if event == "PreToolUse"
+        && asks
+        && str_field(input, "tool_use_id").is_some_and(|id| id.starts_with(MOD_CALL))
+    {
+        std::fs::create_dir_all(meta.join("agent"))?;
+        std::fs::write(held_marker(meta, ws), "")?;
+        set(meta, ws)?;
+    }
+
+    Ok(())
+}
+
+/// A timeout or a held question marks the workspace; an answer clears it, and a typed prompt does once the transcript shows the user sent it.
 pub(crate) fn record(meta: &Path, ws: &str, event: &str, input: &Value) -> std::io::Result<()> {
-    if timed_out(event, input) {
+    track_held(meta, ws, event, input)?;
+
+    if timed_out(event, input) || closed_unanswered(event, input) {
         return set(meta, ws);
     }
 
