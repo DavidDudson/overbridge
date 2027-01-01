@@ -1,5 +1,5 @@
 //! The `work-index` view: the tickets and PRs tied to local work, joined from what is already
-//! cached. It reads nothing from a tracker or GitHub.
+//! cached. It reads nothing from a tracker or a forge.
 
 use std::collections::BTreeMap;
 
@@ -261,8 +261,8 @@ fn bare_ticket(key: &str, workspace: Option<&str>) -> IndexTicket {
     }
 }
 
-/// The owner, repo name and number of a GitHub address of one `sort` (`pull` or `issues`).
-fn github_of<'a>(url: &'a str, sort: &str) -> Option<(&'a str, &'a str, u64)> {
+/// The owner, repo name and number of a PR or issue address of one `sort` (`pull` or `issues`).
+fn address_of<'a>(url: &'a str, sort: &str) -> Option<(&'a str, &'a str, u64)> {
     let mut parts = url.split('/').skip(3);
     let (owner, name) = (parts.next()?, parts.next()?);
     if parts.next()? != sort {
@@ -272,16 +272,16 @@ fn github_of<'a>(url: &'a str, sort: &str) -> Option<(&'a str, &'a str, u64)> {
     Some((owner, name, parts.next()?.parse().ok()?))
 }
 
-/// A GitHub issue is keyed `repo#number`, as the work list names it; any other ticket by its id.
+/// An issue with a number is keyed `repo#number`, as the work list names it; any other ticket by its id.
 fn key_of(id: &str, url: &str) -> String {
-    github_of(url, "issues").map_or_else(
+    address_of(url, "issues").map_or_else(
         || id.to_owned(),
         |(_, name, number)| format!("{name}#{number}"),
     )
 }
 
 fn bare_pr(url: &str, workspace: Option<&str>, ticket: Option<&str>) -> Option<IndexPr> {
-    let (owner, name, number) = github_of(url, "pull")?;
+    let (owner, name, number) = address_of(url, "pull")?;
 
     Some(IndexPr {
         repo: format!("{owner}/{name}"),
@@ -362,7 +362,7 @@ fn record_pr(
     })
 }
 
-/// The stored hierarchy a finished ticket's key names. A GitHub number counts only in a repo the
+/// The stored hierarchy a finished ticket's key names. An issue number counts only in a repo the
 /// workspace held.
 fn stored<'a>(
     lineage: &'a BTreeMap<String, Lineage>,
@@ -452,7 +452,7 @@ fn finished(input: &Input, tickets: &mut Rows<IndexTicket>, prs: &mut Rows<Index
     ended.sort_by_key(|(_, _, end)| std::cmp::Reverse(end.at));
 
     for (workspace, record, end) in ended {
-        // a card writes a GitHub item as `#7`, the stores as `7`
+        // a card writes a numbered item as `#7`, the stores as `7`
         let item = end.item.as_deref().map(|item| item.trim_start_matches('#'));
         let held = item.and_then(|item| stored(&input.lineage, item, &end.repos));
         let key = held

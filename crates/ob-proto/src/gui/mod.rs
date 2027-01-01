@@ -3398,7 +3398,7 @@ wire_enum! {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct IndexTicket {
-    /// The Jira key, or the GitHub issue number.
+    /// The tracker's key, or `repo#number`.
     pub key: String,
     pub kind: IndexKind,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3437,7 +3437,7 @@ pub struct IndexPr {
     pub draft: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub checks: Option<IndexChecks>,
-    /// GitHub's review decision.
+    /// The review decision on the PR.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub review: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

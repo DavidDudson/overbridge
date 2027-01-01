@@ -53,7 +53,7 @@
           "type": "string"
         },
         "review": {
-          "description": "GitHub's review decision.",
+          "description": "The review decision on the PR.",
           "type": [
             "string",
             "null"
@@ -125,7 +125,7 @@
           ]
         },
         "key": {
-          "description": "The Jira key, or the GitHub issue number.",
+          "description": "The tracker's key, or `repo#number`.",
           "type": "string"
         },
         "kind": {
