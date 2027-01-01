@@ -861,7 +861,7 @@ defaults:
 | `project-management.url` | none | Jira site, needed for ticket links |
 | `project-management.tech-debt` | none | parent item id or `label:<name>` for tech-debt items |
 | `project-management.branch` | `{number}-{slug}` (GitHub), `feat/{id}-{slug}` (Jira) | placeholders `{id}`, `{number}`, `{slug}`, `{type}`; must use `{id}` or `{number}`. A GitHub number must start the name or follow `/` or `#` and be followed by `-` or the end |
-| `project-management.workspace` | `gh-{repo}-{number}`, `{id}` | workspace name; placeholders `{id}`, `{number}`, `{repo}` |
+| `project-management.workspace` | `gh-{repo}-{number}`, `{id}` | workspace name; placeholders `{id}`, `{number}`, `{repo}`, `{title}` (Jira defaults to `{title}` from the next major) |
 | `project-management.branch-types` | none | `{type}` per Jira issue type or GitHub label; else `default`, else `feat` |
 | `project-management.issue-type` | `Task` | Jira type for new items |
 | `project-management.worklist-project` | none | GitHub Projects v2 board (`owner/number`) that the Work screen lists. Needs `gh auth refresh -s project` |

@@ -125,8 +125,12 @@ fn named(fault: NameFault) -> Failure {
 }
 
 /// The branch of every item, each item resolved before anything exists, so a typo in the last id leaves nothing behind.
-fn resolve_branches(names: &ItemNames<'_>, ids: &[String]) -> Result<Vec<String>, Failure> {
+fn resolve_branches(
+    names: &ItemNames<'_>,
+    ids: &[String],
+) -> Result<(Vec<String>, Vec<String>), Failure> {
     let said = Failure::say;
+    let mut titles = Vec::new();
     let mut branches = Vec::new();
 
     for id in ids {
@@ -136,13 +140,14 @@ fn resolve_branches(names: &ItemNames<'_>, ids: &[String]) -> Result<Vec<String>
             .ok_or_else(|| said(format!("{id}: not found in {}", names.tracker())))?;
 
         branches.push(names.branch_name(id, &title, None).map_err(named)?);
+        titles.push(title);
     }
 
     if let Some(same) = repeated(&branches) {
         return Err(said(format!("two items map to branch {same}")));
     }
 
-    Ok(branches)
+    Ok((titles, branches))
 }
 
 /// The workspace made for this stack, wherever its claim has moved, else the one of this name that holds the bottom item.
@@ -178,14 +183,17 @@ fn holder_of(
 /// The name the stack's workspace asks for: the chosen one, else the bottom item's with a suffix.
 fn stack_name(
     names: &ItemNames<'_>,
-    (bottom_id, repo): (&str, &str),
+    (bottom_id, repo, title): (&str, &str, Option<&str>),
     chosen: Option<&str>,
+    next_major: bool,
 ) -> Result<String, Failure> {
     let name = match chosen {
         Some(chosen) => chosen.to_owned(),
         None => format!(
             "{}{STACK_SUFFIX}",
-            names.workspace_name(bottom_id, repo).map_err(named)?
+            names
+                .workspace_name(bottom_id, repo, title, next_major)
+                .map_err(named)?
         ),
     };
 
@@ -311,12 +319,17 @@ pub(super) fn start_stack(
     let names = ItemNames::new(block, &bare, path.as_deref(), ctx.items).map_err(named)?;
 
     // resolve every item before anything exists, so a typo in the last id leaves nothing behind
-    let branches = resolve_branches(&names, ids)?;
+    let (titles, branches) = resolve_branches(&names, ids)?;
     let (bottom_id, bottom_branch) = ids
         .first()
         .zip(branches.first())
         .ok_or_else(|| Failure::say("a stack needs at least two items"))?;
-    let name = stack_name(&names, (bottom_id, repo), flags.name)?;
+    let name = stack_name(
+        &names,
+        (bottom_id, repo, titles.first().map(String::as_str)),
+        flags.name,
+        crate::next_major(ctx),
+    )?;
     let state = read_state_value(ctx)?.unwrap_or_else(|| serde_json::json!({"workspaces": {}}));
     let id_of = |branch: &str| names.id_from_branch(branch).unwrap_or_default();
 

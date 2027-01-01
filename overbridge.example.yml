@@ -14,7 +14,7 @@ project-management:
   # url: https://example.atlassian.net   # Jira only: base URL, used for ticket links
   # tech-debt: label:tech-debt           # an item id (parent), or label:<name>; default: no parent
   # branch: "{type}/{id}-{slug}"         # {id} {number} {slug} {type}; default: github {number}-{slug}, jira feat/{id}-{slug}
-  # workspace: "{id}"                    # {id} {number} {repo}; default: github gh-{repo}-{number}, jira {id}
+  # workspace: "{id}"                    # {id} {number} {repo} {title}; default: github gh-{repo}-{number}, jira {id} ({title} from the next major)
   # branch-types: { Bug: fix, default: feat }   # item type or label -> {type}; default: feat
   # issue-type: Task                     # Jira only: issue type for new items; default: Task
   # worklist-scope: assigned             # GitHub only: assigned (yours) | unassigned (nobody's) | all; default: assigned

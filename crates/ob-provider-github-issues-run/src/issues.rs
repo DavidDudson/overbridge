@@ -9,6 +9,7 @@ pub(crate) const STYLE: Style = Style {
     normalize: |_, id| bare(id).to_owned(),
     // built from parts: a whole literal trips clippy's formatting-argument lint
     workspace: || ["gh-{repo", "}-{number}"].concat(),
+    next_workspace: || None,
 };
 
 /// The `gh` arguments that name the repo of the folder.
