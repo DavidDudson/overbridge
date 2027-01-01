@@ -45,7 +45,7 @@ impl TicketRef {
     }
 }
 
-/// A level above a ticket that only the work list knows, such as a GitHub issue's project.
+/// A level above a ticket that only the work list knows, such as an issue's project board.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Above {
     pub label: &'static str,
@@ -335,8 +335,8 @@ mod tests {
     }
 
     #[rstest]
-    #[case::github("app#7", "/view/ticket?id=7&repo=app")]
-    #[case::jira("ENG-1", "/view/ticket?id=ENG-1")]
+    #[case::numbered("app#7", "/view/ticket?id=7&repo=app")]
+    #[case::keyed("ENG-1", "/view/ticket?id=ENG-1")]
     #[case::project("/orgs/acme/projects/2", "/view/ticket?id=/orgs/acme/projects/2")]
     #[case::odd("a b&c#1", "/view/ticket?id=1&repo=a%20b%26c")]
     fn a_key_names_its_read(#[case] key: &str, #[case] path: &str) {
