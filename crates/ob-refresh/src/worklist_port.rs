@@ -159,6 +159,8 @@ pub struct WorkListProvider {
     pub plan: Plan,
     /// The rows of a source it planned; `facts` is false while the forge is paused.
     pub read: fn(&Ctx<'_>, &Source, bool) -> Result<Listed, Fail>,
+    /// How the ticket reader reads one of its ids.
+    pub reader: ob_tickets::ReadProvider,
 }
 
 impl std::fmt::Debug for WorkListProvider {

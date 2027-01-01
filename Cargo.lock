@@ -7183,6 +7183,7 @@ name = "ob-tickets"
 version = "0.1.0-dev"
 dependencies = [
  "ob-ids",
+ "ob-proto",
  "rstest",
  "serde_json",
 ]

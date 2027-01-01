@@ -384,7 +384,7 @@ async fn read_item<Transport: GraphQl>(
         .ok_or_else(|| {
             reply
                 .error
-                .unwrap_or_else(|| format!("GitHub has no {repo}#{number}"))
+                .unwrap_or_else(|| format!("there is no {repo}#{number}"))
         })
 }
 

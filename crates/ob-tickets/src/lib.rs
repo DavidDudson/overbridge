@@ -6,7 +6,7 @@ mod port;
 
 pub use names::{SLUG_MAX, labels_of, render, slug, trailing_number};
 pub use ob_ids::is_project_key;
-pub use port::{Done, ReplyProvider, Run, Said, StatusProvider, Style};
+pub use port::{Done, ReadProvider, ReplyProvider, Run, Said, StatusProvider, Style};
 
 // arch-allow(bare-primitive): classifies raw text before any id type exists
 /// Whether `text` is a non-empty run of ASCII digits.

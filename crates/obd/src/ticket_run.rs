@@ -1,14 +1,15 @@
-//! `GET /view/ticket?id=<id>&repo=<repo>`: one Jira ticket, GitHub issue or project, as the reader draws it.
-//! GitHub reads come from the item store and Jira reads from a cache here. Every string it holds is tracker text.
+//! `GET /view/ticket?id=<id>&repo=<repo>`: one ticket, issue or project, as the reader draws it.
+//! Issues come from the item store, the rest from each tracker's reader. Every string it holds is tracker text.
 
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::time::Duration;
 
 use ob_cache::{Cache, GetOptions, Options};
 use ob_gh::GhItem;
 use ob_proto::gui::{TicketComment, TicketDoc, TicketField, TicketLink};
-use ob_tickets::{jira, jira_doc, project};
+use ob_tickets::{ReadProvider, Said};
 use serde_json::json;
 
 use crate::gh_run::{GhHandle, query_value};
@@ -17,15 +18,24 @@ use crate::watch_stacks::repo_slugs;
 
 pub(crate) const PATH: &str = "/view/ticket";
 
-const JIRA_LIMIT: Duration = Duration::from_secs(60);
+const READ_LIMIT: Duration = Duration::from_secs(60);
 const FRESH_MS: i64 = 60_000;
 
 #[derive(Debug, PartialEq, Eq)]
 enum Ask {
-    Jira(String),
-    Project(String),
-    Draft(String),
-    Issue { repo: String, number: u64 },
+    /// An id a tracker's reader claims.
+    Named(String),
+    Issue {
+        repo: String,
+        number: u64,
+    },
+}
+
+fn reader(id: &str) -> Option<ReadProvider> {
+    crate::providers::WORK
+        .iter()
+        .map(|provider| provider.reader)
+        .find(|reader| reader.claims(id))
 }
 
 /// What the words name. Only these shapes reach a tracker, so no word can pass as a flag or a path.
@@ -53,11 +63,7 @@ fn asked(id: &str, repo: Option<&str>, slug_of: impl Fn(&str) -> Option<String>)
             })?;
             Some(Ask::Issue { repo: slug, number })
         }
-        Err(_) if jira::is_key(id) => Some(Ask::Jira(id.to_owned())),
-        Err(_) if project::is_draft(id) => Some(Ask::Draft(id.to_owned())),
-        Err(_) => project::named(id)
-            .filter(|(login, _)| plain(login))
-            .map(|_| Ask::Project(id.to_owned())),
+        Err(_) => reader(id).map(|_| Ask::Named(id.to_owned())),
     }
 }
 
@@ -122,57 +128,31 @@ fn issue_doc(item: &GhItem) -> TicketDoc {
     }
 }
 
-/// A ticket with its subtasks and the tickets under it. `run` runs `jira` with the words it is given.
-async fn jira_ticket<Run, Said>(key: &str, run: Run) -> Result<TicketDoc, String>
-where
-    Run: Fn(Vec<String>) -> Said,
-    Said: Future<Output = Result<String, String>>,
-{
-    let words = |all: &[&str]| all.iter().map(|&word| word.to_owned()).collect::<Vec<_>>();
-    let said = run(words(&jira::view(key))).await?;
-    let doc = jira_doc::document(&said).ok_or_else(|| format!("jira: no ticket {key}"))?;
-    // jira-cli exits non-zero when nothing matches, so a failed list is no children.
-    let under = run(words(&[
-        "issue",
-        "list",
-        "--jql",
-        &format!("parent = {key}"),
-        "--raw",
-        "-p",
-        key.split_once('-').map_or(key, |(project, _)| project),
-    ]))
-    .await
-    .map_or_default(|said| jira_doc::links(&said));
-    let extra: Vec<TicketLink> = under
-        .into_iter()
-        .filter(|link| doc.children.iter().all(|held| held.id != link.id))
-        .collect();
+/// Run a tracker's program, the first word, in `root`.
+fn run(root: &Path, words: &[&str]) -> Said {
+    let failed = |stderr: String| Said {
+        ok: false,
+        stdout: String::new(),
+        stderr,
+    };
+    let Some((program, args)) = words.split_first() else {
+        return failed("no program to run".to_owned());
+    };
+    let mut command = Command::new(program);
+    command.args(args).current_dir(root).stdin(Stdio::null());
 
-    Ok(TicketDoc {
-        children: doc.children.iter().cloned().chain(extra).collect(),
-        ..doc
-    })
-}
-
-async fn run_jira(root: PathBuf, words: Vec<String>) -> Result<String, String> {
-    let child = tokio::process::Command::new("jira")
-        .args(&words)
-        .current_dir(root)
-        .stdin(std::process::Stdio::null())
-        .kill_on_drop(true)
-        .output();
-    match tokio::time::timeout(JIRA_LIMIT, child).await {
-        Err(_elapsed) => Err("jira: the read timed out".to_owned()),
-        Ok(Err(fault)) => Err(format!("jira: {fault}")),
-        Ok(Ok(out)) if !out.status.success() => Err(format!(
-            "jira: {}",
-            String::from_utf8_lossy(&out.stderr).trim()
-        )),
-        Ok(Ok(out)) => Ok(String::from_utf8_lossy(&out.stdout).into_owned()),
+    match ob_spawn::run(&mut command, &[], READ_LIMIT, ob_spawn::Group::Shared) {
+        Err(fault) => failed(fault.to_string()),
+        Ok(done) if done.timed_out => failed("the read timed out".to_owned()),
+        Ok(done) => Said {
+            ok: done.status.success(),
+            stdout: String::from_utf8_lossy(&done.stdout).into_owned(),
+            stderr: String::from_utf8_lossy(&done.stderr).into_owned(),
+        },
     }
 }
 
-/// The Jira tickets read so far.
+/// The tickets read so far.
 #[derive(Clone)]
 pub(crate) struct Tickets(Arc<Cache<TicketDoc>>);
 
@@ -189,18 +169,28 @@ impl std::fmt::Debug for Tickets {
 }
 
 impl Tickets {
-    async fn jira(&self, root: &Path, key: String, force: bool) -> Result<TicketDoc, String> {
+    async fn program(
+        &self,
+        root: &Path,
+        id: String,
+        read: fn(&str, &ob_tickets::Run<'_>) -> Result<TicketDoc, String>,
+        force: bool,
+    ) -> Result<TicketDoc, String> {
         let root = root.to_path_buf();
         let options = GetOptions::new(FRESH_MS, FRESH_MS);
         let options = if force { options.force() } else { options };
         let fetch = {
-            let key = key.clone();
-            move || async move { jira_ticket(&key, |words| run_jira(root.clone(), words)).await }
+            let id = id.clone();
+            move || async move {
+                tokio::task::spawn_blocking(move || read(&id, &|words| run(&root, words)))
+                    .await
+                    .map_err(|fault| fault.to_string())?
+            }
         };
 
         let got = self
             .0
-            .get(&key, fetch, options)
+            .get(&id, fetch, options)
             .await
             .map_err(|fault| fault.to_string())?;
         // a reload that failed must not pass the old ticket off as new
@@ -218,38 +208,36 @@ async fn read(
     ask: Ask,
     force: bool,
 ) -> Result<TicketDoc, String> {
-    let github = || gh.ok_or_else(|| "the server has no GitHub access".to_owned());
+    let client = || gh.ok_or_else(|| "the server has no forge access".to_owned());
     match ask {
-        Ask::Jira(key) => tickets.jira(root, key, force).await,
         Ask::Issue { repo, number } => {
-            let gh = github()?;
+            let gh = client()?;
             gh.item(repo, number, force)
                 .await
                 .map(|item| issue_doc(&item))
         }
-        Ask::Draft(id) => {
-            let said = github()?.raw(project::draft_query(&id), force).await;
-            serde_json::from_str(&said)
-                .ok()
-                .and_then(|reply| project::draft_document(&id, &reply))
-                .ok_or_else(|| "GitHub could not read the draft item".to_owned())
-        }
-        Ask::Project(path) => {
-            let (login, number) =
-                project::named(&path).ok_or_else(|| format!("not a project: {path}"))?;
-            let said = github()?.raw(project::query(login, number), force).await;
-            serde_json::from_str(&said)
-                .ok()
-                .and_then(|reply| project::document(&path, &reply))
-                .ok_or_else(|| {
-                    "GitHub could not read the project; the token may lack the read:project scope"
-                        .to_owned()
-                })
-        }
+        Ask::Named(id) => match reader(&id) {
+            Some(ReadProvider::Program { read, .. }) => {
+                tickets.program(root, id, read, force).await
+            }
+            Some(ReadProvider::Query {
+                query,
+                document,
+                refusal,
+            }) => {
+                let query = query(&id).ok_or_else(|| refusal(&id).to_owned())?;
+                let said = client()?.raw(query, force).await;
+                serde_json::from_str(&said)
+                    .ok()
+                    .and_then(|reply| document(&id, &reply))
+                    .ok_or_else(|| refusal(&id).to_owned())
+            }
+            None => Err(format!("no reader for {id}")),
+        },
     }
 }
 
-/// What the route reads with. It needs no GitHub client, so Jira tickets are served without one.
+/// What the route reads with. It needs no forge client, so a tracker with its own program is read without one.
 #[derive(Debug, Clone)]
 pub(crate) struct TicketHandle {
     root: PathBuf,
@@ -303,13 +291,13 @@ mod tests {
     use super::*;
 
     #[rstest]
-    #[case::jira("ENG-12", None, Some(Ask::Jira("ENG-12".to_owned())))]
+    #[case::key("ENG-12", None, Some(Ask::Named("ENG-12".to_owned())))]
     #[case::slug("7", Some("acme/app"), Some(Ask::Issue { repo: "acme/app".to_owned(), number: 7 }))]
     #[case::registered("#7", Some("app"), Some(Ask::Issue { repo: "acme/app".to_owned(), number: 7 }))]
-    #[case::project("/orgs/acme/projects/2", None, Some(Ask::Project("/orgs/acme/projects/2".to_owned())))]
-    #[case::dot_repo("7", Some("acme/.github"), Some(Ask::Issue { repo: "acme/.github".to_owned(), number: 7 }))]
+    #[case::project("/orgs/acme/projects/2", None, Some(Ask::Named("/orgs/acme/projects/2".to_owned())))]
+    #[case::dot_repo("7", Some("acme/.dot"), Some(Ask::Issue { repo: "acme/.dot".to_owned(), number: 7 }))]
     #[case::dots("7", Some("acme/.."), None)]
-    #[case::draft("DI_a-1", None, Some(Ask::Draft("DI_a-1".to_owned())))]
+    #[case::draft("DI_a-1", None, Some(Ask::Named("DI_a-1".to_owned())))]
     #[case::draft_words("DI_a b", None, None)]
     #[case::no_repo("7", None, None)]
     #[case::unknown_repo("7", Some("other"), None)]
@@ -323,23 +311,5 @@ mod tests {
         let slug_of = |name: &str| (name == "app").then(|| "acme/app".to_owned());
 
         assert_eq!(asked(id, repo, slug_of), expected);
-    }
-
-    #[tokio::test]
-    async fn a_jira_ticket_gains_the_tickets_under_it_once() {
-        let run = |words: Vec<String>| async move {
-            let sub = r#"{"key":"ENG-2","fields":{"summary":"Sub","status":{"name":"Done"}}}"#;
-            Ok(match words.get(1).map(String::as_str) {
-                Some("view") => format!(r#"{{"key":"ENG-1","fields":{{"subtasks":[{sub}]}}}}"#),
-                _ => format!(
-                    r#"[{sub},{{"key":"ENG-3","fields":{{"summary":"Story","status":{{"name":"Done"}}}}}}]"#
-                ),
-            })
-        };
-
-        let doc = jira_ticket("ENG-1", run).await.unwrap_or_default();
-
-        let ids: Vec<&str> = doc.children.iter().map(|child| child.id.as_str()).collect();
-        assert_eq!(ids, ["ENG-2", "ENG-3"]);
     }
 }

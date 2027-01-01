@@ -1,11 +1,53 @@
 //! A GitHub project as the reader's document: the initiative above its issues.
 
 use ob_proto::gui::{TicketDoc, TicketField, TicketLink};
+use ob_tickets::ReadProvider;
 use serde_json::Value;
+
+pub(crate) const READ: ReadProvider = ReadProvider::Query {
+    query: asked,
+    document: read,
+    refusal,
+};
+
+/// The query that reads `id`, a draft item or a project's path.
+fn asked(id: &str) -> Option<String> {
+    let plain = |word: &str| {
+        !word.is_empty()
+            && !word.starts_with(['-', '.'])
+            && word
+                .chars()
+                .all(|ch| ch.is_ascii_alphanumeric() || "-_.".contains(ch))
+    };
+
+    if is_draft(id) {
+        return Some(draft_query(id));
+    }
+
+    named(id)
+        .filter(|(login, _)| plain(login))
+        .map(|(login, number)| query(login, number))
+}
+
+fn read(id: &str, reply: &Value) -> Option<TicketDoc> {
+    if is_draft(id) {
+        draft_document(id, reply)
+    } else {
+        document(id, reply)
+    }
+}
+
+fn refusal(id: &str) -> &'static str {
+    if is_draft(id) {
+        "GitHub could not read the draft item"
+    } else {
+        "GitHub could not read the project; the token may lack the read:project scope"
+    }
+}
 
 /// The GraphQL read of one project, by the words [`named`] found in its resource path.
 #[must_use]
-pub fn query(login: &str, number: u64) -> String {
+pub(crate) fn query(login: &str, number: u64) -> String {
     let login = Value::from(login);
     format!(
         "query{{repositoryOwner(login:{login}){{...on ProjectV2Owner{{projectV2(number:{number}){{title shortDescription readme url closed items(first:100){{totalCount nodes{{content{{__typename ...on Issue{{number title state repository{{nameWithOwner}}}} ...on PullRequest{{number title state repository{{nameWithOwner}}}} ...on DraftIssue{{id title}}}}}}}}}}}}}} rateLimit{{cost remaining resetAt}}}}"
@@ -14,7 +56,7 @@ pub fn query(login: &str, number: u64) -> String {
 
 /// The GraphQL read of one draft item, by its node id.
 #[must_use]
-pub fn draft_query(id: &str) -> String {
+pub(crate) fn draft_query(id: &str) -> String {
     let id = Value::from(id);
     format!(
         "query{{node(id:{id}){{...on DraftIssue{{title body updatedAt creator{{login}} assignees(first:20){{nodes{{login}}}}}}}} rateLimit{{cost remaining resetAt}}}}"
@@ -23,7 +65,7 @@ pub fn draft_query(id: &str) -> String {
 
 /// Whether the word is a draft item's node id.
 #[must_use]
-pub fn is_draft(id: &str) -> bool {
+pub(crate) fn is_draft(id: &str) -> bool {
     id.strip_prefix("DI_").is_some_and(|rest| {
         !rest.is_empty()
             && rest
@@ -34,7 +76,7 @@ pub fn is_draft(id: &str) -> bool {
 
 /// The document of a [`draft_query`] reply, none when it holds no draft.
 #[must_use]
-pub fn draft_document(id: &str, reply: &Value) -> Option<TicketDoc> {
+pub(crate) fn draft_document(id: &str, reply: &Value) -> Option<TicketDoc> {
     let draft = reply
         .pointer("/data/node")
         .filter(|draft| draft.get("title").is_some())?;
@@ -69,7 +111,7 @@ pub fn draft_document(id: &str, reply: &Value) -> Option<TicketDoc> {
 
 /// The owner and number of `/users/<login>/projects/<n>` or `/orgs/<login>/projects/<n>`.
 #[must_use]
-pub fn named(path: &str) -> Option<(&str, u64)> {
+pub(crate) fn named(path: &str) -> Option<(&str, u64)> {
     let mut parts = path.strip_prefix('/')?.split('/');
     match (
         parts.next()?,
@@ -115,7 +157,7 @@ fn listed(project: &Value) -> u64 {
 
 /// The document of a [`query`] reply, none when it holds no project.
 #[must_use]
-pub fn document(path: &str, reply: &Value) -> Option<TicketDoc> {
+pub(crate) fn document(path: &str, reply: &Value) -> Option<TicketDoc> {
     let project = reply
         .pointer("/data/repositoryOwner/projectV2")
         .filter(|project| !project.is_null())?;

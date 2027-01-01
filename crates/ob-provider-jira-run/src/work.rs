@@ -16,6 +16,7 @@ pub const WORK: WorkListProvider = WorkListProvider {
     label: "Jira",
     plan,
     read,
+    reader: crate::reader::READ,
 };
 
 type Group<'a> = (

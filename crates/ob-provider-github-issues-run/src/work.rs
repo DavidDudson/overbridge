@@ -15,6 +15,7 @@ pub const WORK: WorkListProvider = WorkListProvider {
     label: "Github",
     plan,
     read,
+    reader: crate::project::READ,
 };
 
 fn slug_of(url: &str, project: &str) -> Option<String> {

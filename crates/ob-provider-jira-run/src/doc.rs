@@ -67,7 +67,7 @@ fn fields(raw: &Value) -> Vec<TicketField> {
 
 /// The document of `jira issue view <key> --raw`, none when `said` is no ticket.
 #[must_use]
-pub fn document(said: &str) -> Option<TicketDoc> {
+pub(crate) fn document(said: &str) -> Option<TicketDoc> {
     let raw: Value = serde_json::from_str(said).ok()?;
     let comments: Vec<TicketComment> = list(&raw, "/fields/comment/comments")
         .map(comment)
@@ -85,7 +85,7 @@ pub fn document(said: &str) -> Option<TicketDoc> {
         url: text(&raw, "/self")
             .and_then(|own| own.split_once("/rest/"))
             .map_or_default(|(base, _)| {
-                crate::jira::browse(base, text(&raw, "/key").unwrap_or_default())
+                crate::ticket::browse(base, text(&raw, "/key").unwrap_or_default())
             }),
         status: owned(&raw, "/fields/status/name"),
         assignees: text(&raw, "/fields/assignee/displayName")
@@ -103,7 +103,7 @@ pub fn document(said: &str) -> Option<TicketDoc> {
 
 /// The tickets `jira issue list --raw` printed.
 #[must_use]
-pub fn links(said: &str) -> Vec<TicketLink> {
+pub(crate) fn links(said: &str) -> Vec<TicketLink> {
     serde_json::from_str::<Value>(said)
         .ok()
         .and_then(|raw| {

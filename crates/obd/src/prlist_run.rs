@@ -426,7 +426,7 @@ pub async fn install(cfg: Config, core: Arc<Core>) {
     let view = ViewHandle::new(&cfg.root).reading(Arc::clone(core.machine()));
     core.set_view(view.querying(analytics.clone()));
     core.set_pane(PaneHandle::new(&cfg.root, &crate::export_run::ob_program()));
-    // a Jira ticket is read with `jira`, so the reader's route waits for no GitHub client
+    // a tracker's own program reads without a forge, so the reader's route waits for no client
     core.set_tickets(TicketHandle::new(cfg.root.clone()));
     // the sweep, the keepers and the wake run children of `ob` and need no gh token: a missing one must not stop them
     core.set_analytics(analytics);
