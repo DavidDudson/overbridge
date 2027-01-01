@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data: the Work screen switches to a Kanban view with a column per ticket status, and the keys move between columns."
+width = 1280
+height = 720
+video = "gui-kanban-f5125320.mp4"
+video_sha256 = "f5125320edc47ec05714e0743761e78edc8223c9870c842782b1be35583b2830"
+poster = "gui-kanban-eb6a3e2f.png"
+poster_sha256 = "eb6a3e2fa72012cd553a28417ac68d7050c3b8c2c6a7dffdc6ee9eef23bd1105"
