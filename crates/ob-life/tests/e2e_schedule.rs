@@ -6,6 +6,10 @@ mod exe;
 #[expect(dead_code, reason = "no test here reads what was typed")]
 mod fake_obd;
 
+use std::process::Command;
+use std::sync::mpsc;
+use std::time::Duration;
+
 use common::{Opts, Res, World, drive_with, world};
 use fake_obd::FakeObd;
 use ob_automation::{AutomationSection, Log, Outcome, Query};
@@ -193,6 +197,29 @@ fn a_failed_start_is_logged_and_waits_for_the_next_due_time() -> Res<()> {
     assert!(
         kept.contains("no agent") && !kept.contains("secretword"),
         "{kept}"
+    );
+
+    Ok(())
+}
+
+#[test]
+fn a_start_past_its_limit_takes_its_children_with_it() -> Res<()> {
+    let world = fixture("life:\n  start-many:\n    child-timeout: 1s\n", "")?;
+    let held = world.root.join("held");
+    assert!(Command::new("mkfifo").arg(&held).status()?.success());
+    write_start(&world, &format!("sleep 60 > '{}' &\nwait", held.display()))?;
+    long_ago(&world)?;
+    let (closed, ended) = mpsc::channel();
+    // reads to the end only once every process holding the pipe open has gone
+    std::thread::spawn(move || closed.send(std::fs::read(held).is_ok()));
+
+    tick(&world)?;
+
+    assert_eq!(logged(&world), said(&[("start", Outcome::Failed)]));
+    assert_eq!(
+        ended.recv_timeout(Duration::from_secs(5)),
+        Ok(true),
+        "the grandchild outlived the start"
     );
 
     Ok(())

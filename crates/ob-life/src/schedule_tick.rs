@@ -7,7 +7,7 @@ use std::fs::File;
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::io::ErrorKind;
 use std::process::Command;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use jiff::Timestamp;
 use ob_automation::{Note, Outcome};
@@ -23,6 +23,8 @@ use crate::state::{read_state_value, record_in};
 use crate::watch_deliver::can_open;
 use crate::{Ctx, journal};
 
+/// Under obd's 30 minute limit on a tick: its kill cannot reach the process group of a `start`.
+const BUDGET: Duration = Duration::from_mins(29);
 const USAGE: &str = "usage: overbridge schedule tick";
 const MARKS: &str = "schedules.json";
 const LOCK: &str = "schedules.lock";
@@ -128,6 +130,7 @@ fn tick(ctx: &Ctx<'_>, section: &SchedulesSection) -> Result<(), Failure> {
         save(ctx, &marks)?;
     }
     let repos = read_repos(&ctx.env.root)?;
+    let began = Instant::now();
 
     for (name, job) in &section.jobs {
         let problems =
@@ -136,7 +139,7 @@ fn tick(ctx: &Ctx<'_>, section: &SchedulesSection) -> Result<(), Failure> {
             note(ctx, Note::idle(("schedule", "check"), problem).target(name));
         }
         if problems.is_empty() {
-            look(ctx, section, (name, job), &mut marks)?;
+            look(ctx, section, (name, job), &mut marks, began)?;
         }
     }
 
@@ -148,6 +151,7 @@ fn look(
     section: &SchedulesSection,
     (name, job): (&String, &Schedule),
     marks: &mut Marks,
+    began: Instant,
 ) -> Result<(), Failure> {
     let Some(zone) = section.zone() else {
         note(ctx, Note::idle(START, "unknown time zone").target(name));
@@ -197,17 +201,14 @@ fn look(
 
         return save(ctx, marks);
     }
-    // neither consumes the due time: the next tick tries again
-    let full =
-        crate::capacity::load(ctx, &[&job.repo]).is_some_and(|(busy, limit)| busy >= limit.ideal);
-    let held = if full {
-        Some("held at max-workspaces")
-    } else if can_open(ctx) {
-        None
-    } else {
-        Some("no server to start its agent on")
-    };
-    if let Some(why) = held {
+    let limit = LifeSection::from_root(&ctx.env.root)
+        .map_err(|fault| Failure::say(fault.to_string()))?
+        .start_many
+        .child_timeout;
+    let limit = Duration::from_millis(u64::from(ob_units::Millis::from(limit))).min(BUDGET);
+
+    // none of these consumes the due time: a later tick tries again
+    if let Some(why) = held(ctx, job, fits(began.elapsed(), limit)) {
         note(
             ctx,
             Note::idle(("schedule", "hold"), why)
@@ -223,7 +224,7 @@ fn look(
     marks.insert(name.clone(), mark.clone());
     save(ctx, marks)?;
 
-    match start(ctx, job, &slug) {
+    match start(ctx, job, &slug, limit) {
         Ok(ws) => {
             let said = Note::done(START, "the schedule was due");
             note(ctx, said.ws(&ws).repo(&job.repo).target(name));
@@ -240,6 +241,24 @@ fn look(
     marks.insert(name.clone(), mark);
 
     save(ctx, marks)
+}
+
+/// Whether a start that may take `limit` still ends inside the tick's budget.
+const fn fits(elapsed: Duration, limit: Duration) -> bool {
+    elapsed.as_secs() <= BUDGET.saturating_sub(limit).as_secs()
+}
+
+/// Why a due run must wait, if it must.
+fn held(ctx: &Ctx<'_>, job: &Schedule, in_time: bool) -> Option<&'static str> {
+    let full =
+        crate::capacity::load(ctx, &[&job.repo]).is_some_and(|(busy, limit)| busy >= limit.ideal);
+
+    match (full, can_open(ctx), in_time) {
+        (true, ..) => Some("held at max-workspaces"),
+        (_, false, _) => Some("no server to start its agent on"),
+        (.., false) => Some("no time left in this tick"),
+        _ => None,
+    }
 }
 
 /// The task name of the run of `name` due `at`: a new branch and workspace for every due time.
@@ -272,14 +291,11 @@ fn looks_hashed(name: &str) -> bool {
 }
 
 /// Run `overbridge start --task` as a child of its own; the workspace's name, else why it failed.
-fn start(ctx: &Ctx<'_>, job: &Schedule, slug: &str) -> Result<String, String> {
+fn start(ctx: &Ctx<'_>, job: &Schedule, slug: &str, limit: Duration) -> Result<String, String> {
     let words = own_command(ctx);
     let Some((program, fixed)) = words.split_first() else {
         return Err("no program to start with".to_owned());
     };
-    let limits = LifeSection::from_root(&ctx.env.root)
-        .map_err(|fault| fault.to_string())?
-        .start_many;
     let mut command = Command::new(program);
 
     command
@@ -292,8 +308,8 @@ fn start(ctx: &Ctx<'_>, job: &Schedule, slug: &str) -> Result<String, String> {
     if let Some(path) = (ctx.var)("PATH") {
         command.env("PATH", path);
     }
-    let limit = Duration::from_millis(u64::from(ob_units::Millis::from(limits.child_timeout)));
-    let done = ob_spawn::capture(&mut command, limit).map_err(|fault| fault.to_string())?;
+    // its git and hook processes must not outlive the tick's lock
+    let done = ob_spawn::capture_group(&mut command, limit).map_err(|fault| fault.to_string())?;
 
     if !done.success {
         // a recovery command quotes the prompt, which the log must not keep
@@ -332,6 +348,16 @@ mod tests {
             .trim_start_matches("sched-")
             .trim_end_matches("-19700101t0000");
         assert_ne!(slug(literal, at), spaced);
+    }
+
+    #[test]
+    fn a_start_is_not_begun_when_it_could_outlast_the_tick() {
+        let minutes = |count| Duration::from_mins(count);
+
+        let fit = [(0, 29), (19, 10), (20, 10), (1, 29)]
+            .map(|(elapsed, limit)| fits(minutes(elapsed), minutes(limit)));
+
+        assert_eq!(fit, [true, true, false, false]);
     }
 
     #[test]
