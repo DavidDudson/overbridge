@@ -24,6 +24,7 @@ const FRESH_MS: i64 = 60_000;
 enum Ask {
     Jira(String),
     Project(String),
+    Draft(String),
     Issue { repo: String, number: u64 },
 }
 
@@ -53,6 +54,7 @@ fn asked(id: &str, repo: Option<&str>, slug_of: impl Fn(&str) -> Option<String>)
             Some(Ask::Issue { repo: slug, number })
         }
         Err(_) if jira::is_key(id) => Some(Ask::Jira(id.to_owned())),
+        Err(_) if project::is_draft(id) => Some(Ask::Draft(id.to_owned())),
         Err(_) => project::named(id)
             .filter(|(login, _)| plain(login))
             .map(|_| Ask::Project(id.to_owned())),
@@ -229,6 +231,13 @@ async fn read(
             };
             Ok(issue_doc(&item))
         }
+        Ask::Draft(id) => {
+            let said = github()?.raw(project::draft_query(&id), force).await;
+            serde_json::from_str(&said)
+                .ok()
+                .and_then(|reply| project::draft_document(&id, &reply))
+                .ok_or_else(|| "GitHub could not read the draft item".to_owned())
+        }
         Ask::Project(path) => {
             let (login, number) =
                 project::named(&path).ok_or_else(|| format!("not a project: {path}"))?;
@@ -288,6 +297,8 @@ mod tests {
     #[case::project("/orgs/acme/projects/2", None, Some(Ask::Project("/orgs/acme/projects/2".to_owned())))]
     #[case::dot_repo("7", Some("acme/.github"), Some(Ask::Issue { repo: "acme/.github".to_owned(), number: 7 }))]
     #[case::dots("7", Some("acme/.."), None)]
+    #[case::draft("DI_a-1", None, Some(Ask::Draft("DI_a-1".to_owned())))]
+    #[case::draft_words("DI_a b", None, None)]
     #[case::no_repo("7", None, None)]
     #[case::unknown_repo("7", Some("other"), None)]
     #[case::flag_repo("7", Some("-x/y"), None)]

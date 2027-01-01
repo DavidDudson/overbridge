@@ -8,8 +8,63 @@ use serde_json::Value;
 pub fn query(login: &str, number: u64) -> String {
     let login = Value::from(login);
     format!(
-        "query{{repositoryOwner(login:{login}){{...on ProjectV2Owner{{projectV2(number:{number}){{title shortDescription readme url closed items(first:100){{totalCount nodes{{content{{__typename ...on Issue{{number title state repository{{nameWithOwner}}}} ...on PullRequest{{number title state repository{{nameWithOwner}}}} ...on DraftIssue{{title}}}}}}}}}}}}}} rateLimit{{cost remaining resetAt}}}}"
+        "query{{repositoryOwner(login:{login}){{...on ProjectV2Owner{{projectV2(number:{number}){{title shortDescription readme url closed items(first:100){{totalCount nodes{{content{{__typename ...on Issue{{number title state repository{{nameWithOwner}}}} ...on PullRequest{{number title state repository{{nameWithOwner}}}} ...on DraftIssue{{id title}}}}}}}}}}}}}} rateLimit{{cost remaining resetAt}}}}"
     )
+}
+
+/// The GraphQL read of one draft item, by its node id.
+#[must_use]
+pub fn draft_query(id: &str) -> String {
+    let id = Value::from(id);
+    format!(
+        "query{{node(id:{id}){{...on DraftIssue{{title body updatedAt creator{{login}} assignees(first:20){{nodes{{login}}}}}}}} rateLimit{{cost remaining resetAt}}}}"
+    )
+}
+
+/// Whether the word is a draft item's node id.
+#[must_use]
+pub fn is_draft(id: &str) -> bool {
+    id.strip_prefix("DI_").is_some_and(|rest| {
+        !rest.is_empty()
+            && rest
+                .chars()
+                .all(|ch| ch.is_ascii_alphanumeric() || "-_".contains(ch))
+    })
+}
+
+/// The document of a [`draft_query`] reply, none when it holds no draft.
+#[must_use]
+pub fn draft_document(id: &str, reply: &Value) -> Option<TicketDoc> {
+    let draft = reply
+        .pointer("/data/node")
+        .filter(|draft| draft.get("title").is_some())?;
+    let fields = [
+        ("author", owned(draft, "/creator/login")),
+        ("updated", owned(draft, "/updatedAt")),
+    ];
+
+    Some(TicketDoc {
+        id: id.to_owned(),
+        kind: "Draft".to_owned(),
+        title: owned(draft, "/title"),
+        assignees: draft
+            .pointer("/assignees/nodes")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .map(|node| owned(node, "/login"))
+            .collect(),
+        fields: fields
+            .into_iter()
+            .filter(|(_, value)| !value.is_empty())
+            .map(|(name, value)| TicketField {
+                name: name.to_owned(),
+                value,
+            })
+            .collect(),
+        description: owned(draft, "/body"),
+        ..TicketDoc::default()
+    })
 }
 
 /// The owner and number of `/users/<login>/projects/<n>` or `/orgs/<login>/projects/<n>`.
@@ -37,7 +92,7 @@ fn owned(raw: &Value, pointer: &str) -> String {
         .to_owned()
 }
 
-/// A draft has no issue to open, so its link has no id.
+/// A draft has no issue number, so its link is the draft's node id.
 fn item(node: &Value) -> Option<TicketLink> {
     let content = node.get("content").filter(|content| !content.is_null())?;
 
@@ -45,7 +100,7 @@ fn item(node: &Value) -> Option<TicketLink> {
         id: content
             .get("number")
             .and_then(Value::as_u64)
-            .map_or_default(|number| number.to_string()),
+            .map_or_else(|| owned(content, "/id"), |number| number.to_string()),
         repo: owned(content, "/repository/nameWithOwner"),
         title: owned(content, "/title"),
         status: owned(content, "/state"),
@@ -138,7 +193,7 @@ mod tests {
             "closed": false, "items": {"totalCount": 2, "nodes": [
                 {"content": {"__typename": "Issue", "number": 7, "title": "Reader", "state": "OPEN",
                     "repository": {"nameWithOwner": "ada/app"}}},
-                {"content": {"__typename": "DraftIssue", "title": "Idea"}}]}}}}});
+                {"content": {"__typename": "DraftIssue", "id": "DI_a1", "title": "Idea"}}]}}}}});
 
         let doc = document("/users/ada/projects/3", &reply).unwrap_or_default();
 
@@ -147,7 +202,20 @@ mod tests {
             ("Roadmap", "Next.")
         );
         let ids: Vec<&str> = doc.children.iter().map(|child| child.id.as_str()).collect();
-        assert_eq!(ids, ["7", ""]);
+        assert_eq!(ids, ["7", "DI_a1"]);
+    }
+
+    #[test]
+    fn a_draft_item_reads_as_a_document() {
+        let reply = json!({"data": {"node": {"title": "Idea", "body": "Try it.",
+            "creator": {"login": "ada"}, "assignees": {"nodes": [{"login": "bo"}]}}}});
+
+        let doc = draft_document("DI_a1", &reply).unwrap_or_default();
+
+        assert_eq!(
+            (doc.kind.as_str(), doc.description.as_str(), doc.assignees),
+            ("Draft", "Try it.", vec!["bo".to_owned()])
+        );
     }
 
     #[test]
