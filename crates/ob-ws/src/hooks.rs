@@ -7,7 +7,7 @@ use ob_config::{ConfigError, Json, load_config_file, load_root_layers};
 
 use ob_config::item_id_of;
 
-use crate::review::review_workspace;
+use crate::review::review_mark;
 
 /// Characters of a failed hook's output kept for the report.
 const OUTPUT_TAIL_CHARS: usize = 400;
@@ -129,6 +129,14 @@ impl std::fmt::Debug for Sinks<'_> {
     }
 }
 
+/// Why no hook runs in `ws`; a damaged state may hide a review workspace, so it skips them too.
+fn skip_reason(root: &Path, ws: &str) -> Option<String> {
+    review_mark(root, ws).map_or_else(
+        |fault| Some(fault.to_string()),
+        |review| review.then(|| "review workspace".to_owned()),
+    )
+}
+
 /// Runs the `hooks.<name>` commands for `ctx.repo` in the site's worktree.
 ///
 /// Each runs with `sh -c`, stdout to stderr, stopping at the first failure. An unreadable config skips the hooks with a
@@ -170,10 +178,10 @@ pub fn run(site: &Site<'_>, hook: Hook, ctx: &HookContext<'_>, sinks: &mut Sinks
         return passed;
     }
     // the commands are the root's, but they run over the PR's files
-    if review_workspace(root, ctx.ws) {
+    if let Some(why) = skip_reason(root, ctx.ws) {
         drop(writeln!(
             log,
-            "{name} hooks skipped for {}/{}: review workspace",
+            "{name} hooks skipped for {}/{}: {why}",
             ctx.ws, ctx.repo
         ));
 

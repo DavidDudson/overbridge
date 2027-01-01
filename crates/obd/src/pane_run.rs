@@ -113,9 +113,7 @@ impl PaneHandle {
     }
 
     fn state(&self) -> Option<State> {
-        std::fs::read(meta_dir(&self.env.root).join("state.json"))
-            .ok()
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        crate::state_read::typed(&meta_dir(&self.env.root))
     }
 }
 

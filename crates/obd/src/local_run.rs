@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use ob_proto::gui::LocalWork;
-use ob_ws::{SystemLocalGit, local_claims, local_work, snapshots};
+use ob_ws::{SystemLocalGit, local_work, read_local_claims, snapshots};
 use serde_json::json;
 use tokio::task::JoinSet;
 
@@ -23,19 +23,12 @@ pub fn local_of(path: &str) -> Option<&str> {
 type Claimed = Vec<(usize, String, u64)>;
 
 fn read(root: &std::path::Path, ws: &str) -> Result<LocalWork, Reply> {
-    local_claims(&crate::files::meta_dir(root), ws).map_or_else(
-        || {
-            Err(Reply::json(
-                404,
-                &json!({ "error": format!("no workspace {ws}") }),
-            ))
-        },
-        |claims| {
-            let repos = snapshots(&SystemLocalGit, &root.join(ws), &claims);
+    let claims = read_local_claims(&crate::files::meta_dir(root), ws)
+        .map_err(|fault| Reply::json(500, &json!({ "error": fault.to_string() })))?
+        .ok_or_else(|| Reply::json(404, &json!({ "error": format!("no workspace {ws}") })))?;
+    let repos = snapshots(&SystemLocalGit, &root.join(ws), &claims);
 
-            Ok(local_work(ws, repos))
-        },
-    )
+    Ok(local_work(ws, repos))
 }
 
 fn claimed(root: &std::path::Path, work: &LocalWork) -> Claimed {

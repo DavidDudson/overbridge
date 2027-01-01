@@ -18,6 +18,7 @@ ob-cmd = { path = "../ob-cmd" }
 ob-provider = { path = "../ob-provider" }
 ob-fs = { path = "../ob-fs" }
 ob-ids = { path = "../ob-ids" }
+ob-proto = { path = "../ob-proto" }
 ob-proc = { path = "../ob-proc" }
 ob-machine = { path = "../ob-machine" }
 serde_json.workspace = true

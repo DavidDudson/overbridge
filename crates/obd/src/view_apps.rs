@@ -1,5 +1,6 @@
 //! The reads behind `GET /view/apps`: every claimed repo and Explore checkout, its declared apps and their records.
 
+use ob_proto::state_view::{Record as StateRecord, StateError, Workspaces};
 use std::collections::HashSet;
 use std::path::Path;
 use std::time::Duration;
@@ -11,7 +12,7 @@ use ob_guard::ship_ask::mark_live;
 use ob_proc::tree::is_gone;
 use ob_proto::gui::{AppBrowser, AppStarter, LeftOver, RunStatus};
 use ob_view::apps::{AppIn, CheckoutIn, Input};
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use ob_machine::reap_run::holds_workspace;
 
@@ -101,7 +102,7 @@ fn cleanup_live(root: &Path, ws: &str, record: &Value) -> bool {
         .get("cleanup")
         .and_then(|mark| mark.get("heads"))
         .and_then(Value::as_object);
-    let repos = record.get("repos").and_then(Value::as_object);
+    let repos = crate::state_read::repos(ws, record);
 
     heads
         .zip(repos)
@@ -293,22 +294,28 @@ fn gone_checkouts(root: &Path, known: &HashSet<String>) -> Vec<CheckoutIn> {
 
 /// The workspaces of `state.json`, in the order it lists them; none without the file.
 pub(crate) fn workspaces(meta: &Path) -> Result<Vec<(String, Value)>, String> {
-    let text = match std::fs::read_to_string(meta.join("state.json")) {
-        Ok(text) => text,
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(err) => return Err(err.to_string()),
+    let damaged = |error: StateError| error.to_string();
+    let Some(state) = crate::state_read::value(meta).map_err(damaged)? else {
+        return Ok(Vec::new());
     };
-    let mut state: Value = serde_json::from_str(&text).map_err(|err| err.to_string())?;
-    let found = state
-        .get_mut("workspaces")
-        .map_or_else(|| json!({}), Value::take);
+    let found = Workspaces::of(&state).map_err(damaged)?.fields();
 
-    match found {
-        Value::Object(map) => Ok(map.into_iter().collect()),
-        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) | Value::Array(_) => {
-            Err("workspaces: not an object".to_owned())
-        }
-    }
+    Ok(found
+        .iter()
+        .map(|(ws, record)| (ws.clone(), record.clone()))
+        .collect())
+}
+
+/// The claimed repo names of a workspace's record.
+///
+/// # Errors
+/// The record, its `repos` or a claim is not a mapping.
+pub(crate) fn repos_of<'a>(ws: &'a str, record: &'a Value) -> Result<Vec<&'a str>, StateError> {
+    let record = StateRecord::of(ws, record)?;
+
+    record.claims()?;
+
+    Ok(record.repo_names().unwrap_or_default())
 }
 
 /// Everything `ob_view::apps` draws from, read now.
@@ -323,9 +330,7 @@ pub(crate) fn input(meta: &Path, root: &Path) -> Result<Input, String> {
         if ws.starts_with('@') {
             continue;
         }
-        let repos = record.get("repos").and_then(Value::as_object);
-
-        for repo in repos.into_iter().flat_map(serde_json::Map::keys) {
+        for repo in repos_of(&ws, &record).map_err(|error| error.to_string())? {
             checkouts.extend(checkout(root, &layers, &ws, repo, Some(&record)));
         }
     }

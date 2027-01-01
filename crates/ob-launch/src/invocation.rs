@@ -12,6 +12,7 @@ use ob_fs::planning::Planning;
 use ob_gitrun::{Git, GitOutput};
 use ob_proto::gui::{AgentSettings, SettingSource};
 use ob_proto::state::AgentLaunch;
+use ob_proto::state_view::Record;
 use ob_pty::policy::launch_args;
 use ob_ws::{
     CODE_MODE_ENV, GitSite, LaunchRole, PreCommit, admin_prompt, agent_git_env, claude_trust,
@@ -131,11 +132,7 @@ fn workspace_role(
 
 /// The repo whose `agent-roles` the workspace follows: the first it was given.
 fn first_repo(record: &serde_json::Map<String, Value>) -> Option<&str> {
-    record
-        .get("repos")
-        .and_then(Value::as_object)
-        .and_then(|repos| repos.keys().next())
-        .map(String::as_str)
+    Record::new("", record).repo_names()?.into_iter().next()
 }
 
 /// The workspace's own launch settings override the root's `agent-launch`.

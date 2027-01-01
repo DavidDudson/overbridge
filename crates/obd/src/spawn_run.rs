@@ -3,8 +3,10 @@
 //! The spec is what `ob_launch::spawn_spec` builds, run on a blocking thread under a limit (30 s):
 //! building it prepares the launch as obd does for a hosted agent (the `@root` and `@explore` tabs
 //! too, which need no workspace). 400 `bad workspace name` for a name that does not decode, 404 `no
-//! workspace <ws>` for one the state does not hold, 502 `{error}` when the build fails.
+//! workspace <ws>` for one the state does not hold, 500 `{error}` for a damaged state, 502 `{error}`
+//! when the build fails.
 
+use ob_proto::state_view::{StateError, Workspaces};
 use std::borrow::Cow;
 use std::path::Path;
 use std::time::Duration;
@@ -62,16 +64,25 @@ fn is_orchestration_tab(name: &str) -> bool {
     matches!(name, "@root" | "@explore")
 }
 
-pub(crate) fn exists(root: &Path, ws: &str) -> bool {
-    std::fs::read_to_string(meta_dir(root).join("state.json"))
-        .ok()
-        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
-        .is_some_and(|state| {
-            state
-                .get("workspaces")
-                .and_then(|all| all.get(ws))
-                .is_some()
-        })
+/// Whether `state.json` holds workspace `ws`.
+///
+/// # Errors
+/// The state is damaged.
+pub(crate) fn exists(root: &Path, ws: &str) -> Result<bool, StateError> {
+    let Some(state) = crate::state_read::value(&meta_dir(root))? else {
+        return Ok(false);
+    };
+
+    Ok(Workspaces::of(&state)?.record(ws)?.is_some())
+}
+
+/// The answer for a workspace that is not there, or a state that cannot say.
+pub(crate) fn missing(root: &Path, ws: &str) -> Option<(u16, String)> {
+    match exists(root, ws) {
+        Ok(true) => None,
+        Ok(false) => Some((404, format!("no workspace {ws}"))),
+        Err(error) => Some((500, error.to_string())),
+    }
 }
 
 /// Why a spec was not built.
@@ -176,11 +187,15 @@ fn asked(root: &Path, encoded: &str) -> Result<String, Reply> {
         return Err(Reply::json(400, &json!({ "error": "bad workspace name" })));
     };
 
-    if !is_orchestration_tab(&ws) && (!is_name(&ws) || !exists(root, &ws)) {
-        return Err(Reply::json(
-            404,
-            &json!({ "error": format!("no workspace {ws}") }),
-        ));
+    if !is_orchestration_tab(&ws) {
+        let refused = if is_name(&ws) {
+            missing(root, &ws)
+        } else {
+            Some((404, format!("no workspace {ws}")))
+        };
+        if let Some((status, why)) = refused {
+            return Err(Reply::json(status, &json!({ "error": why })));
+        }
     }
 
     Ok(ws)
@@ -318,6 +333,26 @@ mod tests {
                 (400, r#"{"error":"bad workspace name"}"#.to_owned()),
                 (502, r#"{"error":"state record has no repos"}"#.to_owned()),
             ]
+        );
+    }
+
+    #[rstest::rstest]
+    #[case::no_workspaces(r#"{"version":1}"#, "workspaces is missing")]
+    #[case::null_record(r#"{"workspaces":{"w1":null}}"#, "workspaces.w1 is null")]
+    #[tokio::test]
+    async fn a_damaged_state_is_a_500_not_a_missing_workspace(
+        #[case] state: &str,
+        #[case] why: &str,
+    ) {
+        let dir = root_with_state(state);
+        let reply = answer(dir.path(), "w1").await;
+
+        assert_eq!(
+            (reply.status, reply.body),
+            (
+                500,
+                format!(r#"{{"error":"state.json: {why}, not a mapping"}}"#)
+            )
         );
     }
 }

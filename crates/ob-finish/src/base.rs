@@ -4,6 +4,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use ob_git::RepoSpec;
+use ob_proto::state_view::{StateError, Workspaces};
 use serde_json::Value;
 
 use crate::facts::Claim;
@@ -49,25 +50,57 @@ pub fn default_base(root: &Path, repo: &str) -> Option<String> {
     })
 }
 
-/// The claims of `ws` in a parsed `state.json`; none without the workspace.
-#[must_use]
-pub fn claims_of(state: &Value, ws: &str) -> Option<Vec<Claim>> {
-    let repos = state
-        .get("workspaces")?
-        .get(ws)?
-        .get("repos")?
-        .as_object()?;
+/// The claims of `ws` in a parsed `state.json`; none without the workspace or its `repos`.
+///
+/// # Errors
+/// The state is damaged on the way to a claim or its branch.
+pub fn claims_of(state: &Value, ws: &str) -> Result<Option<Vec<Claim>>, StateError> {
+    let Some(record) = Workspaces::of(state)?
+        .record(ws)?
+        .filter(|record| record.has("repos"))
+    else {
+        return Ok(None);
+    };
 
-    Some(
-        repos
-            .iter()
-            .map(|(repo, claim)| Claim {
-                repo: repo.clone(),
-                branch: claim
-                    .get("branch")
-                    .and_then(Value::as_str)
-                    .map(str::to_owned),
+    record
+        .claims()?
+        .into_iter()
+        .map(|claim| {
+            Ok(Claim {
+                repo: claim.repo().to_owned(),
+                branch: claim.branch()?.map(str::to_owned),
             })
-            .collect(),
-    )
+        })
+        .collect::<Result<_, _>>()
+        .map(Some)
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn a_damaged_state_is_an_error_not_an_absent_claim() {
+        for (state, want) in [
+            (json!(null), "state.json: expected a mapping, got null"),
+            (
+                json!({"workspaces": {"w": 1}}),
+                "state.json: workspaces.w is a number, not a mapping",
+            ),
+            (
+                json!({"workspaces": {"w": {"repos": {"app": "x"}}}}),
+                "state.json: workspaces.w.repos.app is a string, not a mapping",
+            ),
+            (
+                json!({"workspaces": {"w": {"repos": {"app": {"branch": 7}}}}}),
+                "state.json: workspaces.w.repos.app.branch is a number, not a string",
+            ),
+        ] {
+            let got = claims_of(&state, "w").map_err(|fault| fault.to_string());
+
+            assert_eq!(got, Err(want.to_owned()), "{state}");
+        }
+    }
 }

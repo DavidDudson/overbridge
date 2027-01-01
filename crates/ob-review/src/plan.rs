@@ -509,7 +509,16 @@ pub(super) fn run_with(env: &Env, args: &[&str], io: &mut Io<'_>, host: &Host<'_
     };
 
     match plan(env, &ask, io, host) {
-        Some(text) => print(io, &text),
+        Some(text) => {
+            if let Some(why) = progress::damage(env) {
+                drop(writeln!(
+                    io.err,
+                    "overbridge: the review's progress was not recorded: {why}"
+                ));
+            }
+
+            print(io, &text)
+        }
         None => fail(
             io,
             "could not plan the review. Run it in a repo worktree, on a branch with a diff. The config must load, and a named persona must exist",

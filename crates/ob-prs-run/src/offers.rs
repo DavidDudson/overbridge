@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use ob_cli::Env;
 use ob_proto::gui::{TopFlagged, TopMenuPr, TopMenuPrAct, TopMenuPrEntry, TopWatch};
 use ob_proto::state::State;
+use ob_proto::state_view::{self, StateError};
 use ob_prs_cmd::{
     PrAction, PrRow, Stage, WatchMark, WatchStep, actions_of, stage_of, watch_key_step,
 };
@@ -172,8 +173,33 @@ fn cached_rows(list: ListFetch) -> Vec<PrRow> {
         .collect()
 }
 
-fn read_state(env: &Env) -> Option<State> {
-    serde_json::from_str(&std::fs::read_to_string(env.meta().join("state.json")).ok()?).ok()
+/// The state; none when there is no file.
+fn read_state(env: &Env) -> Result<Option<State>, StateError> {
+    state_view::read(std::fs::read_to_string(env.meta().join("state.json")))?
+        .map(|state| serde_json::from_value(state).map_err(StateError::Syntax))
+        .transpose()
+}
+
+/// With no readable state the watch is unknown: its entries are refused with the reason.
+fn unread(offered: TopMenuPr, fault: &StateError) -> TopMenuPr {
+    TopMenuPr {
+        watch: None,
+        entries: offered
+            .entries
+            .into_iter()
+            .map(|entry| TopMenuPrEntry {
+                refused: match entry.act {
+                    TopMenuPrAct::Watch | TopMenuPrAct::Wake => Some(fault.to_string()),
+                    TopMenuPrAct::Update
+                    | TopMenuPrAct::Rerun
+                    | TopMenuPrAct::Auto
+                    | TopMenuPrAct::NoAuto => entry.refused,
+                },
+                ..entry
+            })
+            .collect(),
+        ..offered
+    }
 }
 
 const fn mark_of(mark: ob_watch::WatchMark) -> WatchMark {
@@ -219,7 +245,10 @@ pub fn menu_prs(
             }
         })
         .collect();
-    let state = read_state(env);
+    let (state, fault) = match read_state(env) {
+        Ok(state) => (state, None),
+        Err(fault) => (None, Some(fault)),
+    };
     let marks = state
         .as_ref()
         .map_or_default(|state| marks_of(state, &rows));
@@ -240,6 +269,10 @@ pub fn menu_prs(
             });
 
             let offered = switched(offer(url, row, marks.get(url).copied(), opted_out), on);
+            let offered = match &fault {
+                Some(fault) => unread(offered, fault),
+                None => offered,
+            };
 
             TopMenuPr {
                 flagged: row.and_then(|row| flagged(state.as_ref(), row, &offered)),
@@ -251,6 +284,8 @@ pub fn menu_prs(
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use ob_proto::gui::TopMenuPrAct::{Auto, NoAuto, Rerun, Update, Wake, Watch};
     use ob_proto::gui::TopWatch;
     use ob_prs_cmd::{PrRow, WatchMark};
@@ -258,7 +293,7 @@ mod tests {
     use rstest::rstest;
     use serde_json::json;
 
-    use super::{entries, offer, switched, watch_of};
+    use super::{Env, entries, menu_prs, offer, switched, watch_of};
 
     fn row(fields: &serde_json::Value) -> PrRow {
         let mut base = json!({
@@ -305,6 +340,40 @@ mod tests {
         #[case] want: Option<TopWatch>,
     ) {
         assert_eq!(watch_of(Some(&row(&fields)), mark, opted_out), want);
+    }
+
+    #[rstest]
+    #[case::no_file(None, "not in your PR list yet")]
+    #[case::not_json(
+        Some("{"),
+        "state.json: EOF while parsing an object at line 1 column 1"
+    )]
+    #[case::wrong_shape(Some("{}"), "state.json: missing field `version`")]
+    fn a_damaged_state_refuses_the_watch_entries_with_the_reason(
+        #[case] text: Option<&str>,
+        #[case] want: &str,
+    ) {
+        let root = tempfile::tempdir().expect("tempdir");
+        let env = Env {
+            root: root.path().to_path_buf(),
+            cwd: root.path().to_path_buf(),
+            name: None,
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
+        };
+        std::fs::create_dir_all(env.meta()).expect("meta");
+        if let Some(text) = text {
+            std::fs::write(env.meta().join("state.json"), text).expect("state");
+        }
+
+        let got = menu_prs(&env, |_| None, &["u".to_owned()], &BTreeSet::new());
+        let refused: Vec<Option<String>> = got
+            .into_iter()
+            .flat_map(|pr| pr.entries)
+            .filter(|entry| matches!(entry.act, Watch | Wake))
+            .map(|entry| entry.refused)
+            .collect();
+
+        assert_eq!(refused, [Some(want.to_owned()), Some(want.to_owned())]);
     }
 
     #[test]

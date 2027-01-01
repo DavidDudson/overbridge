@@ -17,8 +17,12 @@ ob-git = { path = "../ob-git" }
 ob-ids = { path = "../ob-ids" }
 ob-private = { path = "../ob-private" }
 ob-proc = { path = "../ob-proc" }
-serde_json.workspace = true
+ob-proto = { path = "../ob-proto" }
 toml.workspace = true
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+rstest.workspace = true
 
 
 [lints]

@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ob_proc::model::ProcInfo;
+use ob_proto::state_view::{self, StateError, Workspaces};
 use rustix::process::{Pid, Signal, kill_process};
 use serde_json::Value;
 use tokio::runtime::Handle;
@@ -61,24 +62,16 @@ pub fn holds_workspace(dir: &Path) -> bool {
     }
 }
 
-/// Every workspace `state.json` lists; `None` when it does not read as a state. A missing file is
-/// an empty state.
-#[must_use]
-pub fn read_known(meta: &Path) -> Option<HashSet<String>> {
-    let text = match fs::read_to_string(meta.join("state.json")) {
-        Ok(text) => text,
-        Err(err) if err.kind() == ErrorKind::NotFound => return Some(HashSet::new()),
-        Err(_) => return None,
+/// Every workspace `state.json` lists. A missing file is an empty state.
+///
+/// # Errors
+/// The file is damaged.
+pub fn read_known(meta: &Path) -> Result<HashSet<String>, StateError> {
+    let Some(state) = state_view::read(fs::read_to_string(meta.join("state.json")))? else {
+        return Ok(HashSet::new());
     };
-    let value: Value = serde_json::from_str(&text).ok()?;
-    Some(
-        value
-            .get("workspaces")?
-            .as_object()?
-            .keys()
-            .cloned()
-            .collect(),
-    )
+
+    Ok(Workspaces::of(&state)?.fields().keys().cloned().collect())
 }
 
 fn signal(pid: u32, sig: Signal) {
@@ -134,6 +127,8 @@ impl SystemReap {
 impl reap::Read for SystemReap {
     fn known(&self) -> Option<HashSet<String>> {
         read_known(&self.meta)
+            .inspect_err(|err| tracing::warn!(error = %err, "reap: every process left alone"))
+            .ok()
     }
 
     fn holds_workspace(&self, ws: &str) -> bool {
@@ -490,22 +485,42 @@ mod tests {
     }
 
     #[test]
-    fn state_is_known_unless_it_cannot_be_read_as_a_mapping() {
+    fn the_known_set_is_every_workspace_of_the_state() {
         let tmp = tempfile::tempdir().unwrap();
         let meta = tmp.path();
-        assert_eq!(read_known(meta), Some(HashSet::new()));
+        assert_eq!(read_known(meta).unwrap(), HashSet::new());
         fs::write(
             meta.join("state.json"),
-            r#"{"version":1,"workspaces":{"a":{},"b":{}}}"#,
+            r#"{"version":1,"workspaces":{"a":{},"b":5}}"#,
         )
         .unwrap();
         assert_eq!(
-            read_known(meta),
-            Some(["a", "b"].map(str::to_owned).into_iter().collect())
+            read_known(meta).unwrap(),
+            ["a", "b"]
+                .map(str::to_owned)
+                .into_iter()
+                .collect::<HashSet<_>>()
         );
-        for bad in ["not json", r#"{"workspaces":[]}"#, "[]"] {
+    }
+
+    #[test]
+    fn a_damaged_state_is_reported() {
+        let tmp = tempfile::tempdir().unwrap();
+        let meta = tmp.path();
+        for (bad, want) in [
+            ("not json", "state.json: expected ident at line 1 column 2"),
+            (
+                r#"{"workspaces":[]}"#,
+                "state.json: workspaces is an array, not a mapping",
+            ),
+            ("[]", "state.json: expected a mapping, got an array"),
+        ] {
             fs::write(meta.join("state.json"), bad).unwrap();
-            assert_eq!(read_known(meta), None, "{bad}");
+            assert_eq!(
+                read_known(meta).map_err(|err| err.to_string()),
+                Err(want.to_owned()),
+                "{bad}"
+            );
         }
     }
 

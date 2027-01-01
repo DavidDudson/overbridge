@@ -5,6 +5,7 @@ use std::path::Path;
 
 use ob_env::Env;
 use ob_gh::{GhReply, GhRequest, parse_reply, read_locally};
+use ob_proto::state_view::{self, Record, StateError, Workspaces};
 use serde_json::{Value, json};
 
 use super::brief::{Claim, Facts, Inputs, Stopped, Unique, build};
@@ -65,36 +66,42 @@ impl Facts for World<'_> {
         })
     }
 
-    fn claims(&self) -> Vec<Claim> {
-        let Some(state) = std::fs::read_to_string(self.env.meta().join("state.json"))
-            .ok()
-            .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+    fn claims(&self) -> Result<Vec<Claim>, StateError> {
+        let Some(state) =
+            state_view::read(std::fs::read_to_string(self.env.meta().join("state.json")))?
         else {
-            return Vec::new();
+            return Ok(Vec::new());
         };
-        let Some(workspaces) = state.get("workspaces").and_then(Value::as_object) else {
-            return Vec::new();
-        };
+        let claims = Workspaces::of(&state)?
+            .all()?
+            .into_iter()
+            .map(claims_of)
+            .collect::<Result<Vec<_>, _>>()?;
 
-        workspaces
-            .iter()
-            .flat_map(|(ws, held)| {
-                held.get("repos")
-                    .and_then(Value::as_object)
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|(repo, claim)| {
-                        let branch = claim.get("branch").and_then(Value::as_str)?;
-
-                        (!branch.is_empty()).then(|| Claim {
-                            ws: ws.clone(),
-                            repo: repo.clone(),
-                            branch: branch.to_owned(),
-                        })
-                    })
-            })
-            .collect()
+        Ok(claims.concat())
     }
+}
+
+/// The claims of one workspace that name a branch.
+fn claims_of(record: Record<'_>) -> Result<Vec<Claim>, StateError> {
+    record
+        .claims()?
+        .into_iter()
+        .filter_map(|claim| {
+            claim
+                .branch()
+                .map(|branch| {
+                    let branch = branch.filter(|name| !name.is_empty())?;
+
+                    Some(Claim {
+                        ws: record.name().to_owned(),
+                        repo: claim.repo().to_owned(),
+                        branch: branch.to_owned(),
+                    })
+                })
+                .transpose()
+        })
+        .collect()
 }
 
 /// What `item brief` runs over.

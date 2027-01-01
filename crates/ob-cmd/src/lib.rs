@@ -9,6 +9,7 @@ use ob_env::Env;
 use ob_ids::GithubRepo;
 use ob_proc::ProcFs;
 use ob_proc::tree::{ancestry, by_pid_of};
+use ob_proto::state_view::{self, Claim, StateError, Workspaces};
 
 pub mod git;
 pub mod private;
@@ -70,19 +71,35 @@ pub fn comment_mode(env: &Env, under_agent: bool) -> CommentMode {
     if !under_agent {
         return CommentMode::All;
     }
-    let text = std::fs::read_to_string(env.meta().join("state.json")).unwrap_or_default();
-    let Ok(state) =
-        serde_json::from_str::<serde_json::Value>(if text.is_empty() { "{}" } else { &text })
-    else {
-        return CommentMode::None;
-    };
-    let repos = env
-        .name
-        .as_deref()
-        .and_then(|ws| state.get("workspaces")?.get(ws)?.get("repos")?.as_object())
-        .map_or_default(|repos| repos.keys().cloned().collect::<Vec<_>>());
+    let text = std::fs::read_to_string(env.meta().join("state.json"));
+    match claimed_repos(text, env.name.as_deref()) {
+        Ok(repos) => ob_config::comment_mode(&env.root, &repos, env.vocabulary),
+        Err(why) => {
+            drop(writeln!(std::io::stderr(), "overbridge: {why}"));
+            CommentMode::None
+        }
+    }
+}
 
-    ob_config::comment_mode(&env.root, &repos, env.vocabulary)
+/// The repos workspace `ws` claims, by the result of reading `state.json`.
+fn claimed_repos(
+    text: std::io::Result<String>,
+    ws: Option<&str>,
+) -> Result<Vec<String>, StateError> {
+    let Some(state) = state_view::read(text)? else {
+        return Ok(Vec::new());
+    };
+    let all = Workspaces::of(&state)?;
+    let Some(record) = ws.map(|ws| all.record(ws)).transpose()?.flatten() else {
+        return Ok(Vec::new());
+    };
+    let claims = record.claims()?;
+
+    Ok(claims
+        .into_iter()
+        .map(Claim::repo)
+        .map(str::to_owned)
+        .collect())
 }
 
 /// Why an agent may post no comment from this workspace, if it may not.
@@ -141,4 +158,50 @@ pub fn default_branch(
     let bare = env.root.join(".bare").join(format!("{repo}.git"));
 
     head(&bare).filter(|branch| !branch.is_empty())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{Error, ErrorKind};
+
+    use pretty_assertions::assert_eq;
+    use rstest::rstest;
+
+    use super::claimed_repos;
+
+    #[rstest]
+    #[case::claims(r#"{"workspaces":{"w":{"repos":{"app":{},"lib":{}}}}}"#, Ok("app lib"))]
+    #[case::no_workspace(r#"{"workspaces":{}}"#, Ok(""))]
+    #[case::root("[]", Err("state.json: expected a mapping, got an array"))]
+    #[case::no_workspaces("{}", Err("state.json: workspaces is missing, not a mapping"))]
+    #[case::record(
+        r#"{"workspaces":{"w":5}}"#,
+        Err("state.json: workspaces.w is a number, not a mapping")
+    )]
+    #[case::repos(
+        r#"{"workspaces":{"w":{"repos":"x"}}}"#,
+        Err("state.json: workspaces.w.repos is a string, not a mapping")
+    )]
+    fn a_damaged_state_is_reported_and_never_read_as_no_claims(
+        #[case] text: &str,
+        #[case] want: Result<&str, &str>,
+    ) {
+        let got = claimed_repos(Ok(text.to_owned()), Some("w"));
+
+        assert_eq!(
+            got.map(|repos| repos.join(" "))
+                .map_err(|why| why.to_string()),
+            want.map(str::to_owned).map_err(str::to_owned)
+        );
+    }
+
+    #[test]
+    fn only_a_missing_file_reads_as_no_claims() {
+        let read = |kind: ErrorKind| claimed_repos(Err(Error::from(kind)), Some("w")).is_ok();
+
+        assert_eq!(
+            [ErrorKind::NotFound, ErrorKind::PermissionDenied].map(read),
+            [true, false]
+        );
+    }
 }
