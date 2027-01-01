@@ -90,7 +90,7 @@ fn editor_command(root: &Path) -> Option<String> {
         editor: editor.as_deref(),
         helix: ob_spawn::find_program("hx", &path).is_some(),
     }
-    .command(ob_proc::next_major())
+    .command(ob_channel::next_major())
     .map(str::to_owned)
 }
 

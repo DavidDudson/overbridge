@@ -14,7 +14,7 @@ name = "ob-gui"
 path = "src/main.rs"
 
 [dependencies]
-ob-proc = { path = "../ob-proc" }
+ob-channel = { path = "../ob-channel" }
 ob-env = { path = "../ob-env" }
 ob-spawn = { path = "../ob-spawn" }
 async-channel = "2"
