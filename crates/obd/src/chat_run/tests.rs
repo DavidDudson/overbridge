@@ -123,6 +123,39 @@ async fn a_session_is_held_while_a_prompt_waits_and_free_once_its_turn_ends() {
     );
 }
 
+#[tokio::test]
+async fn a_message_queued_mid_turn_is_read_back_and_said_once_the_turn_ends() {
+    let chat = fake(GUARDED);
+    chat.start("w1", false).await.unwrap();
+    let send = |text: &str| ChatCommand::Send {
+        text: text.to_owned(),
+    };
+    chat.command("w1", send("one")).unwrap();
+    heard(&chat, 0, 2).await;
+    chat.command("w1", send("two")).unwrap();
+    let queued = chat.events("w1", 0).unwrap().queued;
+    let allow = ChatCommand::PermissionReply {
+        request: "r1".to_owned(),
+        verdict: Verdict::Allow,
+        mode: None,
+        message: None,
+        command: None,
+    };
+    chat.command("w1", allow).unwrap();
+    let after = heard(&chat, 2, 3).await;
+
+    assert_eq!(
+        (queued, after.get(2), chat.events("w1", 0).unwrap().queued),
+        (
+            vec!["two".to_owned()],
+            Some(&ChatEvent::User {
+                text: "two".to_owned()
+            }),
+            Vec::new()
+        )
+    );
+}
+
 #[rstest]
 #[case::resumed(false, vec![ChatEvent::User { text: "earlier".to_owned() }])]
 #[case::fresh(true, Vec::new())]
