@@ -91,6 +91,7 @@ pub struct EditorEnv {
     pub ide: Option<String>,
     pub ide_editor: Option<String>,
     pub editor: Option<String>,
+    pub next_major: bool,
 }
 
 fn button_env(
@@ -204,7 +205,7 @@ fn editor_of(ide: Option<Ide>, env: &EditorEnv) -> Option<String> {
         ide_editor: env.ide_editor.as_deref(),
         editor: env.editor.as_deref(),
     }
-    .named(ob_proc::next_major())
+    .named(env.next_major)
     .map(str::to_owned)
 }
 
