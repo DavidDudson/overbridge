@@ -223,6 +223,7 @@ impl RenderOnce for Button {
         };
         let look = look(self.variant, self.disabled);
         let fills = self.variant == Variant::Bare { lit: true };
+        let pad = if fills { space::S4 } else { pad };
         let colour = |token| paint(&self.theme, token);
         let label = colour(Some(look.label));
         let style = if self.variant == Variant::Primary {
@@ -253,7 +254,17 @@ impl RenderOnce for Button {
                 self.icon
                     .map(|icon| Icon::new(icon).with_size(px(f32::from(size::ICON)))),
             )
-            .child(self.label.clone());
+            .map(|content| {
+                if fills {
+                    content
+                        .w_full()
+                        .min_w_0()
+                        .justify_center()
+                        .child(div().min_w_0().truncate().child(self.label.clone()))
+                } else {
+                    content.child(self.label.clone())
+                }
+            });
         let button = gpui_component::button::Button::new(self.id)
             .custom(variant)
             .track_focus(&focus)
