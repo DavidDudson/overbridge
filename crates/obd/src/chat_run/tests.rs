@@ -137,6 +137,7 @@ async fn a_message_queued_mid_turn_is_read_back_and_said_once_the_turn_ends() {
     let allow = ChatCommand::PermissionReply {
         request: "r1".to_owned(),
         verdict: Verdict::Allow,
+        mode: None,
         message: None,
         command: None,
     };
