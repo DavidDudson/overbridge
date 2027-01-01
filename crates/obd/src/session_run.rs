@@ -1603,7 +1603,7 @@ mod tests {
             proc_state: None,
         };
         let mut procs = vec![info(7, 1, command)];
-        procs.extend(child.then(|| info(8, 7, "cargo build")));
+        procs.extend(child.then(|| info(8, 7, "make build")));
 
         assert_eq!(idle_shell(&procs, 7), want);
     }
