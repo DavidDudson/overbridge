@@ -42,7 +42,7 @@ fn drive(world: &World, name: Option<&str>, cwd: &Path, words: &[&str]) -> Res<R
     let exit = run(
         (&env, BOTS),
         &args,
-        (ob_provider::registry![], CI.runs, &[]),
+        (ob_provider::registry![], CI.runs, ob_gh::FORGE, &[]),
         &mut Io {
             now_ms,
             out: &mut out,

@@ -4,7 +4,7 @@
 use std::path::Path;
 
 use ob_env::Env;
-use ob_gh::{GhReply, GhRequest, parse_reply, read_locally};
+use ob_forge::{Forge, GhReply, GhRequest, parse_reply};
 use ob_proto::state_view::{self, Record, StateError, Workspaces};
 use serde_json::{Value, json};
 
@@ -21,6 +21,7 @@ pub(super) struct World<'run> {
     pub dir: &'run Path,
     pub env: &'run Env,
     pub server: &'run dyn Server,
+    pub forge: Forge,
 }
 
 fn git_out(dir: &Path, args: &[&str]) -> Option<String> {
@@ -38,14 +39,7 @@ impl Facts for World<'_> {
         if let Some(reply) = served {
             return Ok(reply);
         }
-        let runtime = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .map_err(|why| Refusal(why.to_string()))?;
-
-        runtime
-            .block_on(read_locally(request))
-            .map_err(|why| Refusal(why.to_string()))
+        (self.forge.read_locally)(request).map_err(|why| Refusal(why.to_string()))
     }
 
     fn branches(&self) -> Vec<String> {

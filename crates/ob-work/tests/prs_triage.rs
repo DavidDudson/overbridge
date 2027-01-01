@@ -71,7 +71,7 @@ fn did(source: &str, args: &[&str]) -> Res<String> {
         (&env, BOTS),
         &words,
         &Listed(env.meta()),
-        (ob_provider::registry![], CI.runs, &[]),
+        (ob_provider::registry![], CI.runs, ob_gh::FORGE, &[]),
         &mut Io {
             now_ms: 1_797_425_304_901,
             out: &mut out,

@@ -26,8 +26,9 @@ paths:
   - "crates/obd/src/watch_run.rs"
 ---
 
+- Engine crates read the forge through the `ob_forge::Forge` port their caller passes (`providers::FORGE` in `crates/ob`). Declare the wire, reply and context types it answers in `ob-forge`, fill it in `ob-gh` `port.rs` (each call owns its runtime), and keep request checks and handlers in `ob-gh`. Tests pass `ob_gh::FORGE` or a fake.
 - Outside `ob-gh`, spawn `gh` through `ob_gh::GhProcess`, never `Command::new("gh")`: it meters and time-limits each call. A generic runner that is passed `gh` as a program name reports it to `ob_meter::gh::spawned`.
-- Declare the pull request, issue, check and review types engine crates read in `ob-forge`. Never re-export one from `ob-gh`: its exports are the forge port (clients, caches, rate gate).
+- Declare the pull request, issue, check and review types engine crates read in `ob-forge`. Never re-export one from `ob-gh`: its exports are the forge port and what serves it (clients, caches, rate gate).
 - Match `ob_gh::CliError` variants, never `gh`'s message text; add a variant in `ob-gh` for a new kind of failure.
 - Call `POST /gh/invalidate` after any `gh` write or push (`crates/ob-hook/src/gh.rs`, `crates/ob-work/src/pr_act.rs`). Tell a write with `ob_guard::gh_write`; never add a second matcher.
 

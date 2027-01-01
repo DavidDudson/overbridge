@@ -1,4 +1,4 @@
-use ob_forge::CiRuns;
+use ob_forge::{CiRuns, Forge};
 use ob_prlist::Bots;
 use std::path::Path;
 
@@ -252,7 +252,7 @@ fn held_quote(
 pub fn reply_quote(
     env: &Env,
     bots: Bots,
-    (runs, replies): (CiRuns, &'static [ReplyProvider]),
+    (runs, forge, replies): (CiRuns, Forge, &'static [ReplyProvider]),
     ws: &str,
     id: &str,
 ) -> Result<QuotedThread, String> {
@@ -267,6 +267,7 @@ pub fn reply_quote(
         git: &GitCli,
         server: &NoServer,
         runs,
+        forge,
     };
 
     held_quote(&host, mode, (replies, ws), id)
@@ -275,7 +276,7 @@ pub fn reply_quote(
 #[must_use]
 pub fn post_reply(
     (env, bots): (&Env, Bots),
-    (meta, runs, replies): (&Path, CiRuns, &'static [ReplyProvider]),
+    (meta, runs, forge, replies): (&Path, CiRuns, Forge, &'static [ReplyProvider]),
     (ws, now_ms): (&str, u64),
     under_agent: bool,
     (id, body, seen): (&str, &str, &[(String, String)]),
@@ -286,6 +287,7 @@ pub fn post_reply(
         git: &GitCli,
         server: &NoServer,
         runs,
+        forge,
     };
     let outcome = post(&host, under_agent, (replies, ws), (id, body, seen));
     let audit = Audit {

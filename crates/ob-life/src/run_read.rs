@@ -1,6 +1,7 @@
 //! The read of one workflow's runs: through obd's cached `gh api` read, with `gh` itself only when no server answers.
 
-use ob_gh::{ApiOut, GhCall, GhProcess, GhRequest, GhRunner as _, parse_reply};
+use ob_forge::{ApiOut, GhRequest, parse_reply};
+use ob_gh::{GhCall, GhProcess, GhRunner as _};
 use ob_watch::{Runs, parse_runs};
 
 use crate::Ctx;

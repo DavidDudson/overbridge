@@ -52,7 +52,7 @@ fn shown(world: &World, name: Option<&str>, cwd: &str, args: &[&str]) -> Res<Str
     let exit = run(
         (&env, BOTS),
         &words,
-        (ob_provider::registry![], CI.runs, &[]),
+        (ob_provider::registry![], CI.runs, ob_gh::FORGE, &[]),
         &mut Io {
             now_ms,
             out: &mut out,

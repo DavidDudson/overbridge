@@ -1,6 +1,6 @@
 //! The real process boundary of `pr reply|resolve`: `gh`, the workspace's claims and the PR's bundle.
 
-use ob_forge::CiRuns;
+use ob_forge::{CiRuns, Forge};
 use ob_prlist::Bots;
 use ob_proto::state_view::StateError;
 use ob_workitem::{Cli as _, Proc};
@@ -28,6 +28,7 @@ pub(crate) struct Real<'real> {
     pub git: &'real dyn Git,
     pub server: &'real dyn Server,
     pub runs: CiRuns,
+    pub forge: Forge,
 }
 
 fn repos_table(env: &Env) -> Option<toml::Table> {
@@ -130,7 +131,7 @@ impl Host for Real<'_> {
 
         match answer_for(
             (self.env, self.bots),
-            (self.server, self.runs),
+            (self.server, self.runs, self.forge),
             slug,
             pr,
             true,

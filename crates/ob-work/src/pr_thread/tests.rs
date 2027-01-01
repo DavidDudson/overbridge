@@ -197,7 +197,7 @@ fn stderr_of(env: &Env, sub: &str, args: &[&str]) -> (i32, String) {
     let code = match run(
         (env, crate::testkit_bots::BOTS),
         &GitCli,
-        (&NoServer, CI.runs),
+        (&NoServer, CI.runs, ob_gh::FORGE),
         (sub, args),
         &mut io,
     ) {

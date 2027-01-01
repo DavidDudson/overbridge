@@ -14,7 +14,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use ob_env::Env;
-use ob_gh::{GhReply, GhRequest, Need, parse_reply};
+use ob_forge::{GhReply, GhRequest, Need, parse_reply};
+use ob_gh::FORGE;
 use ob_git::worktree::Cli as GitCli;
 use ob_proto::state_view::StateError;
 use pretty_assertions::assert_eq;
@@ -264,7 +265,7 @@ fn every_case_prints_what_typescript_printed() {
         let exit = run(
             &env,
             &GitCli,
-            Seams::real(&NoServer, ITEMS).over(&fake),
+            Seams::real(&NoServer, ITEMS, FORGE).over(&fake),
             args,
             &mut Io {
                 now_ms: 0,
@@ -331,7 +332,7 @@ fn an_unusable_project_is_refused_before_any_call(
     let exit = run(
         &env,
         &GitCli,
-        Seams::real(&NoServer, ITEMS).over(&Table(BTreeMap::new())),
+        Seams::real(&NoServer, ITEMS, FORGE).over(&Table(BTreeMap::new())),
         &["view", "1"],
         &mut Io {
             now_ms: 0,
@@ -460,7 +461,9 @@ fn every_brief_prints_what_typescript_printed() {
         let exit = run(
             &env,
             &GitCli,
-            Seams::real(&NoServer, ITEMS).over(&fake).knowing(&world),
+            Seams::real(&NoServer, ITEMS, FORGE)
+                .over(&fake)
+                .knowing(&world),
             &args,
             &mut Io {
                 now_ms: world.0["now"].as_u64().unwrap(),

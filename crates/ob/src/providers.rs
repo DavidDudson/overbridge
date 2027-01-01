@@ -1,6 +1,7 @@
 //! The providers `ob` links, in the order output follows.
 
 use ob_check::Planner;
+use ob_forge::Forge;
 use ob_lang::Languages;
 use ob_prlist::Bots;
 use ob_provider::Registry;
@@ -42,6 +43,9 @@ pub const BOTS: Bots = Bots(&[
 
 /// The build tools of `check`, in the order they claim a repo.
 pub const PLANNERS: &[Planner] = &[ob_provider_nx_run::PLANNER, ob_provider_rust_run::PLANNER];
+
+/// The forge port.
+pub const FORGE: Forge = ob_gh::FORGE;
 
 pub const CI: CiProvider = ob_provider_github_actions_run::CI;
 

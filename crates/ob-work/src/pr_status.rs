@@ -1,7 +1,7 @@
 //! `overbridge pr status [<repo>] [--pr n] [--ws name] [--fresh]`: one compact JSON line from the `pr
 //! context` bundle. Always exits 0: a failure is data, as in `skill begin`.
 
-use ob_forge::CiRuns;
+use ob_forge::{CiRuns, Forge};
 use ob_prlist::Bots;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -283,7 +283,7 @@ pub(crate) fn status_line(target: &Target, fresh: bool, answer: &Answer, local: 
 pub(crate) fn run(
     (env, bots): (&Env, Bots),
     git: &dyn Git,
-    (server, runs): (&dyn Server, CiRuns),
+    (server, runs, forge): (&dyn Server, CiRuns, Forge),
     args: &[&str],
     io: &mut Io<'_>,
 ) -> Exit {
@@ -310,7 +310,13 @@ pub(crate) fn run(
             ) + "\n"
         }
         Ok(target) => {
-            let answer = answer_for((env, bots), (server, runs), &target.slug, target.pr, fresh);
+            let answer = answer_for(
+                (env, bots),
+                (server, runs, forge),
+                &target.slug,
+                target.pr,
+                fresh,
+            );
 
             status_line(&target, fresh, &answer, &Local::read(env, bots, &target))
         }
@@ -554,7 +560,7 @@ mod tests {
         let code = run(
             (&env, crate::testkit_bots::BOTS),
             &ob_cli::GitCli,
-            (&crate::NoServer, CI.runs),
+            (&crate::NoServer, CI.runs, ob_gh::FORGE),
             args,
             &mut io,
         );
@@ -583,7 +589,7 @@ mod tests {
             run(
                 (&env, crate::testkit_bots::BOTS),
                 &ob_cli::GitCli,
-                (&crate::NoServer, CI.runs),
+                (&crate::NoServer, CI.runs, ob_gh::FORGE),
                 &["--bogus"],
                 &mut io
             ),

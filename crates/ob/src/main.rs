@@ -818,7 +818,7 @@ fn propose(args: &[std::ffi::OsString]) -> Handled {
         open: &open,
     };
     let quote = |thread: &str| {
-        let runs = (providers::CI.runs, providers::REPLIES);
+        let runs = (providers::CI.runs, providers::FORGE, providers::REPLIES);
 
         ob_work::reply_quote(&env, providers::BOTS, runs, ws, thread).map(|quoted| {
             ob_propose::Quote {
@@ -907,7 +907,12 @@ fn propose_ui(args: &[std::ffi::OsString]) -> Handled {
     let send = |reply: &ob_propose::ReplyTarget| {
         ob_work::post_reply(
             (&env, providers::BOTS),
-            (&meta, providers::CI.runs, providers::REPLIES),
+            (
+                &meta,
+                providers::CI.runs,
+                providers::FORGE,
+                providers::REPLIES,
+            ),
             (&ws, epoch_ms()),
             ob_proc::under_agent(),
             (&reply.thread, &reply.body, &reply.seen),
@@ -1120,7 +1125,7 @@ fn work(args: &[std::ffi::OsString]) -> Option<i32> {
         let exit = ob_work::run_filing(
             (&env, providers::BOTS),
             &words,
-            (&server, providers::CI.runs),
+            (&server, providers::CI.runs, providers::FORGE),
             (
                 providers::PROVIDERS,
                 providers::REVIEWERS,

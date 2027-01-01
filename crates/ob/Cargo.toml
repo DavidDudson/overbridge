@@ -55,6 +55,8 @@ ob-checks = { path = "../ob-checks" }
 ob-cli = { path = "../ob-cli" }
 ob-refresh = { path = "../ob-refresh" }
 ob-fs = { path = "../ob-fs" }
+ob-forge = { path = "../ob-forge" }
+ob-gh = { path = "../ob-gh" }
 ob-guardprop = { path = "../ob-guardprop" }
 ob-propose = { path = "../ob-propose" }
 ob-propose-ui = { path = "../ob-propose-ui" }

@@ -1,5 +1,7 @@
 //! Why a GitHub command, read or pending-review write failed.
 
+use ob_forge::ForgeError;
+
 use crate::client::GhError;
 use crate::light::LightError;
 use crate::read_error::ReadError;
@@ -33,9 +35,6 @@ pub enum GhFailure {
     /// A reply that lacks what was asked for.
     #[error("{0}")]
     Missing(String),
-    /// The server's reply body.
-    #[error("the server's reply is not a gh reply: {0}")]
-    Decode(#[source] serde_json::Error),
     /// GitHub placed no comment: its lines are not in the diff.
     #[error("GitHub refused the comment: its lines are not in the diff")]
     NotInDiff,
@@ -47,6 +46,12 @@ pub enum GhFailure {
 impl From<String> for GhFailure {
     fn from(text: String) -> Self {
         Self::Failed(text)
+    }
+}
+
+impl From<GhFailure> for ForgeError {
+    fn from(failure: GhFailure) -> Self {
+        Self::Failed(failure.to_string())
     }
 }
 

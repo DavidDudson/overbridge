@@ -1,9 +1,8 @@
 //! The light read the pollers make: through obd's shared store (`POST /gh/read`), with `gh api graphql` only when
 //! no server answers.
 
-use ob_gh::{
-    GhCall, GhProcess, GhRequest, GhRunner as _, build_light_queries, light_repository, parse_reply,
-};
+use ob_forge::{GhRequest, parse_reply};
+use ob_gh::{GhCall, GhProcess, GhRunner as _, build_light_queries, light_repository};
 use serde_json::{Map, Value};
 
 use crate::Ctx;

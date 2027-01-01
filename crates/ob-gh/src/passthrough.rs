@@ -3,10 +3,9 @@
 //! The call is `gh`'s own, so its flags and output stay `gh`'s. Only a call proven to read is cached: an unknown
 //! flag, a file or stdin value or a body sent with a write method runs straight through.
 
-use serde::{Deserialize, Serialize};
+use ob_forge::{ApiOut, GhReply};
 use serde_json::{Value, json};
 
-use crate::api::GhReply;
 use crate::bulk::{GhBulk, GraphQl, ListValue};
 use crate::cli::{GhCall, GhProcess};
 use crate::is_rate_limited;
@@ -26,17 +25,6 @@ const SWITCHES: [&str; 6] = [
 ];
 /// Endpoints whose answer is a file.
 const DOWNLOADS: [&str; 4] = ["/logs", "/zip", "/zipball", "/tarball"];
-
-/// What one `gh api` run said.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ApiOut {
-    /// The exit code.
-    pub code: i32,
-    /// Standard output, byte for byte.
-    pub stdout: String,
-    /// Standard error.
-    pub stderr: String,
-}
 
 /// A call that only reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

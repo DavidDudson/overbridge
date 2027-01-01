@@ -19,6 +19,7 @@ use std::io::Read as _;
 use std::path::PathBuf;
 
 use ob_env::Env;
+use ob_forge::{Forge, GhRequest, Need};
 use ob_git::worktree::Git;
 use serde_json::Value;
 
@@ -421,21 +422,26 @@ fn tracker_repo(project: Option<&str>, local: impl FnOnce() -> Option<String>) -
 /// Issue `number` with its body and comments, through the server's cache.
 pub fn read_issue(
     env: &Env,
-    server: &dyn Server,
+    (server, forge): (&dyn Server, Forge),
     dir: &std::path::Path,
     project: Option<&str>,
     number: u64,
 ) -> Option<ob_forge::ForgeItem> {
-    let request = ob_gh::GhRequest::Items {
+    let request = GhRequest::Items {
         repo: tracker_repo(project, || ob_cmd::slug_of_dir(dir))?,
         numbers: vec![number],
-        need: ob_gh::Need::Meta,
+        need: Need::Meta,
         fresh: false,
         body: true,
         links: true,
         heads: std::collections::BTreeMap::new(),
     };
-    let world = brief_run::World { dir, env, server };
+    let world = brief_run::World {
+        dir,
+        env,
+        server,
+        forge,
+    };
 
     Facts::ask(&world, &request)
         .ok()?
@@ -455,6 +461,7 @@ pub struct Seams<'run> {
     /// The text of a file, or of stdin for `-`, in place of the real ones.
     pub(crate) read: Option<&'run Reader<'run>>,
     pub(crate) server: &'run dyn Server,
+    pub(crate) forge: Forge,
     pub(crate) on_filed: Option<&'run OnFiled<'run>>,
     pub(crate) items: ItemProviders,
 }
@@ -467,13 +474,14 @@ impl std::fmt::Debug for Seams<'_> {
 
 impl<'run> Seams<'run> {
     /// The real programs and the linked trackers, asking `server` what a read needs from it.
-    pub const fn real(server: &'run dyn Server, items: ItemProviders) -> Self {
+    pub const fn real(server: &'run dyn Server, items: ItemProviders, forge: Forge) -> Self {
         Self {
             items,
             cli: None,
             facts: None,
             read: None,
             server,
+            forge,
             on_filed: None,
         }
     }
@@ -548,6 +556,7 @@ fn brief(env: &Env, git: &dyn Git, seams: Seams<'_>, rest: &[&str], io: &mut Io<
         dir: &dir,
         env,
         server: seams.server,
+        forge: seams.forge,
     };
 
     brief_run::run(

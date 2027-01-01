@@ -13,7 +13,7 @@ use ob_decor_run::{
     decorators, decorators_run, held_list, held_lists, held_worklist, silence, worklist_facts,
 };
 use ob_diff_panel::{diff, diff_panel, diff_ws, node_args};
-use ob_forge::CiRuns;
+use ob_forge::{CiRuns, Forge};
 use ob_prlist::Bots;
 use ob_provider::Registry;
 
@@ -161,7 +161,7 @@ pub const ROUTES: &[&[&str]] = &[
 pub fn run_filing(
     (env, bots): (&Env, Bots),
     args: &[String],
-    (server, runs): (&dyn Server, CiRuns),
+    (server, runs, forge): (&dyn Server, CiRuns, Forge),
     (providers, reviewers, items, on_filed): (Registry, Reviewers, ItemProviders, &OnFiled<'_>),
     io: &mut Io<'_>,
 ) -> Exit {
@@ -169,7 +169,7 @@ pub fn run_filing(
 
     match words.as_slice() {
         ["item", rest @ ..] if rest.first() == Some(&"create") => {
-            let seams = ob_workitem::Seams::real(server, items).filing(on_filed);
+            let seams = ob_workitem::Seams::real(server, items, forge).filing(on_filed);
 
             ob_workitem::run(env, &GitCli, seams, rest, io)
         }
@@ -177,7 +177,7 @@ pub fn run_filing(
             (env, bots),
             args,
             server,
-            (providers, reviewers, runs, items),
+            (providers, reviewers, (runs, forge), items),
             io,
         ),
     }
@@ -187,7 +187,7 @@ pub fn run_filing(
 pub fn run(
     (env, bots): (&Env, Bots),
     args: &[String],
-    ports: (Registry, CiRuns, ItemProviders),
+    ports: (Registry, CiRuns, Forge, ItemProviders),
     io: &mut Io<'_>,
 ) -> Exit {
     run_with((env, bots), args, &NoServer, ports, io)
@@ -221,24 +221,24 @@ fn prs_act(
 fn pr_action(
     (env, bots): (&Env, Bots),
     server: &dyn Server,
-    runs: CiRuns,
+    (runs, forge): (CiRuns, Forge),
     asked: (&str, &[&str]),
     io: &mut Io<'_>,
 ) -> Exit {
     match asked {
-        ("receipts", rest) => pr_receipts::run(env, &GitCli, (server, runs, bots), rest, io),
+        ("receipts", rest) => pr_receipts::run(env, &GitCli, (server, runs, forge, bots), rest, io),
         ("body", rest) => pr_body::run(rest, &mut std::io::stdin(), io),
         ("request-reviews", rest) => {
             pr_request_reviews::run((env, bots), &GitCli, server, rest, io)
         }
-        _ => pr_thread::run((env, bots), &GitCli, (server, runs), asked, io),
+        _ => pr_thread::run((env, bots), &GitCli, (server, runs, forge), asked, io),
     }
 }
 
 /// `review plan`, with the work item read through the tracker.
 fn review_plan(
     env: &Env,
-    server: &dyn Server,
+    (server, forge): (&dyn Server, Forge),
     (providers, reviewers, items): (Registry, Reviewers, ItemProviders),
     rest: &[&str],
     io: &mut Io<'_>,
@@ -250,7 +250,7 @@ fn review_plan(
             .and_then(|provider| (provider.named_in)(branch, title, project))
     };
     let issue = |dir: &std::path::Path, project: Option<&str>, number: u64| {
-        ob_workitem::read_issue(env, server, dir, project, number)
+        ob_workitem::read_issue(env, (server, forge), dir, project, number)
     };
 
     let disabled = |dir: &std::path::Path| server.disabled_skills(dir);
@@ -269,10 +269,10 @@ pub fn run_with(
     (env, bots): (&Env, Bots),
     args: &[String],
     server: &dyn Server,
-    (providers, runs, items): (Registry, CiRuns, ItemProviders),
+    (providers, runs, forge, items): (Registry, CiRuns, Forge, ItemProviders),
     io: &mut Io<'_>,
 ) -> Exit {
-    let ports = (providers, Reviewers::default(), runs, items);
+    let ports = (providers, Reviewers::default(), (runs, forge), items);
 
     run_linked((env, bots), args, server, ports, io)
 }
@@ -281,7 +281,12 @@ fn run_linked(
     (env, bots): (&Env, Bots),
     args: &[String],
     server: &dyn Server,
-    (providers, reviewers, runs, items): (Registry, Reviewers, CiRuns, ItemProviders),
+    (providers, reviewers, (runs, forge), items): (
+        Registry,
+        Reviewers,
+        (CiRuns, Forge),
+        ItemProviders,
+    ),
     io: &mut Io<'_>,
 ) -> Exit {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -290,20 +295,20 @@ fn run_linked(
         ["gh", "api", rest @ ..] => gh_api::run(env, server, rest, io),
         // ob-life serves the PR writes
         ["gh", "pr" | "stack", ..] => Exit::Fallback,
-        ["gh", rest @ ..] => gh::run(env, &GitCli, server, rest, io),
+        ["gh", rest @ ..] => gh::run(env, &GitCli, (server, forge), rest, io),
         ["pr", "checks", rest @ ..] => pr_checks::run(env, &GitCli, server, rest, io),
         ["pr", "context", rest @ ..] => {
-            pr_context::run((env, bots), &GitCli, (server, runs), rest, io)
+            pr_context::run((env, bots), &GitCli, (server, runs, forge), rest, io)
         }
         ["pr", "status", rest @ ..] => {
-            pr_status::run((env, bots), &GitCli, (server, runs), rest, io)
+            pr_status::run((env, bots), &GitCli, (server, runs, forge), rest, io)
         }
         [
             "pr",
             sub @ ("reply" | "resolve" | "receipts" | "body" | "request-reviews"),
             rest @ ..,
         ] if !pr_thread::shadowed(env, sub) => {
-            pr_action((env, bots), server, runs, (sub, rest), io)
+            pr_action((env, bots), server, (runs, forge), (sub, rest), io)
         }
         ["plan", "page", rest @ ..] => plan_page::run(env, rest, io),
         ["shot", rest @ ..] => shot::run(env, rest, io),
@@ -315,7 +320,7 @@ fn run_linked(
             ] => ob_workitem::run(
                 env,
                 &GitCli,
-                ob_workitem::Seams::real(server, items),
+                ob_workitem::Seams::real(server, items, forge),
                 rest,
                 io,
             ),
@@ -326,9 +331,13 @@ fn run_linked(
         ["review", "approve", ws, since] if !ws.starts_with('-') && !since.starts_with('-') => {
             Exit::Fallback
         }
-        ["review", "plan", rest @ ..] => {
-            review_plan(env, server, (providers, reviewers, items), rest, io)
-        }
+        ["review", "plan", rest @ ..] => review_plan(
+            env,
+            (server, forge),
+            (providers, reviewers, items),
+            rest,
+            io,
+        ),
         ["review", rest @ ..] => ob_review::run(env, (providers, reviewers), rest, io),
         ["ship", rest @ ..] => ship::run(env, &GitCli, (providers, bots, items), rest, io),
         ["stack", "policy", rest @ ..] => stack_policy::run(env, rest, io),
@@ -365,7 +374,7 @@ fn run_linked(
         ["explore", rest @ ..] => explore_sync::run(env, rest, io),
         ["sync-main", rest @ ..] => sync_main::run(env, rest, io),
         ["view", rest @ ..] => view::run(env, (bots, providers), server, rest, io),
-        ["whip", "plan", rest @ ..] => whip_plan::run(env, server, rest, io),
+        ["whip", "plan", rest @ ..] => whip_plan::run(env, (server, forge), rest, io),
         ["lsp", rest @ ..] => lsp::run(env, server, rest, io),
         ["phase", rest @ ..] => phase::run(env, rest, io),
         ["handoff", rest @ ..] => handoff::run(env, rest, io),
@@ -417,7 +426,7 @@ mod tests {
         let exit = run(
             (&env, testkit_bots::BOTS),
             &words,
-            (ob_provider::registry![], CI.runs, &[]),
+            (ob_provider::registry![], CI.runs, ob_gh::FORGE, &[]),
             &mut Io {
                 now_ms: 0,
                 out: &mut out,
@@ -488,7 +497,7 @@ mod tests {
                 run(
                     (&env, testkit_bots::BOTS),
                     &args,
-                    (ob_provider::registry![], CI.runs, &[]),
+                    (ob_provider::registry![], CI.runs, ob_gh::FORGE, &[]),
                     &mut io,
                 ),
                 Exit::Fallback,

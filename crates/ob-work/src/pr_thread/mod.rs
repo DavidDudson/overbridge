@@ -12,7 +12,7 @@ pub(crate) use self::real::{Real, registered_slug, repo_by_slug, shadowed};
 #[cfg(test)]
 mod tests;
 
-use ob_forge::CiRuns;
+use ob_forge::{CiRuns, Forge};
 use ob_prlist::Bots;
 use ob_proto::state_view::StateError;
 use ob_tickets::Said;
@@ -323,7 +323,7 @@ fn parse<'args>(args: &[&'args str]) -> Result<Words<'args>, Refusal> {
 pub(crate) fn run(
     (env, bots): (&Env, Bots),
     git: &dyn Git,
-    (server, runs): (&dyn Server, CiRuns),
+    (server, runs, forge): (&dyn Server, CiRuns, Forge),
     (sub, args): (&str, &[&str]),
     io: &mut Io<'_>,
 ) -> Exit {
@@ -374,6 +374,7 @@ pub(crate) fn run(
         git,
         server,
         runs,
+        forge,
     };
     let request = Request {
         ws,
