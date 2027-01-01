@@ -113,8 +113,8 @@ pub struct GhHandle {
     read: Arc<dyn Fn(String) -> Answering + Send + Sync>,
     invalidate: Arc<dyn Fn(Option<String>) -> Answering + Send + Sync>,
     comments: Arc<dyn Fn(String, u64) -> Counting + Send + Sync>,
-    item: Arc<dyn Fn(String, u64) -> Itemed + Send + Sync>,
-    raw: Arc<dyn Fn(String) -> Replying + Send + Sync>,
+    item: Arc<dyn Fn(String, u64, bool) -> Itemed + Send + Sync>,
+    raw: Arc<dyn Fn(String, bool) -> Replying + Send + Sync>,
 }
 
 /// What else a write drops, by repo and numbers: the PR context bundles. How many it touched.
@@ -268,13 +268,20 @@ impl GhHandle {
                 ))
             });
         let item_store = Arc::clone(&store_of);
-        let item: Arc<dyn Fn(String, u64) -> Itemed + Send + Sync> =
-            Arc::new(move |repo, number| {
-                Box::pin(read_item(item_store(), repo, number, !settings.enabled))
+        let item: Arc<dyn Fn(String, u64, bool) -> Itemed + Send + Sync> =
+            Arc::new(move |repo, number, force| {
+                Box::pin(read_item(
+                    item_store(),
+                    repo,
+                    number,
+                    force || !settings.enabled,
+                ))
             });
         let raw_store = Arc::clone(&store_of);
-        let raw: Arc<dyn Fn(String) -> Replying + Send + Sync> =
-            Arc::new(move |query| Box::pin(raw_reply(raw_store(), query, !settings.enabled)));
+        let raw: Arc<dyn Fn(String, bool) -> Replying + Send + Sync> =
+            Arc::new(move |query, force| {
+                Box::pin(raw_reply(raw_store(), query, force || !settings.enabled))
+            });
         let read: Arc<dyn Fn(String) -> Answering + Send + Sync> = Arc::new(move |body| {
             let store = store_of();
             Box::pin(async move { read_body(&store, &body, !settings.enabled).await })
@@ -291,13 +298,18 @@ impl GhHandle {
     }
 
     /// The whole reply to a query of the daemon's own, cached and single-flight; empty when it could not be read.
-    pub(crate) async fn raw(&self, query: String) -> String {
-        (self.raw)(query).await
+    pub(crate) async fn raw(&self, query: String, force: bool) -> String {
+        (self.raw)(query, force).await
     }
 
     /// One issue or PR with its body, links and comments, from the item store.
-    pub(crate) async fn item(&self, repo: String, number: u64) -> Result<GhItem, String> {
-        (self.item)(repo, number).await
+    pub(crate) async fn item(
+        &self,
+        repo: String,
+        number: u64,
+        force: bool,
+    ) -> Result<GhItem, String> {
+        (self.item)(repo, number, force).await
     }
 
     pub(crate) async fn review_comments(&self, repo: String, number: u64) -> Option<u64> {

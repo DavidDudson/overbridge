@@ -45,8 +45,11 @@ fn asked(id: &str, repo: Option<&str>, slug_of: impl Fn(&str) -> Option<String>)
                 Some(_) => repo.to_owned(),
                 None => slug_of(repo)?,
             };
-            slug.split_once('/')
-                .filter(|(owner, name)| plain(owner) && plain(name))?;
+            // a repo name, unlike an owner, may start with a dot
+            slug.split_once('/').filter(|(owner, name)| {
+                let rest = name.strip_prefix('.').unwrap_or(name);
+                plain(owner) && (plain(name) || plain(rest))
+            })?;
             Some(Ask::Issue { repo: slug, number })
         }
         Err(_) if jira::is_key(id) => Some(Ask::Jira(id.to_owned())),
@@ -133,6 +136,8 @@ where
         "--jql",
         &format!("parent = {key}"),
         "--raw",
+        "-p",
+        key.split_once('-').map_or(key, |(project, _)| project),
     ]))
     .await
     .map_or_default(|said| jira_doc::links(&said));
@@ -191,11 +196,16 @@ impl Tickets {
             move || async move { jira_ticket(&key, |words| run_jira(root.clone(), words)).await }
         };
 
-        self.0
+        let got = self
+            .0
             .get(&key, fetch, options)
             .await
-            .map(|got| got.value)
-            .map_err(|fault| fault.to_string())
+            .map_err(|fault| fault.to_string())?;
+        // a reload that failed must not pass the old ticket off as new
+        match got.error {
+            Some(error) if force => Err(error),
+            _ => Ok(got.value),
+        }
     }
 }
 
@@ -209,14 +219,20 @@ async fn read(
     let github = || gh.ok_or_else(|| "the server has no GitHub access".to_owned());
     match ask {
         Ask::Jira(key) => tickets.jira(root, key, force).await,
-        Ask::Issue { repo, number } => github()?
-            .item(repo, number)
-            .await
-            .map(|item| issue_doc(&item)),
+        Ask::Issue { repo, number } => {
+            let gh = github()?;
+            let held = gh.item(repo.clone(), number, force).await?;
+            // an entry a list read stored holds no comments, so it cannot answer here
+            let item = match held.comments {
+                None if !force => gh.item(repo, number, true).await?,
+                _ => held,
+            };
+            Ok(issue_doc(&item))
+        }
         Ask::Project(path) => {
             let (login, number) =
                 project::named(&path).ok_or_else(|| format!("not a project: {path}"))?;
-            let said = github()?.raw(project::query(login, number)).await;
+            let said = github()?.raw(project::query(login, number), force).await;
             serde_json::from_str(&said)
                 .ok()
                 .and_then(|reply| project::document(&path, &reply))
@@ -234,7 +250,10 @@ pub(crate) async fn answer(
     gh: Option<&GhHandle>,
     query: Option<&str>,
 ) -> Reply {
-    let slugs = repo_slugs(root).unwrap_or_default();
+    let owned = root.to_path_buf();
+    let slugs = tokio::task::spawn_blocking(move || repo_slugs(&owned).unwrap_or_default())
+        .await
+        .unwrap_or_default();
     let repo = query_value(query, "repo");
     let ask = query_value(query, "id").and_then(|id| {
         asked(&id, repo.as_deref(), |name| {
@@ -267,6 +286,8 @@ mod tests {
     #[case::slug("7", Some("acme/app"), Some(Ask::Issue { repo: "acme/app".to_owned(), number: 7 }))]
     #[case::registered("#7", Some("app"), Some(Ask::Issue { repo: "acme/app".to_owned(), number: 7 }))]
     #[case::project("/orgs/acme/projects/2", None, Some(Ask::Project("/orgs/acme/projects/2".to_owned())))]
+    #[case::dot_repo("7", Some("acme/.github"), Some(Ask::Issue { repo: "acme/.github".to_owned(), number: 7 }))]
+    #[case::dots("7", Some("acme/.."), None)]
     #[case::no_repo("7", None, None)]
     #[case::unknown_repo("7", Some("other"), None)]
     #[case::flag_repo("7", Some("-x/y"), None)]
