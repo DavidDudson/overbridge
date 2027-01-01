@@ -1,0 +1,7 @@
+description = "The Armada screen on sample data: the header's two icons switch between the dependency diagram and the item list, then the v key does the same."
+width = 1280
+height = 720
+video = "gui-armada-view-fd167288.mp4"
+video_sha256 = "fd16728842da18ceaeeaaf81237719655f3d6829d2586614ff26849a0f54bb12"
+poster = "gui-armada-view-76fcfcc8.png"
+poster_sha256 = "76fcfcc8e5c3811d67f8f2a9a7780c5619ebe4151f82c9a467430a34fe4d13e3"
