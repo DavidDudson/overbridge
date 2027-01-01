@@ -88,7 +88,10 @@ fn card(index: usize, work: &WorkRow, selected: bool) -> KanbanCard {
             .collect(),
         selected,
         linked: !work.url.is_empty(),
-        silenced: work.ranking.as_ref().is_some_and(|ranking| ranking.silenced),
+        silenced: work
+            .ranking
+            .as_ref()
+            .is_some_and(|ranking| ranking.silenced),
     }
 }
 
@@ -96,7 +99,7 @@ fn card(index: usize, work: &WorkRow, selected: bool) -> KanbanCard {
 pub(crate) fn columns(rows: &[Row<'_>], cursor: usize) -> Vec<KanbanColumn> {
     let mut start = 0_usize;
 
-    rows.chunk_by(|a, b| column_of(a.work) == column_of(b.work))
+    rows.chunk_by(|left, right| column_of(left.work) == column_of(right.work))
         .map(|chunk| {
             let first = start;
             start = start.saturating_add(chunk.len());

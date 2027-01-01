@@ -6,8 +6,7 @@ use ob_gui_api::Theme;
 use ob_gui_api::control_ids::{
     ControlId, WORK_FILTER, WORK_GROUP_EPIC, WORK_GROUP_NEXT, WORK_GROUP_REPO, WORK_LEVEL_EPICS,
     WORK_LEVEL_TASKS, WORK_SCOPE_ALL, WORK_SCOPE_MINE, WORK_SCOPE_UNASSIGNED, WORK_SHOW_BLOCKED,
-    WORK_VIEW_GRAPH, WORK_VIEW_HELD, WORK_VIEW_KANBAN,
-    WORK_VIEW_LIST,
+    WORK_VIEW_GRAPH, WORK_VIEW_HELD, WORK_VIEW_KANBAN, WORK_VIEW_LIST,
 };
 use ob_gui_api::metrics::size;
 use ob_gui_views::{Chip, ChipState, Grouping, WorkView, WorklistScope};

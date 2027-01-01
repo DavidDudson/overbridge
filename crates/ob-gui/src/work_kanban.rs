@@ -83,7 +83,12 @@ fn menu(card: &KanbanCard, server: Server, on: &OnCard) -> Vec<Entry> {
         Entry::Header(SharedString::from(card.id.clone())),
         entry("Open", WORK_CARD_OPEN, CardAct::Open, unlinked),
         entry("Start", WORK_CARD_START, CardAct::Start, down),
-        entry(silence, WORK_CARD_SILENCE, CardAct::Silence, down.or(unlinked)),
+        entry(
+            silence,
+            WORK_CARD_SILENCE,
+            CardAct::Silence,
+            down.or(unlinked),
+        ),
     ]
 }
 
@@ -158,51 +163,52 @@ pub(crate) fn work_kanban(
     on: &OnCard,
 ) -> AnyElement {
     let paint = |token: Token| rgb(theme.color(token).hex());
-    let columns = board
-        .columns
-        .iter()
-        .zip(&scroll.columns)
-        .enumerate()
-        .map(|(at, (column, handle))| {
-            div()
-                .flex()
-                .flex_col()
-                .flex_none()
-                .w(px(f32::from(size::KANBAN_COLUMN)))
-                .h_full()
-                .gap(px(f32::from(space::S6)))
-                .child(
-                    div()
-                        .flex()
-                        .gap(px(f32::from(space::S6)))
-                        .border_b_1()
-                        .border_color(paint(Token::Line))
-                        .text_color(paint(Token::InkBright))
-                        .child(column.title.clone())
-                        .child(
-                            div()
-                                .text_color(paint(Token::InkMuted))
-                                .child(column.cards.len().to_string()),
-                        ),
-                )
-                .child(
-                    div()
-                        .id(("work-column", at))
-                        .flex()
-                        .flex_col()
-                        .flex_1()
-                        .min_h_0()
-                        .gap(px(f32::from(space::S6)))
-                        .overflow_y_scroll()
-                        .track_scroll(handle)
-                        .children(
-                            column
-                                .cards
-                                .iter()
-                                .map(|found| card(found, theme, server, on)),
-                        ),
-                )
-        });
+    let columns =
+        board
+            .columns
+            .iter()
+            .zip(&scroll.columns)
+            .enumerate()
+            .map(|(at, (column, handle))| {
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_none()
+                    .w(px(f32::from(size::KANBAN_COLUMN)))
+                    .h_full()
+                    .gap(px(f32::from(space::S6)))
+                    .child(
+                        div()
+                            .flex()
+                            .gap(px(f32::from(space::S6)))
+                            .border_b_1()
+                            .border_color(paint(Token::Line))
+                            .text_color(paint(Token::InkBright))
+                            .child(column.title.clone())
+                            .child(
+                                div()
+                                    .text_color(paint(Token::InkMuted))
+                                    .child(column.cards.len().to_string()),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .id(("work-column", at))
+                            .flex()
+                            .flex_col()
+                            .flex_1()
+                            .min_h_0()
+                            .gap(px(f32::from(space::S6)))
+                            .overflow_y_scroll()
+                            .track_scroll(handle)
+                            .children(
+                                column
+                                    .cards
+                                    .iter()
+                                    .map(|found| card(found, theme, server, on)),
+                            ),
+                    )
+            });
 
     div()
         .flex()

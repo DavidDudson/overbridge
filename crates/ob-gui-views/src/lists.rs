@@ -54,6 +54,17 @@ pub enum WorkView {
     Held,
 }
 
+impl WorkView {
+    const fn next(self) -> Self {
+        match self {
+            Self::List => Self::Graph,
+            Self::Graph => Self::Kanban,
+            Self::Kanban => Self::Held,
+            Self::Held => Self::List,
+        }
+    }
+}
+
 fn own_key(name: &str) -> bool {
     delta(name).is_some()
         || Chip::ALL.into_iter().any(|chip| chip.key() == name)
@@ -791,11 +802,7 @@ impl WorklistPane {
 
     fn graph_keys(&mut self, name: &str) -> bool {
         match name {
-            "v" => self.show(match self.shown_as {
-                WorkView::List => WorkView::Graph,
-                WorkView::Graph => WorkView::Kanban,
-                WorkView::Kanban | WorkView::Held => WorkView::Held,
-            }),
+            "v" => self.show(self.shown_as.next()),
             "h" | "left" if self.shown_as == WorkView::Kanban => self.move_column(-1),
             "l" | "right" if self.shown_as == WorkView::Kanban => self.move_column(1),
             "+" | "=" if self.graph_on() => self.graph_view.zoom_by(ZOOM_STEP),
