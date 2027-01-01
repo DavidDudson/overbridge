@@ -794,7 +794,7 @@ fn picks(perf: &Perf) -> Vec<DashItem> {
         .collect()
 }
 
-fn extras(perf: &Perf) -> Vec<DashSection> {
+fn extras(perf: &Perf, labels: &Labels) -> Vec<DashSection> {
     let found = &perf.dashboard;
 
     [
@@ -934,7 +934,7 @@ pub fn dashboard(perf: &Perf, labels: &Labels) -> Dashboard {
     .into_iter()
     .flatten()
     .collect();
-    sections.extend(extras(perf));
+    sections.extend(extras(perf, labels));
     sections.retain(|found| !found.items.is_empty() || !found.notes.is_empty());
 
     Dashboard {

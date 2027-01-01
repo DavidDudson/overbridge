@@ -91,10 +91,10 @@ pub fn sidebar_label(ws: &str, cache: &Headline) -> String {
             .find(|title| !title.is_empty())
     };
 
-    match ticket.filter(|text| !text.is_empty()).or_else(pr) {
-        Some(text) => strip_conventional(&text),
-        None => ws.to_owned(),
-    }
+    ticket
+        .filter(|text| !text.is_empty())
+        .or_else(pr)
+        .map_or_else(|| ws.to_owned(), |text| strip_conventional(&text))
 }
 
 /// The work item id a card shows: `#12` for a numeric id, else the key as written; none with no headline.

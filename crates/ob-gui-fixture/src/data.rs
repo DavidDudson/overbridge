@@ -1504,6 +1504,7 @@ mod tests {
         "/view/finished/w3",
         "/view/held/app-review-7",
         "/view/inbox/ws1",
+        "/view/labels",
         "/view/local/ws1",
         "/view/local/ws2",
         "/view/menu/ws1",

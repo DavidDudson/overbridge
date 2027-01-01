@@ -715,6 +715,7 @@ mod tests {
             || path == "/view/requests"
             || path == "/view/milestones"
             || path == "/view/proposals"
+            || path == "/view/labels"
             || path == "/view/agent/@root"
             || path.starts_with("/view/prs")
         {
@@ -772,6 +773,7 @@ mod tests {
                     | ViewKey::Prs(_)
                     | ViewKey::Requests
                     | ViewKey::Proposals
+                    | ViewKey::Labels
                     | ViewKey::Agent(_)
                     | ViewKey::Checks
                     | ViewKey::Worklist,

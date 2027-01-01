@@ -15,7 +15,7 @@ use ob_gui_api::{
     Theme, Token,
     metrics::{size, space},
 };
-use ob_gui_views::{Column, Kind, Table};
+use ob_gui_views::{Cell, Column, Kind, Table};
 
 type OnColumn = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 type OnRow = Rc<dyn Fn(&str, &mut Window, &mut App)>;
@@ -87,6 +87,36 @@ pub(crate) fn one_axis<E: Styled>(mut scrolled: E) -> E {
     scrolled
 }
 
+fn body_cell(at: usize, value: &Cell, kind: Kind, theme: &Theme) -> AnyElement {
+    let base = cell(kind).whitespace_nowrap();
+    let paint = |token: Token| rgb(theme.color(token).hex());
+    let drawn = match kind {
+        Kind::Check => base
+            .flex()
+            .items_center()
+            .gap(px(f32::from(space::S6)))
+            .text_color(paint(Token::Ink))
+            .child(check_icon(
+                &value.text,
+                size::CHECK_ICON,
+                value.token,
+                theme,
+            ))
+            .child(
+                div()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .text_ellipsis()
+                    .child(value.text.clone()),
+            ),
+        Kind::Text | Kind::Number | Kind::Resource(_) => base
+            .text_color(paint(value.token))
+            .child(value.text.clone()),
+    };
+
+    tooltip::over(drawn, ("table-cell", at), value.hover.as_deref(), theme)
+}
+
 pub(crate) fn table(
     table: &Rc<Table>,
     theme: &Theme,
@@ -143,37 +173,10 @@ pub(crate) fn table(
                     .bg(if selected { fills.1 } else { fills.0 })
                     .clickable_unless(selected, &theme)
                     .on_press(TABLE_ROW, move |_, window, cx| on_row(&id, window, cx))
-                    .children(row.cells.iter().zip(&columns).enumerate().map(
-                        |(at, (value, column))| {
-                            let base = cell(column.kind).whitespace_nowrap();
-                            let paint = |token: Token| rgb(theme.color(token).hex());
-                            let drawn = match column.kind {
-                                Kind::Check => base
-                                    .flex()
-                                    .items_center()
-                                    .gap(px(f32::from(space::S6)))
-                                    .text_color(paint(Token::Ink))
-                                    .child(check_icon(
-                                        &value.text,
-                                        size::CHECK_ICON,
-                                        value.token,
-                                        &theme,
-                                    ))
-                                    .child(
-                                        div()
-                                            .min_w_0()
-                                            .overflow_hidden()
-                                            .text_ellipsis()
-                                            .child(value.text.clone()),
-                                    ),
-                                Kind::Text | Kind::Number | Kind::Resource(_) => base
-                                    .text_color(paint(value.token))
-                                    .child(value.text.clone()),
-                            };
-
-                            tooltip::over(drawn, ("table-cell", at), value.hover.as_deref(), &theme)
-                        },
-                    ))
+                    .children(
+                        (row.cells.iter().zip(&columns).enumerate())
+                            .map(|(at, (value, column))| body_cell(at, value, column.kind, &theme)),
+                    )
             })
             .collect()
     })

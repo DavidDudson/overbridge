@@ -56,6 +56,7 @@ pub(crate) fn titled(columns: &[Column], mut row: Row, labels: &Labels) -> Row {
 #[cfg(test)]
 mod tests {
     use ob_gui_api::Token;
+    use ob_proto::gui::perf::PerfMarks;
     use pretty_assertions::assert_eq;
 
     use super::*;
@@ -85,12 +86,10 @@ mod tests {
     fn a_workspace_cell_reads_as_its_title_and_is_found_by_its_name() {
         let labels = read_labels(r#"{"labels":{"w1":"Add dark mode"}}"#).expect("labels");
         let rows = ["w1", "w2"]
-            .map(|ws| (titled(&COLUMNS, of(ws), &labels), Default::default()))
+            .map(|ws| (titled(&COLUMNS, of(ws), &labels), PerfMarks::default()))
             .to_vec();
-        let narrow = Narrow {
-            query: "w1".to_owned(),
-            ..Narrow::default()
-        };
+        let mut narrow = Narrow::default();
+        "w1".clone_into(&mut narrow.query);
 
         let found: Vec<_> = narrow
             .apply(rows, false)

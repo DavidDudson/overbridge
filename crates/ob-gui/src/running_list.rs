@@ -173,6 +173,7 @@ pub(crate) fn sorted<'a>(
                     value: read(entry, used(entry)),
                     text: String::new(),
                     token: Token::Ink,
+                    hover: None,
                 })
                 .collect(),
         })
