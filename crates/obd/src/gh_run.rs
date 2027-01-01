@@ -368,9 +368,14 @@ async fn read_item<Transport: GraphQl>(
         fresh: live_read,
         body: true,
         links: true,
+        comments: true,
         ..ReadOptions::new(Need::Meta)
     };
     let mut reply = bulk.read(&repo, &[number], &options).await;
+    // a failed live read keeps the held item, which would pass for the fresh one asked for
+    if let Some(error) = reply.error.clone().filter(|_| live_read) {
+        return Err(error);
+    }
 
     reply
         .items

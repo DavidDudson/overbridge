@@ -127,6 +127,10 @@ pub fn ttl_of(held: &Held, need: Need, gh_bulk_policy: &GhBulkPolicy) -> u64 {
 
 /// What the caller asks of a read.
 #[derive(Debug, Clone)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each is an independent demand on the answer, and any mix of them is valid"
+)]
 pub struct ReadOptions {
     /// What the answer must cover.
     pub need: Need,
@@ -136,6 +140,8 @@ pub struct ReadOptions {
     pub body: bool,
     /// The answer must hold the closing links.
     pub links: bool,
+    /// The answer must hold the comments, which a list read stores an item without.
+    pub comments: bool,
     /// The caller's local commit per PR: an entry whose head differs is stale.
     pub heads: BTreeMap<u64, String>,
 }
@@ -149,6 +155,7 @@ impl ReadOptions {
             fresh: false,
             body: false,
             links: false,
+            comments: false,
             heads: BTreeMap::new(),
         }
     }
@@ -511,11 +518,10 @@ impl<Transport: GraphQl> GhBulk<Transport> {
         let Some(held) = held else {
             return Verdict::Miss;
         };
-        if held
-            .item
-            .as_ref()
-            .is_some_and(|item| !item.answers(read_options.body || read_options.links))
-            || read_options.fresh
+        if held.item.as_ref().is_some_and(|item| {
+            !item.answers(read_options.body || read_options.links)
+                || (read_options.comments && item.comments.is_none())
+        }) || read_options.fresh
         {
             return Verdict::Miss;
         }

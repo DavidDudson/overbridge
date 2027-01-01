@@ -7,7 +7,6 @@ use ob_gh::{DiffCache, GhClient, GhError, open_pr_diff, pr_diff};
 use crate::diff_notes::notes_of;
 use crate::diff_run::env_of;
 use crate::handler::Reply;
-use crate::ticket_run::Tickets;
 use crate::watch_stacks::repo_slugs;
 
 pub(crate) const PATH: &str = "/view/pr-diff";
@@ -17,7 +16,6 @@ pub(crate) struct PrDiffHandle {
     gh: GhClient,
     cache: DiffCache,
     root: PathBuf,
-    tickets: Tickets,
 }
 
 impl PrDiffHandle {
@@ -26,16 +24,11 @@ impl PrDiffHandle {
             gh,
             cache: DiffCache::default(),
             root,
-            tickets: Tickets::default(),
         }
     }
 
     pub(crate) const fn gh(&self) -> &GhClient {
         &self.gh
-    }
-
-    pub(crate) const fn tickets(&self) -> &Tickets {
-        &self.tickets
     }
 
     pub(crate) const fn cache(&self) -> &DiffCache {

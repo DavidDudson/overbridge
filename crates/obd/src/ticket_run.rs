@@ -223,13 +223,9 @@ async fn read(
         Ask::Jira(key) => tickets.jira(root, key, force).await,
         Ask::Issue { repo, number } => {
             let gh = github()?;
-            let held = gh.item(repo.clone(), number, force).await?;
-            // an entry a list read stored holds no comments, so it cannot answer here
-            let item = match held.comments {
-                None if !force => gh.item(repo, number, true).await?,
-                _ => held,
-            };
-            Ok(issue_doc(&item))
+            gh.item(repo, number, force)
+                .await
+                .map(|item| issue_doc(&item))
         }
         Ask::Draft(id) => {
             let said = github()?.raw(project::draft_query(&id), force).await;
@@ -253,13 +249,29 @@ async fn read(
     }
 }
 
+/// What the route reads with. It needs no GitHub client, so Jira tickets are served without one.
+#[derive(Debug, Clone)]
+pub(crate) struct TicketHandle {
+    root: PathBuf,
+    tickets: Tickets,
+}
+
+impl TicketHandle {
+    pub(crate) fn new(root: PathBuf) -> Self {
+        Self {
+            root,
+            tickets: Tickets::default(),
+        }
+    }
+}
+
 pub(crate) async fn answer(
-    root: &Path,
-    tickets: &Tickets,
+    handle: &TicketHandle,
     gh: Option<&GhHandle>,
     query: Option<&str>,
 ) -> Reply {
-    let owned = root.to_path_buf();
+    let TicketHandle { root, tickets } = handle;
+    let owned = root.clone();
     let slugs = tokio::task::spawn_blocking(move || repo_slugs(&owned).unwrap_or_default())
         .await
         .unwrap_or_default();
