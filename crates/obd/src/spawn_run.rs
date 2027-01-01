@@ -119,7 +119,7 @@ fn on_site<Out>(
 
     process.insert("OVERBRIDGE_ROOT".to_owned(), root.display().to_string());
     process.insert("OVERBRIDGE_CALLER".to_owned(), "daemon".to_owned());
-    let mut warnings = std::io::sink();
+    let mut warnings = Vec::new();
     let mut site = ob_launch::Site {
         providers: crate::providers::PROVIDERS,
         env: &env,
@@ -127,7 +127,12 @@ fn on_site<Out>(
         err: &mut warnings,
     };
 
-    run(&mut site, &process)
+    let out = run(&mut site, &process);
+    for line in String::from_utf8_lossy(&warnings).lines() {
+        tracing::warn!(line, "launch warning");
+    }
+
+    out
 }
 
 /// The spec of `ws`.

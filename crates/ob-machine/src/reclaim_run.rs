@@ -344,7 +344,12 @@ fn store_disabled(meta: &Path, now: f64) {
 }
 
 /// A broken config must not leave trees stopped: the sleepers are continued, then the error is reported.
-fn resumed_after(meta: &Path, rt: &Handle, err: pass::Failure) -> pass::Failure {
+fn resumed_after(pass: &Pass<'_>, err: pass::Failure) -> pass::Failure {
+    // a dry run touches nothing
+    if pass.dry_run {
+        return err;
+    }
+    let (meta, rt) = (pass.meta, pass.rt);
     let resumed = resume_sleepers(meta, rt);
     tracing::warn!(workspaces = ?resumed, "reclaim cannot run: continued what was held stopped");
     err
@@ -371,7 +376,7 @@ fn take(pass: &Pass<'_>) -> Result<Taken, StateError> {
 /// # Errors
 ///
 /// Returns `Err` when the reclaim config cannot be read or has no `reclaim` block, or `state.json` is damaged; the
-/// sleepers are continued first.
+/// sleepers are continued first, except in a dry run.
 pub fn run_reported(pass: &Pass<'_>) -> Result<RunReport, pass::Failure> {
     let Pass {
         root,
@@ -387,13 +392,13 @@ pub fn run_reported(pass: &Pass<'_>) -> Result<RunReport, pass::Failure> {
     } = *pass;
     let config = match load_config(root) {
         Ok(config) => config,
-        Err(err) => return Err(resumed_after(meta, rt, err)),
+        Err(err) => return Err(resumed_after(pass, err)),
     };
     let own;
     let ticket = if let Some(taken) = taken {
         taken
     } else {
-        own = take(pass).map_err(|fault| resumed_after(meta, rt, fault.to_string().into()))?;
+        own = take(pass).map_err(|fault| resumed_after(pass, fault.to_string().into()))?;
         &own
     };
     let (snapshot, cpu_measured) = (&ticket.snapshot, ticket.measured);
