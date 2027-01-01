@@ -58,7 +58,7 @@ paths:
 - Start a login outage only from `StopFailure` with `authentication_failed`, and end it through `ob_fs::login::recover`. While `ob_fs::login::expired`, wake, start and deliver to no agent; only reopening the focused Claude pane stays. Never read a credential.
 - Deliver the inbox as `additionalContext` to Claude's main session only, never a subagent, and wake an idle one with the `asyncRewake` `inbox-wait` hook. It marks events read only while its Claude is alive and no newer waiter replaced it.
 - Sign a ship request only with `ob_inbox::push_typed` for a person's key press (it signs nothing under an agent) or `ob_inbox::store::push_typed` for the daemon's `ship-request` action, never from a command an agent can run (`send`, `inbox push`). A delivery that holds a valid one starts with `VERIFIED_SHIP`.
-- Keep writing `<meta>/inbox/<ws>.waiter`: it says the session can be woken, and the watch restarts one that has none.
+- Keep writing the waiter's pid to `<meta>/inbox/<ws>.waiter`: a running one says the session can be woken, and the watch restarts one that has none. An empty file marks a restart already asked for.
 - `obd-client` is blocking and std-only. Every failure returns `None`/`false` so the caller takes its own path. Never panic or block past `timeout + 200 ms`.
 - Throttle server starts to one per 30 s across clients, by the mtime of `<meta>/server.start`. The throttle is spent even when the spawn fails.
 - Register a hook event for every way an open call or subagent marker in `calls.rs` and `session.rs` ends, refusals, interrupts and kills included.
