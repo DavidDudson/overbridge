@@ -194,6 +194,7 @@ impl Session<'_, '_> {
                 ticket: &self.me,
                 recipes: &self.ctx.plan.target.check_kinds(),
                 vocabulary: self.ctx.plan.vocabulary,
+                planners: self.ctx.plan.planners,
                 mode: self.ctx.run_mode(),
                 started_ms: started.unwrap_or(now),
                 ended_ms: started.map(|_| now),
@@ -296,6 +297,7 @@ impl Session<'_, '_> {
                 ticket: &self.me,
                 recipes: &self.ctx.plan.target.check_kinds(),
                 vocabulary: self.ctx.plan.vocabulary,
+                planners: self.ctx.plan.planners,
                 mode: self.ctx.run_mode(),
                 started_ms: system_clock_ms(),
                 ended_ms: None,
@@ -579,9 +581,10 @@ impl Session<'_, '_> {
         if output.len() >= self.ctx.plan.checkq.output.keep_bytes() {
             return None;
         }
-        let tool = targets_of(&self.me.command, self.ctx.plan.vocabulary)?.tool;
+        let plan = self.ctx.plan;
+        let tool = targets_of(&self.me.command, plan.vocabulary, plan.planners)?.tool;
 
-        counts_of(&tool, output).map(Box::new)
+        counts_of(&tool, output, plan.planners).map(Box::new)
     }
 
     /// The history record of a finished run, its length in the estimates when it passed, and the ticket gone.
@@ -601,6 +604,7 @@ impl Session<'_, '_> {
                 ticket: &self.me,
                 recipes: &self.ctx.plan.target.check_kinds(),
                 vocabulary: self.ctx.plan.vocabulary,
+                planners: self.ctx.plan.planners,
                 mode: self.ctx.run_mode(),
                 started_ms: started,
                 ended_ms: Some(ended),

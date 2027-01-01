@@ -21,6 +21,7 @@ use serde_json::{Map, Number, Value};
 
 use crate::reason::Failure;
 
+use crate::changed::Planner;
 use crate::targets::targets_of;
 
 /// A history file is cut to its newest half past this many bytes.
@@ -263,7 +264,7 @@ pub enum Ended {
 }
 
 /// The run being recorded.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub struct Run<'a> {
     /// The run's ticket.
     pub ticket: &'a Ticket,
@@ -271,6 +272,8 @@ pub struct Run<'a> {
     pub recipes: &'a [(String, CheckKind)],
     /// The tool names that classify the command.
     pub vocabulary: Vocabulary,
+    /// The build tools that read the command's targets.
+    pub planners: &'a [Planner],
     /// Epoch ms when the run started, or when the queue gave up.
     pub started_ms: i64,
     /// Epoch ms when it ended; none for a check that never ran.
@@ -332,7 +335,7 @@ pub fn build(run: &Run<'_>) -> CheckRecord {
         ),
         Ended::Killed => (None, None, None, Some(true), None),
     };
-    let found = targets_of(&me.command, run.vocabulary);
+    let found = targets_of(&me.command, run.vocabulary, run.planners);
 
     CheckRecord {
         at: u64::try_from(at).unwrap_or(0),

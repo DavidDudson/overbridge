@@ -7,6 +7,14 @@ use super::*;
 
 const WORDS: Vocabulary = ob_provider_all::PROVIDERS.vocabulary();
 
+/// Stands in for a build tool, which only a provider implements.
+const PLANNERS: &[Planner] = &[Planner {
+    targets: |program, _| {
+        (program == "cargo").then(|| ("cargo test".to_owned(), vec!["ob-check".to_owned()]))
+    },
+    ..Planner::NONE
+}];
+
 const HIGH: &str = "\u{f0737}";
 const NORMAL: &str = "\u{f070b}";
 const LOW: &str = "\u{f072e}";
@@ -122,6 +130,7 @@ fn appends_the_bytes_the_typescript_writer_wrote() {
             ticket: &ran,
             recipes: &[],
             vocabulary: WORDS,
+            planners: PLANNERS,
             started_ms: 5000,
             ended_ms: Some(9000),
             exit: 0,
@@ -155,6 +164,7 @@ fn appends_the_bytes_the_typescript_writer_wrote() {
             ticket: &held,
             recipes: &[],
             vocabulary: WORDS,
+            planners: PLANNERS,
             started_ms: 5000,
             ended_ms: None,
             exit: 143,
@@ -171,6 +181,7 @@ fn appends_the_bytes_the_typescript_writer_wrote() {
             ticket: &plain,
             recipes: &[],
             vocabulary: WORDS,
+            planners: PLANNERS,
             started_ms: 2000,
             ended_ms: Some(2500),
             exit: 1,

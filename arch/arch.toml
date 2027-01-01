@@ -173,9 +173,9 @@ github = 1170
 jira = 158
 copilot = 59
 coderabbit = 90
-typescript = 138
-nx = 498
-cargo = 384
+typescript = 135
+nx = 433
+cargo = 337
 
 # Functional-core crates. They get the strict rules (bare-primitive, fallible-new, conversion-fn,
 # mut-self, dyn-in-core) and must carry the clippy.core.toml copy as their clippy.toml.

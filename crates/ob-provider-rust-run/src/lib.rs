@@ -2,6 +2,8 @@
 
 mod cargo;
 #[cfg(test)]
+mod recorded_tests;
+#[cfg(test)]
 mod tests;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -10,6 +12,8 @@ use ob_check::changed::summary::Summary;
 use ob_check::changed::{
     ChangedPlan, Deps, Planner, Step, StepKind, configured_step, run_planned, say, words_of,
 };
+use ob_check::counts::Format;
+use ob_check::targets::{name, positionals, values};
 use ob_checkq::scope::{Rule, find_refusal};
 use ob_shellview::{Vocabulary, split_command};
 use serde_json::Value;
@@ -24,7 +28,75 @@ pub const PLANNER: Planner = Planner {
     other_linters: |_, _| Ok(Vec::new()),
     split: cargo::split,
     compiles: cargo::compiles,
+    targets,
+    counts,
+    heavy,
+    graph_build: None,
 };
+
+/// `cargo` flags whose value is the next word.
+const TARGET_VALUE_FLAGS: [&str; 6] = [
+    "--color",
+    "--config",
+    "--manifest-path",
+    "--target-dir",
+    "-Z",
+    "-C",
+];
+/// `cargo` subcommands that neither compile nor run tests.
+const LIGHT_CARGO: &[&str] = &[
+    "add",
+    "clean",
+    "deny",
+    "fetch",
+    "fmt",
+    "generate-lockfile",
+    "help",
+    "locate-project",
+    "machete",
+    "metadata",
+    "remove",
+    "search",
+    "sort",
+    "tree",
+    "update",
+    "version",
+];
+/// `cargo` flags before the subcommand whose value is the next word.
+const LIGHT_VALUE_FLAGS: &[&str] = &["--color", "--config", "-C", "-Z"];
+
+fn targets(program: &str, args: &[String]) -> Option<(String, Vec<String>)> {
+    (program == "cargo").then(|| {
+        let sub = positionals(args, &TARGET_VALUE_FLAGS)
+            .first()
+            .copied()
+            .unwrap_or_default();
+        let packages = values(args, &["-p", "--package"])
+            .filter_map(name)
+            .collect();
+
+        (format!("cargo {sub}"), packages)
+    })
+}
+
+fn counts(tool: &str) -> Option<&'static [Format]> {
+    match tool {
+        "cargo test" => Some(&[Format::Libtest, Format::Rustc]),
+        "cargo nextest" => Some(&[Format::Nextest, Format::Rustc]),
+        "cargo clippy" | "cargo build" | "cargo check" => Some(&[Format::Rustc]),
+        _ => None,
+    }
+}
+
+/// Whether `cargo` compiles or runs tests: anything but formatting, reading or editing manifests.
+fn heavy(program: &str, args: &[String]) -> Option<bool> {
+    (program == "cargo").then(|| {
+        positionals(args, LIGHT_VALUE_FLAGS)
+            .into_iter()
+            .find(|word| !word.contains('='))
+            .is_some_and(|sub| !LIGHT_CARGO.contains(&sub))
+    })
+}
 
 /// The `check-changed.cargo` entries by target; `false` is `None`.
 fn entries(settings: &Value) -> BTreeMap<String, Option<String>> {

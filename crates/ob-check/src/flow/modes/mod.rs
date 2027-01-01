@@ -21,7 +21,7 @@ use crate::changed::{
 };
 use crate::fails_on_base;
 use crate::flow_git::run_bounded;
-use crate::graph::{GraphBuild, OrderOptions, Steps, graph_build};
+use crate::graph::{GraphBuild, OrderOptions, Steps};
 use ob_git::GitCall;
 
 mod changed_run;
@@ -246,13 +246,20 @@ fn graph(
             "not inside a workspace. Either cd into one or pass --ws <name>",
         );
     };
+    let Some(walk) = sources
+        .planners
+        .iter()
+        .find_map(|planner| planner.graph_build)
+    else {
+        return refused(log, "no build tool here walks a project graph");
+    };
     let dir = env.root.join(".overbridge").join("tmp").join(&ws);
 
     if let Err(fault) = std::fs::create_dir_all(&dir) {
         return refused(log, &format!("cannot create {}: {fault}", dir.display()));
     }
-    let graph_file = dir.join(format!("nx-graph-{}.json", std::process::id()));
-    let affected_file = dir.join(format!("nx-graph-{}.json.affected", std::process::id()));
+    let graph_file = dir.join(format!("graph-{}.json", std::process::id()));
+    let affected_file = dir.join(format!("graph-{}.json.affected", std::process::id()));
     let build = GraphBuild {
         target: target.to_owned(),
         order: OrderOptions {
@@ -274,7 +281,7 @@ fn graph(
         log: RefCell::new(log),
     };
 
-    Exit::Code(graph_build(&build, &steps))
+    Exit::Code(walk(&build, &steps))
 }
 
 /// The strings of the object at `pointer`, by name.
