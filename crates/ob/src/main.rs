@@ -1091,7 +1091,9 @@ fn work(args: &[std::ffi::OsString]) -> Option<i32> {
             &env,
             &words,
             (&server, providers::CI.runs),
-            (providers::PROVIDERS, &|filed| follow_up(filed)),
+            (providers::PROVIDERS, providers::REVIEWERS, &|filed| {
+                follow_up(filed)
+            }),
             &mut ob_work::Io {
                 now_ms,
                 out: &mut stdout,

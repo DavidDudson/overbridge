@@ -31,6 +31,7 @@ paths:
 - Keep `serde_json`'s `preserve_order` on workspace-wide: config key order depends on it.
 - `ob-check` is layer 6, `ob` layer 9; nothing depends on `ob`. A crate may depend only on strictly lower layers.
 - `ob-check` flow stays in step with the queue contract: `flow` prints through `log` and `out`, never directly. A new `check` mode is validated in `args_mode.rs` and run in `flow/modes.rs`.
+- Plug a mob-review reviewer outside the panel in through `ob_review::LocalReviewer` or `CommentReviewer`, implemented in an `ob-provider-*-run` crate that `ob` links (`providers::REVIEWERS`). `ob-review` names no bot.
 - `ob-prlist` is the one place review bots are recognised and classified (`reviewers.rs`; `coderabbit.rs`, `classify`): in a crate that depends on `ob-prlist`, match a reviewer's login or check name only through `Bot`. CodeRabbit stays advisory: keep its checks out of the CI rollup, and read its state only through `classify`.
 - Share pure PR-list logic (hints, gates, notification verdict) in `ob-prlist`. Do not copy it into `ob-cli`, `ob-gh` or `obd`.
 - Keep the worklist class logic in step with `ob-check`'s `record.rs` until they share a crate.

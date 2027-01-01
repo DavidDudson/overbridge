@@ -148,6 +148,8 @@ ob-provider-github-actions-run = 5
 ob-provider-jira = 2
 ob-provider-copilot = 2
 ob-provider-coderabbit = 2
+ob-provider-coderabbit-run = 6
+ob-provider-copilot-run = 6
 ob-provider-git-hooks = 2
 obd = 7
 obd-client = 8
@@ -163,9 +165,9 @@ roots = ["ob", "obd", "ob-hook", "ob-gui"]
 [provider-names]
 github = 1471
 jira = 552
-copilot = 163
-coderabbit = 285
-typescript = 148
+copilot = 112
+coderabbit = 183
+typescript = 144
 nx = 629
 cargo = 524
 

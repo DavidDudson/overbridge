@@ -3,6 +3,7 @@
 use ob_lang::Languages;
 use ob_provider::Registry;
 use ob_watch::CiProvider;
+use ob_work::Reviewers;
 
 pub const PROVIDERS: Registry = Registry::new(&[
     ob_provider_rust::PROVIDER,
@@ -27,6 +28,12 @@ pub const DIFF: Languages = Languages::new(&[
 ]);
 
 pub const CI: CiProvider = ob_provider_github_actions_run::CI;
+
+/// The reviewers outside the panel, in the order output follows.
+pub const REVIEWERS: Reviewers = Reviewers {
+    comments: &[ob_provider_copilot_run::REVIEWER],
+    local: &[ob_provider_coderabbit_run::REVIEWER],
+};
 
 #[cfg(test)]
 mod tests {

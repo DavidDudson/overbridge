@@ -7,12 +7,8 @@ use std::time::Duration;
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 
-use super::coderabbit::{
-    Mode, Run, auth_problem, outcome_of, review_args, severity_of, unavailable,
-};
-use super::coderabbit_run::{
-    Exec, Host, Scope, Settings, exec_in, review, scope_of, settings_of, summary,
-};
+use super::run::{Exec, Host, Scope, Settings, exec_in, review, scope_of, settings_of, summary};
+use super::stream::{Mode, Run, auth_problem, outcome_of, review_args, severity_of, unavailable};
 
 fn golden() -> Value {
     let path = format!(
