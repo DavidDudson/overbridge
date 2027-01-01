@@ -216,11 +216,13 @@ pub(crate) async fn answer(
     };
     let inner = &handle.inner;
 
-    if !is_name(&ws) || !spawn_run::exists(&inner.root, &ws) {
-        return Some(Reply::json(
-            404,
-            &json!({ "error": format!("no workspace {ws}") }),
-        ));
+    let refused = if is_name(&ws) {
+        spawn_run::missing(&inner.root, &ws)
+    } else {
+        Some((404, format!("no workspace {ws}")))
+    };
+    if let Some((status, why)) = refused {
+        return Some(Reply::json(status, &json!({ "error": why })));
     }
     // a forced refresh goes past a pause once, to learn whether the limit is still on
     let force = flag(query, "force") && inner.gate.allow_forced();

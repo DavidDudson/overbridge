@@ -472,10 +472,7 @@ impl WatchStore for Port<'_> {
         WatchConfig::from_json(&self.facts.watch)
     }
     fn state(&self) -> State {
-        read_json(&self.state_file())
-            .ok()
-            .flatten()
-            .unwrap_or_else(State::default)
+        crate::state_read::typed(&self.run.meta).unwrap_or_default()
     }
     fn update(&mut self, change: &mut dyn FnMut(&mut State)) {
         let done = update_json(

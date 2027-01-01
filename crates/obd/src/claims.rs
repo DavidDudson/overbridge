@@ -32,11 +32,11 @@ fn claim_prs(pr: u64, branch: Option<&str>, stacks: &[Stack]) -> BTreeSet<u64> {
 
 /// Every claimed PR of every workspace that is not iceboxed, by the `owner/name` of its repo.
 ///
-/// A repo that is not registered, a state that cannot be read and a catalog that fails read as
-/// nothing.
+/// A repo that is not registered and a catalog that fails read as nothing. A damaged state gives
+/// none.
 #[must_use]
-pub(crate) fn claimed_by_repo(root: &Path, meta: &Path) -> ClaimedMap {
-    let state = crate::state_read::typed(meta).unwrap_or_default();
+pub(crate) fn claimed_by_repo(root: &Path, meta: &Path) -> Option<ClaimedMap> {
+    let state = crate::state_read::known(meta)?;
     let slugs: BTreeMap<String, String> = ob_config::registry(root).into_iter().collect();
     let mut catalogs: BTreeMap<String, Vec<Stack>> = BTreeMap::new();
     let mut out = ClaimedMap::new();
@@ -57,12 +57,12 @@ pub(crate) fn claimed_by_repo(root: &Path, meta: &Path) -> ClaimedMap {
         }
     }
 
-    out
+    Some(out)
 }
 
 /// Reads the claims at most once per `ttl_ms`, whatever the repo asked for.
 pub(crate) struct ClaimedCache {
-    load: Box<dyn Fn() -> ClaimedMap + Send + Sync>,
+    load: Box<dyn Fn() -> Option<ClaimedMap> + Send + Sync>,
     now: Arc<dyn Fn() -> u64 + Send + Sync>,
     ttl_ms: u64,
     held: Mutex<Option<(u64, ClaimedMap)>>,
@@ -80,7 +80,7 @@ impl ClaimedCache {
     /// `now` is in ms.
     #[must_use]
     pub(crate) fn new(
-        load: impl Fn() -> ClaimedMap + Send + Sync + 'static,
+        load: impl Fn() -> Option<ClaimedMap> + Send + Sync + 'static,
         now: Arc<dyn Fn() -> u64 + Send + Sync>,
         ttl_ms: u64,
     ) -> Self {
@@ -104,7 +104,9 @@ impl ClaimedCache {
             .as_ref()
             .is_some_and(|(at, _)| now.saturating_sub(*at) < self.ttl_ms);
         if !fresh {
-            *held = Some((now, (self.load)()));
+            // an unreadable state keeps the last claims read
+            let read = (self.load)().or_else(|| held.take().map(|(_, all)| all));
+            *held = Some((now, read.unwrap_or_default()));
         }
 
         held.as_ref()
@@ -185,8 +187,8 @@ mod tests {
         let aged = Arc::clone(&clock);
         let cache = ClaimedCache::new(
             move || {
-                counted.fetch_add(1, Ordering::SeqCst);
-                ClaimedMap::from([("o/r".to_owned(), BTreeSet::from([3, 1]))])
+                let nth = counted.fetch_add(1, Ordering::SeqCst);
+                (nth < 2).then(|| ClaimedMap::from([("o/r".to_owned(), BTreeSet::from([3, 1]))]))
             },
             Arc::new(move || aged.load(Ordering::SeqCst)),
             CLAIMED_TTL_MS,
@@ -198,5 +200,12 @@ mod tests {
         clock.store(CLAIMED_TTL_MS, Ordering::SeqCst);
         assert_eq!(cache.of("o/r"), vec![1, 3]);
         assert_eq!(reads.load(Ordering::SeqCst), 2);
+        clock.store(2 * CLAIMED_TTL_MS, Ordering::SeqCst);
+        assert_eq!(
+            cache.of("o/r"),
+            vec![1, 3],
+            "an unreadable state keeps the claims"
+        );
+        assert_eq!(reads.load(Ordering::SeqCst), 3);
     }
 }

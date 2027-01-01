@@ -28,6 +28,18 @@ pub(crate) fn reported(meta: &Path) -> Option<Value> {
         .flatten()
 }
 
+/// The typed state for a caller that must tell no claims from unreadable ones: a missing file is
+/// an empty state, a damaged one is none and is logged.
+pub(crate) fn known(meta: &Path) -> Option<State> {
+    let Some(found) = value(meta).inspect_err(|error| report(error)).ok()? else {
+        return Some(State::default());
+    };
+
+    serde_json::from_value(found)
+        .inspect_err(|error| report(error))
+        .ok()
+}
+
 /// The typed state, with damage logged.
 pub(crate) fn typed(meta: &Path) -> Option<State> {
     serde_json::from_value(reported(meta)?)
