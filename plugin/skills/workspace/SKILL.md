@@ -57,7 +57,6 @@ Name new branches in short kebab-case with a type prefix (`feat/saved-filters`, 
 These commands cover what the guard would otherwise block. Each acts for this workspace only and is logged.
 
 ```sh
-overbridge override ls <ws>                 # the agent-risk settings of a workspace; set and reset are the user's alone
 overbridge repo unlock [repo]               # git says index.lock exists and none of your gits runs: removes that one file once it is 60 s old
 overbridge scratch-tree <repo> <rev>        # a detached worktree to measure or compare a rev; prints its path. `ls`, `rm <path>`; removed with the workspace
 ```
