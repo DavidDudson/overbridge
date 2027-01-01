@@ -1,0 +1,79 @@
+//! The GUI windows connected to this daemon. Each window's `/events` stream holds a lease, so a window that
+//! quits, crashes or is killed lets go of it the same way.
+
+use std::time::Duration;
+
+use tokio::sync::watch;
+
+pub use ob_proto::identity::WINDOW_HEADER as HEADER;
+
+/// How long no window may be connected before the last one counts as closed, so a reconnect is not a close.
+pub const GRACE: Duration = Duration::from_secs(5);
+
+#[derive(Debug, Clone, Default)]
+pub struct Windows(watch::Sender<usize>);
+
+/// One connected window.
+#[derive(Debug)]
+pub struct Lease(watch::Sender<usize>);
+
+impl Drop for Lease {
+    fn drop(&mut self) {
+        self.0.send_modify(|open| *open = open.saturating_sub(1));
+    }
+}
+
+impl Windows {
+    #[must_use]
+    pub fn open(&self) -> Lease {
+        self.0.send_modify(|open| *open = open.saturating_add(1));
+
+        Lease(self.0.clone())
+    }
+
+    /// Resolves once a window is connected.
+    pub async fn opened(&self) {
+        let mut seen = self.0.subscribe();
+        // the sender lives in `self`, so the wait cannot fail
+        drop(seen.wait_for(|open| *open > 0).await);
+    }
+
+    /// Resolves once a window was connected and none has been for `grace`. Never, without a window.
+    pub async fn all_closed(&self, grace: Duration) {
+        let mut seen = self.0.subscribe();
+        loop {
+            self.opened().await;
+            drop(seen.wait_for(|open| *open == 0).await);
+            if tokio::time::timeout(grace, self.opened()).await.is_err() {
+                return;
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test(start_paused = true)]
+    async fn only_a_window_that_stays_gone_counts_as_closed() {
+        let windows = Windows::default();
+        let mut closed = std::pin::pin!(windows.all_closed(GRACE));
+        let mut waits = async |for_secs| {
+            tokio::time::timeout(Duration::from_secs(for_secs), &mut closed)
+                .await
+                .is_ok()
+        };
+
+        assert!(!waits(60).await, "no window was ever open");
+        let (first, second) = (windows.open(), windows.open());
+        drop(first);
+        assert!(!waits(60).await, "one window is still open");
+        drop(second);
+        assert!(!waits(1).await, "inside the grace");
+        let again = windows.open();
+        assert!(!waits(60).await, "it reconnected");
+        drop(again);
+        assert!(waits(6).await);
+    }
+}

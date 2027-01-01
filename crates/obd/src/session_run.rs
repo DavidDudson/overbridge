@@ -22,12 +22,13 @@ use ob_inbox::Notice;
 use ob_inbox::store::push;
 use ob_launch::Supervised;
 use ob_proto::gui::Restore;
+use ob_proto::identity::{BuildId, should_replace};
 use ob_proto::state::Workspace;
 use ob_pty::holder::Listed;
 use ob_pty::policy::{AfterExit, ExitFacts, after_agent_exit, launch_args, restart_after};
 use ob_pty::supervise::{
-    Launcher, RelaunchRequest, clear_launcher, now_ms, relaunch_extra, take_relaunch_request,
-    write_launcher,
+    Launcher, RelaunchRequest, SessionMode, clear_launcher, now_ms, relaunch_extra,
+    take_relaunch_request, write_launcher,
 };
 use ob_pty::{Event, ExitInfo, Host, NativePty, Session, Signal, Spawned, error};
 use ob_ws::LaunchRole;
@@ -69,6 +70,8 @@ pub struct SessionHandle {
     holders: Option<PathBuf>,
     /// Reads the workspace's launch settings again before a relaunch.
     rebuild: Option<Rebuild>,
+    /// This daemon's build; a holder older than it is relaunched.
+    build: Option<BuildId>,
     /// Some while the holders of a previous obd are being taken over.
     restore: Arc<watch::Sender<Option<Restore>>>,
 }
@@ -93,6 +96,7 @@ impl SessionHandle {
             owed: Arc::default(),
             holders: None,
             rebuild: None,
+            build: None,
             restore: Arc::default(),
         }
     }
@@ -140,6 +144,14 @@ impl SessionHandle {
     #[must_use]
     pub fn with_rebuild(mut self, rebuild: Rebuild) -> Self {
         self.rebuild = Some(rebuild);
+
+        self
+    }
+
+    /// Relaunch the terminals a holder of an older build than `build` keeps.
+    #[must_use]
+    pub fn with_build(mut self, build: BuildId) -> Self {
+        self.build = Some(build);
 
         self
     }
@@ -196,15 +208,25 @@ impl SessionHandle {
         };
         let mut taken = 0_usize;
         for (index, holder) in held.iter().enumerate() {
-            if ob_pty::holder::adopt(dir, holder)
-                .is_some_and(|spawned| self.take_over(dir, holder.id(), spawned))
-            {
+            if self.restore_one(dir, holder) {
                 taken = taken.saturating_add(1);
             }
             let next = index.saturating_add(1);
             self.restore
                 .send_replace((next < held.len()).then(|| progress(held, next)));
             step();
+        }
+
+        taken
+    }
+
+    fn restore_one(&self, dir: &Path, holder: &Listed) -> bool {
+        // read before the adopt: a holder that has left takes its record with it
+        let stale = self.stale(dir, holder);
+        let taken = ob_pty::holder::adopt(dir, holder)
+            .is_some_and(|spawned| self.take_over(dir, holder.id(), spawned));
+        if taken && stale {
+            self.replace(dir, holder.id());
         }
 
         taken
@@ -237,6 +259,111 @@ impl SessionHandle {
         }
 
         true
+    }
+
+    /// Whether `holder` runs an older build; one that recorded none predates the record.
+    fn stale(&self, dir: &Path, holder: &Listed) -> bool {
+        self.build.as_ref().is_some_and(|own| {
+            crate::holder_run::build_of(dir, holder.stem())
+                .is_none_or(|held| should_replace(own, &held))
+        })
+    }
+
+    /// Put a taken-over session of an older build on this one: an agent once its turn is over, an unsupervised
+    /// terminal at once unless it runs something.
+    fn replace(&self, dir: &Path, id: &str) {
+        let Some(sup) = crate::holder_run::read_body(dir, id).and_then(|body| body.supervise)
+        else {
+            return self.end_idle(id);
+        };
+        if ob_pty::supervise::relaunch_request_path(&sup.meta, &sup.ws).exists() {
+            return;
+        }
+        let request = RelaunchRequest {
+            session: SessionMode::Continue,
+            prompt: String::new(),
+            requested_at_ms: now_ms(),
+            when_idle: true,
+        };
+        if let Err(err) = ob_pty::supervise::write_relaunch_request(&sup.meta, &sup.ws, &request) {
+            tracing::warn!(session = %id, error = %err, "the agent stays on its old build");
+        }
+    }
+
+    /// Kill terminal `id` unless it runs something.
+    fn end_idle(&self, id: &str) {
+        let Ok(session) = self.host.get(id) else {
+            return;
+        };
+        if session.pid().is_some_and(|pid| !has_children(pid)) {
+            drop(session.signal(Signal::Kill));
+        }
+    }
+
+    /// Stop every session, keeping how each supervised one started so [`SessionHandle::resume_parked`] brings it
+    /// back. No turn is settled: what an agent still owes is resumed with it.
+    pub async fn park_all(&self) {
+        let ids: Vec<String> = self
+            .supervised
+            .lock()
+            .map_or_default(|mut held| std::mem::take(&mut *held).into_iter().collect());
+        if let Some(dir) = &self.holders {
+            for body in ids
+                .iter()
+                .filter_map(|id| crate::holder_run::read_body(dir, id))
+            {
+                crate::holder_run::write_body(&parked_dir(dir), &body);
+            }
+        }
+        for signal in [Signal::Term, Signal::Kill] {
+            self.host.stop_all(signal);
+            if tokio::time::timeout(PARK_WAIT, self.quiet()).await.is_ok() {
+                return;
+            }
+        }
+    }
+
+    /// Returns once no session runs.
+    async fn quiet(&self) {
+        while self.host.busy() {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    }
+
+    /// Start again, on their conversations, the agents [`SessionHandle::park_all`] stopped.
+    pub async fn resume_parked(&self) {
+        let Some(dir) = self.holders.as_deref().map(parked_dir) else {
+            return;
+        };
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            return;
+        };
+        let ids: Vec<String> = entries
+            .flatten()
+            .filter_map(|entry| {
+                let name = entry.file_name().into_string().ok()?;
+                name.strip_suffix(".body").map(str::to_owned)
+            })
+            .collect();
+        for id in ids {
+            let body = crate::holder_run::read_body(&dir, &id);
+            crate::holder_run::remove_body(&dir, &id);
+            let Some(mut body) = body else { continue };
+            let Some(mut sup) = body.supervise.clone() else {
+                continue;
+            };
+            if self.running(&id) || kept_down(&sup.meta, &sup.ws) {
+                continue;
+            }
+            self.clear(&id);
+            refresh(self, &mut body, &mut sup).await;
+            sup.extra = vec![ob_pty::policy::CONTINUE_FLAG.to_owned()];
+            body.supervise = Some(sup);
+            let reply = start(self, &body);
+            if reply.status != 200 {
+                tracing::warn!(session = %id, reply = %reply.body, "the agent did not come back");
+            }
+        }
     }
 
     /// Whether session `id` exists and still runs.
@@ -319,6 +446,20 @@ impl SessionHandle {
     pub fn stop_all(&self) {
         self.host.stop_all(Signal::Term);
     }
+}
+
+/// How long a parked session has to exit on each signal.
+const PARK_WAIT: Duration = Duration::from_secs(5);
+
+fn parked_dir(holders: &Path) -> PathBuf {
+    holders.join("parked")
+}
+
+/// Whether the terminal's program runs something; an unreadable process table counts as busy.
+fn has_children(pid: u32) -> bool {
+    ob_proc::read::ProcFs::system()
+        .and_then(|fs| fs.list_proc_info(&[], false))
+        .is_none_or(|procs| procs.iter().any(|proc| proc.ppid == pid))
 }
 
 /// The progress with the first `done` of `held` taken over. Only agent sessions count.
@@ -912,10 +1053,13 @@ fn with_session(
 }
 
 fn spawn(handle: &SessionHandle, bytes: &[u8]) -> Reply {
-    let body: SpawnBody = match json_body(bytes) {
-        Ok(right) => right,
-        Err(reply) => return reply,
-    };
+    match json_body(bytes) {
+        Ok(body) => start(handle, &body),
+        Err(reply) => reply,
+    }
+}
+
+fn start(handle: &SessionHandle, body: &SpawnBody) -> Reply {
     if !crate::session_route::valid_id(&body.id) {
         return error(400, "bad session id");
     }
@@ -939,7 +1083,7 @@ fn spawn(handle: &SessionHandle, bytes: &[u8]) -> Reply {
             ));
         }
         if let Some(dir) = &handle.holders {
-            crate::holder_run::write_body(dir, &body);
+            crate::holder_run::write_body(dir, body);
         }
         handle.supervising(&body.id, &sup);
         tokio::spawn(supervise(handle.clone(), body.clone(), sup));
@@ -1005,7 +1149,6 @@ impl Body for AttachStream {
 
 #[cfg(test)]
 mod tests {
-    use ob_pty::supervise::SessionMode;
     use rstest::rstest;
 
     use super::*;
@@ -1302,6 +1445,51 @@ mod tests {
             (ended, handle.running("w"), handle.watched("w")),
             (true, false, false)
         );
+    }
+
+    #[tokio::test]
+    async fn a_parked_agent_comes_back_on_its_conversation() {
+        let dir = tempfile::tempdir().unwrap();
+        let meta = dir.path().join("meta");
+        let out = dir.path().join("runs");
+        let mut handle = SessionHandle::native();
+        handle.holders = Some(crate::holder_run::holders_dir(&meta));
+        let script = format!("echo \"$@\" >> {}; cat", out.display());
+        let body = spawn_body("w", &script, dir.path(), Some(&meta));
+        assert_eq!(answer(&handle, &Call::Spawn, body.as_bytes()).status, 200);
+        wait_for_lines(&out, 1).await;
+
+        handle.park_all().await;
+        let parked = (handle.running("w"), handle.busy());
+        handle.resume_parked().await;
+        wait_for_lines(&out, 2).await;
+        handle.stop_all();
+
+        assert_eq!(parked, (false, false));
+        let runs = std::fs::read_to_string(&out).unwrap();
+        assert_eq!(runs.lines().collect::<Vec<_>>(), ["", "--continue"]);
+    }
+
+    #[rstest]
+    #[case::older(Some(r#"{"version":"1.0.0","buildTime":1.0}"#), true)]
+    #[case::same(Some(r#"{"version":"1.0.0","buildTime":2.0}"#), false)]
+    #[case::unrecorded(None, true)]
+    fn only_a_holder_of_an_older_build_is_stale(#[case] record: Option<&str>, #[case] want: bool) {
+        let meta = tempfile::tempdir().unwrap();
+        let dir = crate::holder_run::holders_dir(meta.path());
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("agent-w.id"), "agent-w").unwrap();
+        if let Some(record) = record {
+            std::fs::write(ob_pty::holder::version_path(&dir, "agent-w"), record).unwrap();
+        }
+        let handle = SessionHandle::native().with_build(BuildId {
+            version: "1.0.0".into(),
+            build_time: Some(2.0),
+        });
+
+        let held = ob_pty::holder::listed(&dir);
+
+        assert_eq!(handle.stale(&dir, &held[0]), want);
     }
 
     async fn stop_and_wait(handle: &SessionHandle) {

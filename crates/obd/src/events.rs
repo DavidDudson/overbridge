@@ -6,6 +6,7 @@
 //! the snapshot alone. A subscriber that falls behind is dropped and the hub forgets what it kept,
 //! so its reconnect always ends in a `resync`.
 
+use crate::window::Lease;
 use std::collections::{BTreeMap, VecDeque};
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
@@ -173,7 +174,7 @@ impl Events {
         // weak, so the hub dropping its sender is what ends the stream, not this task
         let beat = tx.downgrade();
         tokio::spawn(beat_heartbeats(beat, heartbeat));
-        EventStream { rx }
+        EventStream { rx, lease: None }
     }
 
     /// Send `key` changed to every subscriber under the next seq. A closed stream is dropped; one
@@ -228,9 +229,19 @@ impl Events {
 #[derive(Debug)]
 pub struct EventStream {
     rx: mpsc::Receiver<Bytes>,
+    /// Held while a GUI window reads this stream.
+    lease: Option<Lease>,
 }
 
 impl EventStream {
+    /// Let go of `lease` when the client leaves.
+    #[must_use]
+    pub fn with_lease(mut self, lease: Option<Lease>) -> Self {
+        self.lease = lease;
+
+        self
+    }
+
     /// The next frame, or none once the stream has ended.
     pub async fn next(&mut self) -> Option<Bytes> {
         self.rx.recv().await

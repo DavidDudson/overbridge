@@ -201,7 +201,9 @@ async fn main() -> anyhow::Result<ExitCode> {
     let old_panes = tokio::spawn(obd::tmux_run::stop_old(obd::files::meta_dir(&cfg.root)));
 
     let sessions = session_handle(&cfg.root);
-    let sessions = sessions.with_rebuild(obd::rebuilder(&cfg.root));
+    let sessions = sessions
+        .with_rebuild(obd::rebuilder(&cfg.root))
+        .with_build(cfg.id.clone());
     // listed before the socket answers, so no request can start an agent beside one a holder still runs
     let held = sessions.begin_restore();
     daemon.core().set_sessions(sessions);
