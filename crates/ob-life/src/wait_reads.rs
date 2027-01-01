@@ -69,7 +69,7 @@ fn cpu_samples(ctx: &Ctx<'_>) -> Vec<(u64, f64)> {
 }
 
 fn gap_ms(ctx: &Ctx<'_>) -> u64 {
-    let seconds = ob_cli::load_root_layers(&ctx.env.root.join("config.yml"))
+    let seconds = ob_cli::load_root_layers(&ctx.env.root.join("config.yml"), ctx.env.vocabulary)
         .ok()
         .and_then(|layers| {
             layers

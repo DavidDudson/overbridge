@@ -242,6 +242,7 @@ mod tests {
             root: PathBuf::from("/nonexistent"),
             cwd: PathBuf::from("/nonexistent"),
             name: None,
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let exit = run(
@@ -337,6 +338,7 @@ mod tests {
             root: root.path().to_path_buf(),
             cwd: root.path().to_path_buf(),
             name: Some("ws1".to_owned()),
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
         std::fs::create_dir_all(env.meta()).unwrap();
         std::fs::write(
@@ -357,6 +359,7 @@ mod tests {
             root: root.path().to_path_buf(),
             cwd: root.path().to_path_buf(),
             name: Some("ws1".to_owned()),
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
         std::fs::create_dir_all(env.meta()).unwrap();
         std::fs::write(

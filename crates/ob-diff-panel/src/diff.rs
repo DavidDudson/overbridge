@@ -176,6 +176,7 @@ mod tests {
             root: dir.path().to_path_buf(),
             cwd: dir.path().join("w/app"),
             name: Some("w".to_owned()),
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
 
         std::fs::create_dir_all(env.meta()).expect("meta");
@@ -330,6 +331,7 @@ mod tests {
             root: "/r".into(),
             cwd: "/r/w/app".into(),
             name: None,
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
 
         assert_eq!(absolute(&env, path).as_deref(), Some(want));

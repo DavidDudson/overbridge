@@ -17,7 +17,10 @@ use super::{BENEATH, Shell};
 
 /// Its rows are direct children, so the key change under the cursor is row `lines + at + 2`.
 pub(super) fn review_brief(this: &mut Shell, cx: &Context<'_, Shell>) -> Option<AnyElement> {
-    let brief = this.tabs.held().brief()?;
+    let brief = this
+        .tabs
+        .held()
+        .brief(crate::providers::PROVIDERS.vocabulary())?;
     let folded = this.reviews.brief_folded;
     let gap = px(f32::from(space::S8));
     let mark = if folded { "\u{25b8}" } else { "\u{25be}" };

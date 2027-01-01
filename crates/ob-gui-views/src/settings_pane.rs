@@ -14,7 +14,7 @@ use crate::fetch::Fetch;
 use crate::key::{ViewKey, plain};
 use crate::settings_buttons::{self, BUTTON_LAYOUT, ButtonItem, Change};
 use crate::settings_pages::{
-    Control, FIRST_PAGE, Page, REPOS_PAGE, SETTINGS_PAGES, STATE_ROWS, Setting,
+    Control, FIRST_PAGE, MODS_OFF, Page, REPOS_PAGE, SETTINGS_PAGES, STATE_ROWS, Setting,
 };
 use crate::settings_repos::{Duplicate, RepoEdits, RepoRow};
 use crate::slot::Slot;
@@ -49,6 +49,16 @@ impl Origin {
     pub const fn locked(self) -> bool {
         matches!(self, Self::Config(_) | Self::Env)
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ModItem {
+    pub name: String,
+    /// Ships with overbridge, rather than installed in the mods folder.
+    pub bundled: bool,
+    pub on: bool,
+    /// The workspaces whose running agent does not yet match the saved choice.
+    pub pending: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -748,6 +758,7 @@ impl SettingsPane {
                         | Control::Patterns { .. }
                         | Control::States
                         | Control::Buttons
+                        | Control::Mods
                         | Control::Hook { .. } => None,
                     };
                     let edited = |key| self.edits.contains_key(&spelled(repo, key));
@@ -870,7 +881,8 @@ impl SettingsPane {
                         | Control::List
                         | Control::Patterns { .. }
                         | Control::States
-                        | Control::Buttons => None,
+                        | Control::Buttons
+                        | Control::Mods => None,
                     },
                     replaces: overridden.then(|| text_of(&self.value(None, setting.key))),
                     differs: self.differs(setting.key),
@@ -1054,6 +1066,37 @@ impl SettingsPane {
     #[must_use]
     pub fn button_items(&self) -> Vec<ButtonItem> {
         settings_buttons::items(self.configured_buttons(), &self.button_layout())
+    }
+
+    /// Each mod a workspace can load, on unless the list holds its name.
+    #[must_use]
+    pub fn mod_items(&self) -> Vec<ModItem> {
+        let off = entries(&self.value(None, MODS_OFF));
+
+        self.read.model().map_or_else(Vec::new, |model| {
+            model
+                .mods
+                .iter()
+                .map(|found| ModItem {
+                    name: found.name.clone(),
+                    bundled: found.bundled,
+                    on: !off.iter().any(|name| *name == found.name.as_str()),
+                    pending: found.pending.clone(),
+                })
+                .collect()
+        })
+    }
+
+    pub fn toggle_mod(&mut self, name: &str) {
+        let mut off = entries(&self.value(None, MODS_OFF));
+        let held = off.len();
+
+        off.retain(|listed| *listed != name);
+        if off.len() == held {
+            off.push(Value::from(name));
+        }
+
+        self.put(spelled(None, MODS_OFF), Some(Value::Array(off)));
     }
 
     pub fn toggle_button(&mut self, id: &str) {
@@ -1648,6 +1691,24 @@ mod tests {
         pane.refresh(&Body(body));
 
         pane
+    }
+
+    #[test]
+    fn a_mod_switched_off_is_saved_by_name_and_switched_on_again() {
+        let mut pane = SettingsPane::default();
+        let body = json!({"file": "/r/config.yml", "repos": [], "settings": [
+            row("mods-off", r#"["lint"]"#, "app", None),
+        ], "mods": [{"name": "panel"}, {"name": "lint", "bundled": true}]});
+        pane.refresh(&Body(body));
+        let on = |pane: &SettingsPane| -> Vec<bool> {
+            pane.mod_items().iter().map(|item| item.on).collect()
+        };
+
+        assert_eq!(on(&pane), [true, false]);
+        pane.toggle_mod("panel");
+        assert_eq!(on(&pane), [false, false]);
+        pane.toggle_mod("lint");
+        assert_eq!(on(&pane), [false, true]);
     }
 
     #[test]

@@ -415,6 +415,7 @@ fn post_pr(ctx: &mut Ctx<'_>, name: &str, found: &[Found]) {
             root: &ctx.env.root,
             worktree: &tree,
             own: &own,
+            vocabulary: ctx.env.vocabulary,
         };
         let context = HookContext {
             ws: name,

@@ -55,24 +55,23 @@ impl<'a> Against<'a> {
 }
 
 /// Sample `procs` now, measured against `previous` (CPU shares need an earlier sample to average over).
-#[must_use]
+///
+/// # Errors
+/// `state.json` is damaged, so no process can be told apart from one whose workspace is gone.
 pub fn sample(
     root: &Path,
     meta: &Path,
     procs: &[ProcInfo],
     now_ms: f64,
     Against { previous, gpu }: Against<'_>,
-) -> usage::Snapshot {
+) -> Result<usage::Snapshot, StateError> {
     let previous = previous.filter(|item| now_ms - item.at < COMPARABLE_MS);
     let root_text = root.to_string_lossy();
-    let known = known_workspaces(meta).unwrap_or_else(|err| {
-        tracing::warn!(error = %err, "usage: no workspace is known");
-        HashSet::new()
-    });
+    let known = known_workspaces(meta)?;
     let subagents =
         |ws: &str| subagents::list(&meta.join("agent").join(format!("{ws}.sub")), now_ms);
 
-    usage::snapshot(&usage::Input {
+    Ok(usage::snapshot(&usage::Input {
         procs,
         root: &root_text,
         server_pid: server_pid(meta),
@@ -82,7 +81,7 @@ pub fn sample(
         previous,
         gpu,
         now: now_ms,
-    })
+    }))
 }
 
 #[cfg(test)]
@@ -123,6 +122,10 @@ mod tests {
             assert_eq!(
                 known_workspaces(dir.path()).map_err(|err| err.to_string()),
                 Err(want.to_owned()),
+                "{bad}"
+            );
+            assert!(
+                sample(dir.path(), dir.path(), &[], 0.0, Against::default()).is_err(),
                 "{bad}"
             );
         }

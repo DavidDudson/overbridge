@@ -34,6 +34,7 @@ url.workspace = true
 
 
 [dev-dependencies]
+ob-provider-all = { path = "../ob-provider-all" }
 pretty_assertions.workspace = true
 rstest.workspace = true
 tempfile.workspace = true

@@ -14,11 +14,11 @@ use ob_proto::history::ReclaimRecord;
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 
-const PROVIDERS: ob_provider::Registry = ob_provider::Registry::new(&[
+const PROVIDERS: ob_provider::Registry = ob_provider::registry![
     ob_provider_rust::PROVIDER,
     ob_provider_nx::PROVIDER,
     ob_provider_typescript::PROVIDER,
-]);
+];
 
 type Log = Rc<RefCell<Vec<String>>>;
 

@@ -35,6 +35,10 @@ pub enum Block {
     Error {
         text: String,
     },
+    /// What happened to the conversation itself.
+    Note {
+        text: &'static str,
+    },
 }
 
 #[derive(Debug, Clone, Default)]
@@ -103,7 +107,18 @@ impl Transcript {
                 tool.changed = changed.or(tool.changed);
                 tool.millis = millis.or(tool.millis);
             })?,
+            ChatEvent::Cleared => {
+                self.blocks.clear();
+                self.revisions.clear();
+                self.push(Block::Note {
+                    text: "Conversation cleared",
+                })
+            }
+            ChatEvent::Compacted => self.push(Block::Note {
+                text: "Conversation compacted",
+            }),
             ChatEvent::Session { .. }
+            | ChatEvent::Commands { .. }
             | ChatEvent::PermissionRequest { .. }
             | ChatEvent::Question { .. }
             | ChatEvent::RequestClosed { .. }
@@ -185,7 +200,8 @@ fn find_path(blocks: &[Block], id: &str) -> Option<Vec<usize>> {
             Block::User { .. }
             | Block::Assistant { .. }
             | Block::Thinking { .. }
-            | Block::Error { .. } => None,
+            | Block::Error { .. }
+            | Block::Note { .. } => None,
         })
 }
 
@@ -219,6 +235,21 @@ mod tests {
             id: id.to_owned(),
             text: text.to_owned(),
         }
+    }
+
+    #[test]
+    fn clearing_drops_what_came_before_and_says_so() {
+        let mut transcript = Transcript::new();
+        for event in [assistant("a", "old"), ChatEvent::Cleared] {
+            transcript.apply(event);
+        }
+
+        assert_eq!(
+            transcript.blocks(),
+            [Block::Note {
+                text: "Conversation cleared"
+            }]
+        );
     }
 
     fn start(id: &str, parent: Option<&str>) -> ChatEvent {

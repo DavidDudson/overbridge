@@ -52,8 +52,9 @@ pub use ob_fs::liveness::{
     AgentDetail, agent_detail, agent_state, agent_state_path, at_rest, turn_over,
 };
 pub use plugins::{
-    BUNDLED_MODS_MARKETPLACE, MODS_MARKETPLACE, PluginSettings, PluginSources,
-    bundled_mods_settings, mods_dir, mods_settings, plugin_settings, workspace_plugin_settings,
+    BUNDLED_MODS_MARKETPLACE, MODS_MARKETPLACE, ModName, PluginSettings, PluginSources,
+    bundled_mods_settings, launched_off, mod_names, mods_dir, mods_off, mods_settings,
+    plugin_settings, record_launched_off, workspace_plugin_settings,
 };
 pub use precommit::{Git, pre_commit_replacement, with_base};
 pub use problems::{

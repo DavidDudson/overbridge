@@ -100,6 +100,7 @@ fn root() -> Fallible<(tempfile::TempDir, Env)> {
         cwd: root.clone(),
         root: root.canonicalize()?,
         name: None,
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
 
     Ok((dir, env))

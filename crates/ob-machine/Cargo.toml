@@ -13,6 +13,7 @@ publish.workspace = true
 name = "ob_machine"
 
 [dependencies]
+ob-shellview = { path = "../ob-shellview" }
 ob-provider = { path = "../ob-provider" }
 ob-automation = { path = "../ob-automation" }
 ob-config = { path = "../ob-config" }
@@ -31,6 +32,7 @@ tokio.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
+ob-provider-all = { path = "../ob-provider-all" }
 ob-provider-rust = { path = "../ob-provider-rust" }
 ob-provider-nx = { path = "../ob-provider-nx" }
 ob-provider-typescript = { path = "../ob-provider-typescript" }

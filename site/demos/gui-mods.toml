@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data: the Mods page in Settings lists each bundled and installed mod, one is switched off and saved."
+width = 1280
+height = 720
+video = "gui-mods-30b367d4.mp4"
+video_sha256 = "30b367d4f4b2b16874a7f8b7007a1e5beb4072dd29f3174732ca957077c84eef"
+poster = "gui-mods-d89bcc63.png"
+poster_sha256 = "d89bcc6337d4306da34e817eb18445138f4fc59eb5cde428ad96c7b385600c87"

@@ -807,7 +807,7 @@ fn plan(env: &Env, ask: &Ask<'_>, io: &Io<'_>, host: &Host<'_>) -> Option<String
         return None;
     }
     let repo = ob_env::env::repo_of(&env.root, &top);
-    let layers = ob_config::load_root_layers(&env.root.join("config.yml")).ok()?;
+    let layers = ob_config::load_root_layers(&env.root.join("config.yml"), env.vocabulary).ok()?;
     let config =
         ob_config::load_config_file(&top.join("overbridge.yml"), repo.as_deref(), &layers, None)
             .ok()?;

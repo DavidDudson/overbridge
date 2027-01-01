@@ -8,7 +8,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use ob_chat::{
-    ChatCommand, ChatEvent, LiveStream, Permission, claude_events, gate_answer, gate_requests,
+    ChatCommand, ChatEvent, LiveStream, Permission, claude_events, gate_answer, gate_commands,
+    gate_requests,
 };
 use ob_launch::AgentInvocation;
 use rustix::process::{Pid, Signal, kill_process_group};
@@ -127,14 +128,18 @@ impl Log {
 
 /// Holds on to a dropped `event` that still says something about the session.
 fn keep(kept: &mut Vec<ChatEvent>, event: ChatEvent) {
-    let session = matches!(event, ChatEvent::Session { .. });
-    if session {
-        kept.retain(|kept| !matches!(kept, ChatEvent::Session { .. }));
+    // the latest of each holds
+    let holds = matches!(
+        event,
+        ChatEvent::Session { .. } | ChatEvent::Commands { .. }
+    );
+    if holds {
+        kept.retain(|kept| std::mem::discriminant(kept) != std::mem::discriminant(&event));
     }
     if let Some(done) = closed(&event) {
         kept.retain(|kept| request(kept) != Some(done));
     }
-    if session || request(&event).is_some() {
+    if holds || request(&event).is_some() {
         kept.push(event);
     }
 }
@@ -316,6 +321,15 @@ enum Slot {
     Live(Arc<Session>),
 }
 
+impl Slot {
+    fn running(&self) -> bool {
+        match self {
+            Self::Starting(_) => true,
+            Self::Live(session) => session.running(),
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct ChatHandle {
     slots: Arc<Mutex<BTreeMap<String, Slot>>>,
@@ -405,11 +419,17 @@ impl ChatHandle {
 
     #[must_use]
     pub fn running(&self, ws: &str) -> bool {
-        match lock(&self.slots).get(ws) {
-            Some(Slot::Starting(_)) => true,
-            Some(Slot::Live(session)) => session.running(),
-            None => false,
-        }
+        lock(&self.slots).get(ws).is_some_and(Slot::running)
+    }
+
+    /// The workspaces with a session running or starting.
+    #[must_use]
+    pub fn live(&self) -> Vec<String> {
+        lock(&self.slots)
+            .iter()
+            .filter(|(_, slot)| slot.running())
+            .map(|(ws, _)| ws.clone())
+            .collect()
     }
 
     /// The session to read or write: the live one, or the one a start has yet to replace.
@@ -443,6 +463,7 @@ impl ChatHandle {
     ) -> Result<bool, StartError> {
         let started = self.spawn(ws, fresh, starting).await;
         self.settle(ws, starting, started.as_ref().ok());
+        (self.publish)("settings");
         started?;
         (self.publish)(&key(ws));
 
@@ -499,18 +520,21 @@ impl ChatHandle {
 
         let gated = tokio::select! {
             gated = tokio::time::timeout(self.gate_wait, gate(&mut stdin, &mut lines)) => {
-                gated.unwrap_or(false).then_some(()).ok_or(StartError::Unguarded)
+                gated.ok().flatten().ok_or(StartError::Unguarded)
             }
             () = starting.cancel.notified() => Err(StartError::Stopped),
         };
-        if let Err(refused) = gated {
-            if let Some(group) = group {
-                let _gone = kill_process_group(group, Signal::KILL);
-            }
-            let _status = child.wait().await;
+        let commands = match gated {
+            Ok(commands) => commands,
+            Err(refused) => {
+                if let Some(group) = group {
+                    let _gone = kill_process_group(group, Signal::KILL);
+                }
+                let _status = child.wait().await;
 
-            return Err(refused);
-        }
+                return Err(refused);
+            }
+        };
         let (input, queue) = mpsc::channel(QUEUED);
         // cursors carry on from the session this one replaces
         let mut log = Log {
@@ -522,6 +546,7 @@ impl ChatHandle {
             // a resumed agent does not say again what was said before
             log.push(tokio::task::spawn_blocking(move || history(&from)).await?);
         }
+        log.push(commands.into_iter().collect());
         let tmp = invocation
             .env
             .get("CLAUDE_CODE_TMPDIR")
@@ -634,6 +659,10 @@ impl ChatHandle {
         let wait = self.stop_wait;
         // its own task, so the kill happens even if the caller goes away
         let _ended = tokio::spawn(async move { session.end(wait).await }).await;
+        // asked for: after the exit, so its hooks cannot keep the turn as owed again
+        if let Some(meta) = &self.meta {
+            drop(ob_fs::owed::settle(meta, ws));
+        }
 
         true
     }
@@ -717,19 +746,23 @@ async fn send(stdin: &mut ChildStdin, mut line: String) -> std::io::Result<()> {
 }
 
 /// Whether the agent says it loaded the guard hook. Nothing else is written until it does.
-async fn gate(stdin: &mut ChildStdin, lines: &mut Lines<BufReader<ChildStdout>>) -> bool {
+/// `None` refuses the session; else the command list, when the agent gave one.
+async fn gate(
+    stdin: &mut ChildStdin,
+    lines: &mut Lines<BufReader<ChildStdout>>,
+) -> Option<Option<ChatEvent>> {
     for request in gate_requests() {
-        if send(stdin, request).await.is_err() {
-            return false;
-        }
+        send(stdin, request).await.ok()?;
     }
+    let mut commands = None;
     while let Ok(Some(line)) = lines.next_line().await {
         if let Some(guarded) = gate_answer(&line) {
-            return guarded;
+            return guarded.then_some(commands);
         }
+        commands = gate_commands(&line).or(commands);
     }
 
-    false
+    None
 }
 
 /// Ends, closing the agent's stdin, once the session drops its sender.
@@ -819,6 +852,7 @@ async fn read(
     told.said(session, &last, Rest::Done);
     drop(ending);
     (told.publish)(&key(&told.ws));
+    (told.publish)("settings");
 }
 
 #[cfg(test)]

@@ -77,10 +77,13 @@ pub(crate) fn workspaces_of(tops: &TopStore, gone: &[Landed]) -> Vec<String> {
 /// `watch.landed-refresh` of the root config; on unless it is `false`.
 #[must_use]
 pub(crate) fn enabled(root: &Path) -> bool {
-    ob_config::load_root_layers(&root.join(ob_config::ROOT_CONFIG_FILE))
-        .ok()
-        .and_then(|layers| layers.to_json().pointer("/watch/landedRefresh")?.as_bool())
-        .unwrap_or(true)
+    ob_config::load_root_layers(
+        &root.join(ob_config::ROOT_CONFIG_FILE),
+        crate::providers::PROVIDERS.vocabulary(),
+    )
+    .ok()
+    .and_then(|layers| layers.to_json().pointer("/watch/landedRefresh")?.as_bool())
+    .unwrap_or(true)
 }
 
 /// The `ws` of a `/gh/invalidate` query, when it is a plain workspace name.

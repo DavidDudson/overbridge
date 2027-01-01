@@ -26,6 +26,21 @@ pub struct ConfigSettings {
     /// The buttons to order: the one every repo takes, then each registered repo's.
     #[serde(default)]
     pub buttons: Vec<ButtonList>,
+    /// The Claude Code mods a workspace can load, installed then bundled.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mods: Vec<ModRow>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct ModRow {
+    /// The plugin name `mods-off` lists.
+    pub name: String,
+    #[serde(default)]
+    pub bundled: bool,
+    /// The workspaces whose running agent does not yet match the saved choice.
+    #[serde(default)]
+    pub pending: Vec<String>,
 }
 
 wire_enum! {

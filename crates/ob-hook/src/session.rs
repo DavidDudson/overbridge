@@ -9,6 +9,7 @@ use serde_json::{Map, Value};
 
 use crate::stop::read_tail;
 use crate::tooling::marker_name;
+use crate::turn;
 use crate::util::{is_tool_name, plain_dir};
 
 /// End reasons that start another session in the same pane.
@@ -17,6 +18,39 @@ const CONTINUING_END_REASONS: [&str; 2] = ["clear", "resume"];
 /// Whether a session ending for `reason` is followed at once by another.
 pub(crate) fn continuing_end(reason: Option<&str>) -> bool {
     reason.is_some_and(|reason| CONTINUING_END_REASONS.contains(&reason))
+}
+
+/// Keep or settle what the main agent's turn owes, before `event` erases the evidence of it.
+pub(crate) fn owed_turn(meta: &Path, ws: &str, event: &str, input: &Value) {
+    let field = |key| input.get(key).and_then(Value::as_str);
+    if field("agent_id").is_some() {
+        return;
+    }
+    let done = match (event, field("source"), field("reason")) {
+        ("SessionStart", Some("startup" | "resume"), _) => ob_fs::owed::keep(meta, ws),
+        ("SessionEnd", _, Some("prompt_input_exit" | "logout")) | ("Interrupt", ..) => {
+            ob_fs::owed::settle(meta, ws)
+        }
+        ("SessionEnd", _, reason) if !continuing_end(reason) => ob_fs::owed::keep(meta, ws),
+        ("UserPromptSubmit", ..) => {
+            ob_fs::owed::prompted(meta, ws);
+            Ok(())
+        }
+        _ => Ok(()),
+    };
+
+    drop(done);
+}
+
+/// A turn the inbox woke starts without a prompt: record it as one.
+pub fn woken(meta: &Path, ws: &str, now: u64) {
+    ob_fs::owed::prompted(meta, ws);
+    let prompt = turn::Event {
+        name: "UserPromptSubmit",
+        tool: None,
+        source: None,
+    };
+    drop(turn::record(meta, ws, &prompt, now));
 }
 
 /// Note that `ws` just auto-compacted.
@@ -152,8 +186,22 @@ pub(crate) fn subagent_record(
 #[cfg(test)]
 mod tests {
     use pretty_assertions::assert_eq;
+    use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn a_woken_turn_is_owed_though_the_last_one_was_settled() {
+        let dir = tempfile::tempdir().unwrap();
+        let meta = dir.path();
+        ob_fs::owed::settle(meta, "w").unwrap();
+        ob_fs::owed::set_owner(meta, "w", 1, "boot").unwrap();
+
+        woken(meta, "w", 7);
+
+        let owed = ob_fs::owed::abandoned(meta, "w", "boot", &|_| false);
+        assert!(owed.is_some());
+    }
 
     #[test]
     fn a_subagent_marker_holds_its_type_and_goes_when_it_stops() {
@@ -166,6 +214,28 @@ mod tests {
         assert_eq!(fs::read_to_string(&marker).unwrap(), "");
         clear_subagent(meta.path(), "w", "a1");
         assert_eq!(marker.exists(), false);
+    }
+
+    #[rstest::rstest]
+    #[case::crash_restart("SessionStart", json!({"source": "resume"}), true)]
+    #[case::killed_from_outside("SessionEnd", json!({"reason": "other"}), true)]
+    #[case::exit_by_the_user("SessionEnd", json!({"reason": "prompt_input_exit"}), false)]
+    #[case::interrupted_by_the_user("Interrupt", json!({}), false)]
+    fn a_session_boundary_keeps_what_the_turn_owes_unless_a_person_ended_it(
+        #[case] event: &str,
+        #[case] input: Value,
+        #[case] owed: bool,
+    ) {
+        let meta = tempfile::tempdir().unwrap();
+        let calls = meta.path().join("agent/w.calls");
+        fs::create_dir_all(&calls).unwrap();
+        fs::write(calls.join("t1"), r#"{"agent":"","tool":"Edit"}"#).unwrap();
+
+        owed_turn(meta.path(), "w", event, &input);
+        fs::remove_dir_all(&calls).unwrap();
+
+        let left = ob_fs::owed::abandoned(meta.path(), "w", "", &|_| true);
+        assert_eq!(left.is_some(), owed);
     }
 
     #[test]

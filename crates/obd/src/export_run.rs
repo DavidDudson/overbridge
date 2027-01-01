@@ -39,10 +39,13 @@ pub(crate) fn ob_program() -> OsString {
 /// Whether `perf.live-export` of the root config leaves the export on (it does unless it is `false`).
 #[must_use]
 pub(crate) fn enabled(root: &Path) -> bool {
-    ob_config::load_root_layers(&root.join("config.yml"))
-        .ok()
-        .and_then(|line| line.to_json().get("perf")?.get("liveExport")?.as_bool())
-        .unwrap_or(true)
+    ob_config::load_root_layers(
+        &root.join("config.yml"),
+        crate::providers::PROVIDERS.vocabulary(),
+    )
+    .ok()
+    .and_then(|line| line.to_json().get("perf")?.get("liveExport")?.as_bool())
+    .unwrap_or(true)
 }
 
 /// The lines `stats export` reports on stderr (`wrote <n> lines to <path>`).

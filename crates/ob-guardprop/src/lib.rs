@@ -61,7 +61,7 @@ fn shown_diff(env: &Env<'_>, found: &Proposal) -> Result<Option<String>, Failure
     };
     let current = read_config(env.config_file)?;
 
-    Ok(Some(match try_patch(&current, patch) {
+    Ok(Some(match try_patch(&current, patch, env.vocabulary) {
         Ok(applied) => applied.diff,
         Err(reason) => format!("(this patch no longer applies: {})", reason.text),
     }))

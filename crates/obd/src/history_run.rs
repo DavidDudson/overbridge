@@ -127,7 +127,7 @@ fn answer(analytics: &AnalyticsHandle, body: &[u8], tops: &TopStore) -> Reply {
     };
     let served = serve_logs(
         &asked.argv,
-        analytics.meta(),
+        (analytics.meta(), crate::providers::PROVIDERS.vocabulary()),
         &snapshot,
         asked.tz.as_deref(),
         &|ws| tops.get(ws).map(|held| Value::clone(&held)),
@@ -166,7 +166,12 @@ mod tests {
         let root = root_with_a_job();
         let meta = meta_dir(root.path());
         let asked: Asked = serde_json::from_slice(BODY).unwrap();
-        let from_files = ob_history_native::serve_cli(&asked.argv, &meta, &|_| None);
+        let from_files = ob_history_native::serve_cli(
+            &asked.argv,
+            &meta,
+            &|_| None,
+            crate::providers::PROVIDERS.vocabulary(),
+        );
         let handle = AnalyticsHandle::new(root.path());
         assert_eq!(answer(&handle, BODY, &TopStore::default()).status, 200);
         std::fs::write(meta.join("job-history/server.jsonl"), "").unwrap();
@@ -246,7 +251,12 @@ mod tests {
 
         let served: Served = serde_json::from_str(&reply.body).unwrap();
         assert!(served.out.contains(r#""stage": "implement""#), "{served:?}");
-        let from_files = ob_history_native::serve_cli(&asked.argv, &meta, &|_| None);
+        let from_files = ob_history_native::serve_cli(
+            &asked.argv,
+            &meta,
+            &|_| None,
+            crate::providers::PROVIDERS.vocabulary(),
+        );
         assert!(served.out.contains(r#""awayMs": 323940000"#), "{served:?}");
         // a stage still open is timed to each call's own clock
         let without_clock = |out: &str| {
@@ -290,7 +300,12 @@ mod tests {
         );
 
         let served: Served = serde_json::from_str(&reply.body).unwrap();
-        let from_files = ob_history_native::serve_cli(&asked.argv, &meta, &|_| None);
+        let from_files = ob_history_native::serve_cli(
+            &asked.argv,
+            &meta,
+            &|_| None,
+            crate::providers::PROVIDERS.vocabulary(),
+        );
         assert!(from_files.out.contains("50000"), "{from_files:?}");
         assert_eq!(served.out, from_files.out);
     }
@@ -331,7 +346,12 @@ mod tests {
         );
 
         let served: Served = serde_json::from_str(&reply.body).unwrap();
-        let from_files = ob_history_native::serve_cli(&asked.argv, &meta, &|_| None);
+        let from_files = ob_history_native::serve_cli(
+            &asked.argv,
+            &meta,
+            &|_| None,
+            crate::providers::PROVIDERS.vocabulary(),
+        );
         assert!(served.out.contains("ship-pr"), "{served:?}");
         assert_eq!(served.out, from_files.out);
     }

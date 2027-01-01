@@ -1,3 +1,4 @@
+use ob_shellview::Vocabulary;
 use std::collections::BTreeMap;
 
 use ob_gui_api::{Key, KeyOutcome, Modifiers, Token, key_name};
@@ -791,7 +792,7 @@ impl HeldPane {
 
     /// What stands over the diff; none with no review selected.
     #[must_use]
-    pub fn brief(&self) -> Option<Brief> {
+    pub fn brief(&self, vocabulary: Vocabulary) -> Option<Brief> {
         self.ws.as_ref()?;
         let faults = self.review.error().map(ViewLine::fault);
         let Some(review) = self.review.model() else {
@@ -832,7 +833,7 @@ impl HeldPane {
         }
         ask_lines(&review.asks, &mut lines);
         if let Some(held) = &review.held {
-            held_lines(held, &mut lines);
+            held_lines(held, &mut lines, vocabulary);
         }
         lines.extend(faults);
 
@@ -940,7 +941,7 @@ impl Brief {
     }
 }
 
-fn held_lines(held: &HeldFindings, lines: &mut Vec<ViewLine>) {
+fn held_lines(held: &HeldFindings, lines: &mut Vec<ViewLine>, vocabulary: Vocabulary) {
     if let Some(when) = read_at(&held.at) {
         lines.push(ViewLine::plain(format!("Read {when}"), Token::InkMuted));
     }
@@ -954,7 +955,11 @@ fn held_lines(held: &HeldFindings, lines: &mut Vec<ViewLine>) {
     }
     if !held.checked.is_empty() {
         lines.push(ViewLine::plain("Agent checks", Token::InkBright));
-        lines.extend(held.checked.iter().map(check_line));
+        lines.extend(
+            held.checked
+                .iter()
+                .map(|check| check_line(check, vocabulary)),
+        );
     }
     if !held.skim.is_empty() {
         lines.push(ViewLine::plain("Safe to skim", Token::InkBright));
@@ -1010,7 +1015,7 @@ fn read_at(iso: &str) -> Option<String> {
     Some(clean(&format!("{day} {minute} UTC")))
 }
 
-fn check_line(found: &HeldCheck) -> ViewLine {
+fn check_line(found: &HeldCheck, vocabulary: Vocabulary) -> ViewLine {
     let (mark, token) = if found.ok {
         ("\u{2713}", Token::Ink)
     } else {
@@ -1031,7 +1036,7 @@ fn check_line(found: &HeldCheck) -> ViewLine {
     } else {
         Token::StatusAttention
     };
-    let icon = Span::mark(Mark::Check(CheckIcon::of(command)), icon_token);
+    let icon = Span::mark(Mark::Check(CheckIcon::of(command, vocabulary)), icon_token);
 
     ViewLine {
         spans: std::iter::once(icon).chain(line.spans).collect(),
@@ -1047,6 +1052,8 @@ pub(crate) fn clean(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    const WORDS: Vocabulary = ob_provider_all::PROVIDERS.vocabulary();
+
     use pretty_assertions::assert_eq;
     use rstest::rstest;
     use serde_json::{Value, json};
@@ -1089,7 +1096,7 @@ mod tests {
     }
 
     fn text(pane: &HeldPane) -> Vec<String> {
-        let brief = pane.brief().into_iter().flat_map(|brief| {
+        let brief = pane.brief(WORDS).into_iter().flat_map(|brief| {
             std::iter::once(brief.status)
                 .chain(brief.lines.iter().map(ViewLine::text))
                 .chain(brief.changes.iter().map(ViewLine::text))
@@ -1121,7 +1128,7 @@ mod tests {
                 .and_then(|review| review.held.as_ref())
                 .map(|held| held.findings[0].file.clone())
         );
-        let listed = pane.brief().map(|brief| brief.changes.len());
+        let listed = pane.brief(WORDS).map(|brief| brief.changes.len());
         assert_eq!(listed, Some(1));
     }
 
@@ -1160,7 +1167,7 @@ mod tests {
         let mut unread = HeldPane::default();
         unread.want(Some(WS));
         unread.apply(WS, &Served("not a review".to_owned()));
-        let folded = unread.brief().expect("brief").folded();
+        let folded = unread.brief(WORDS).expect("brief").folded();
 
         assert_eq!(listed.iter().filter(|item| item.draft).count(), 2);
         assert_eq!(marked, 1);
@@ -1501,8 +1508,8 @@ mod tests {
 
         assert_eq!(
             (
-                check_line(&check(Some("cargo test -p app"))).spans[0].clone(),
-                check_line(&check(None)).spans.len(),
+                check_line(&check(Some("cargo test -p app")), WORDS).spans[0].clone(),
+                check_line(&check(None), WORDS).spans.len(),
             ),
             (Span::mark(Mark::Check(icon), token), 1)
         );

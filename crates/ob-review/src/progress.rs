@@ -67,6 +67,7 @@ mod tests {
             cwd: root.clone(),
             root: root.clone(),
             name: Some(ws.to_owned()),
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
         let plan = r#"{"personas":[{"name":"security"}],"codeReview":true}"#;
 

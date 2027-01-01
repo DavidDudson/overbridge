@@ -16,6 +16,8 @@ pub mod stack;
 mod status;
 mod status_facts;
 
+use ob_provider::Registry as Providers;
+
 pub use ob_config::{Registry, SectionInfo, load_root_layers, parse_yaml};
 pub use ob_env::{Env, env, package_dir, repos};
 pub use ob_git::worktree::{self as git, Cli as GitCli, Git};
@@ -50,15 +52,21 @@ pub enum Outcome {
 
 /// Run `args` (the words after the program name).
 pub fn run(env: &Env, git: &dyn Git, args: &[String]) -> Outcome {
-    run_with_sections(env, git, args, &Registry::default())
+    run_with_sections(
+        env,
+        git,
+        args,
+        (&Registry::default(), ob_provider::registry![]),
+    )
 }
 
-/// As [`run`], with the config sections this build links: `config show`, `check` and `schema` cover them.
+/// As [`run`], with what this build links: `config show`, `check` and `schema` cover the sections, and `config root`
+/// lists the providers' default `guard.require-check`.
 pub fn run_with_sections(
     env: &Env,
     git: &dyn Git,
     args: &[String],
-    sections: &Registry,
+    (sections, providers): (&Registry, Providers),
 ) -> Outcome {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
     let text = match words.as_slice() {
@@ -67,7 +75,7 @@ pub fn run_with_sections(
                 .and_then(|flags| status::render(env, git, flags))
                 .map_or_else(|err| Outcome::Failed(err.to_string()), Outcome::Done);
         }
-        ["config", rest @ ..] => return config_cmd::run(env, git, rest, sections),
+        ["config", rest @ ..] => return config_cmd::run(env, git, rest, (sections, providers)),
         ["repo", "ls" | "list"] => repos::list(env),
         ["ext", rest @ ..] => {
             return ext::run(env, git, std::env::var("HOME").ok().as_deref(), rest).map_or_else(

@@ -11,6 +11,7 @@
     "reply": null,
     "files": {
       "agent/ws1.calls/.stopped": "",
+      "agent/ws1.settled": "",
       "server.start": "",
       "top-refresh/ws1": ""
     }

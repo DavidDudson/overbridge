@@ -37,7 +37,7 @@ const PROBE_LIMIT: Duration = Duration::from_secs(20);
 
 /// The root config's `agent-launch` layer for `kind`, if it has one.
 fn root_layer(ctx: &Ctx<'_>, kind: &str) -> Result<Option<AgentLaunch>, Failure> {
-    let layers = ob_cli::load_root_layers(&ctx.env.root.join("config.yml"))
+    let layers = ob_cli::load_root_layers(&ctx.env.root.join("config.yml"), ctx.env.vocabulary)
         .map_err(|error| Failure::say(error.to_string()))?;
 
     layers

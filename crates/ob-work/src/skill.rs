@@ -177,7 +177,7 @@ fn expand_root_dir(dir: &str, home: &Path, root: &Path) -> PathBuf {
 
 /// The extension directories, least specific first: the root config's `skill-extensions`, then the repo's `.overbridge/ext`.
 fn extension_dirs(env: &Env, git: &dyn Git, host: &Host) -> Result<Vec<PathBuf>, SkillError> {
-    let layers = ob_config::load_root_layers(&env.root.join("config.yml"))?;
+    let layers = ob_config::load_root_layers(&env.root.join("config.yml"), env.vocabulary)?;
     let configured = layers.to_json();
     let mut dirs: Vec<PathBuf> = configured
         .get("skillExtensions")
@@ -440,7 +440,7 @@ pub fn begin(env: &Env, git: &dyn Git, host: &Host, args: &[&str], io: &mut Io<'
         if let Some(value) = ob_config_run::config_get::lookup(env, git, key, None) {
             config.insert(key.clone(), value.map_or(Value::Null, Value::String));
         } else {
-            let message = ob_config::load_root_layers(&env.root.join("config.yml"))
+            let message = ob_config::load_root_layers(&env.root.join("config.yml"), env.vocabulary)
                 .err()
                 .map_or_else(
                     || format!("cannot read the config for '{key}'"),
@@ -500,6 +500,7 @@ mod tests {
             root,
             cwd: ws,
             name: Some("w".to_owned()),
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
 
         World {

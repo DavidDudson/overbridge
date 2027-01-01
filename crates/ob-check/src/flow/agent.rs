@@ -95,7 +95,7 @@ pub(super) fn plan_of<'a>(
     let asked = text(vars, "CLAUDECODE").is_some();
     let hold = ob_checkq::hold::parse(text(vars, HOLD_ENV).as_deref());
     let wake_wait = (asked && hold.is_none() && (!to_file || run.is_some()))
-        .then(|| load_root_layers(&env.root.join("config.yml")).ok())
+        .then(|| load_root_layers(&env.root.join("config.yml"), env.vocabulary).ok())
         .flatten()
         .and_then(|layers| {
             let json = layers.to_json();

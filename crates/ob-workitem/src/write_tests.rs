@@ -92,6 +92,7 @@ fn item_telling(
         cwd: dir.clone(),
         root: dir.join("root"),
         name: None,
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
     let (mut out, mut err) = (Vec::new(), Vec::new());
 

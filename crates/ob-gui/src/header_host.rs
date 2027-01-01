@@ -37,7 +37,8 @@ pub(super) struct HeaderHost {
 }
 
 pub(super) fn header(this: &Shell) -> Header {
-    this.top
+    this.tops
+        .shown
         .as_ref()
         .map_or_else(Header::default, |top| top.host.header())
 }
@@ -74,11 +75,11 @@ pub(super) fn header_action(this: &mut Shell, action: HeaderAction, cx: &Context
         action,
         HeaderAction::Details | HeaderAction::Merge | HeaderAction::FailedLog
     ) {
-        this.over.full = None;
+        this.diff.over.full = None;
     }
     match action {
         HeaderAction::Details => {
-            if let Some(top) = this.top.as_mut() {
+            if let Some(top) = this.tops.shown.as_mut() {
                 this.header.apps.close();
                 top.details_open = !top.details_open;
                 top.log = top.log.take().filter(|_| !top.details_open);
@@ -110,7 +111,13 @@ fn header_refusal(this: &Shell, action: HeaderAction, header: &Header) -> Option
     {
         return Some(reason);
     }
-    if action == HeaderAction::Checks && this.top.as_ref().is_none_or(|top| top.checks.is_empty()) {
+    if action == HeaderAction::Checks
+        && this
+            .tops
+            .shown
+            .as_ref()
+            .is_none_or(|top| top.checks.is_empty())
+    {
         return Some("No local checks are running or queued");
     }
     action.blocked(header, merge_refusal(this)).or_else(|| {
@@ -131,7 +138,7 @@ fn toggle_apps(this: &mut Shell, cx: &Context<'_, Shell>) {
         return;
     };
     if this.header.apps.toggle(&workspace) {
-        if let Some(top) = this.top.as_mut() {
+        if let Some(top) = this.tops.shown.as_mut() {
             top.details_open = false;
             top.log = None;
         }
@@ -187,7 +194,7 @@ fn show_log(this: &mut Shell, header: &Header, cx: &Context<'_, Shell>) {
     let (Some(target), Some(daemon), Some(top)) = (
         pr_log::target(header),
         &this.reach.daemon,
-        this.top.as_mut(),
+        this.tops.shown.as_mut(),
     ) else {
         return;
     };
@@ -209,7 +216,7 @@ fn show_log(this: &mut Shell, header: &Header, cx: &Context<'_, Shell>) {
 }
 
 fn log_read(this: &mut Shell, source: &Source, state: pr_log::State, cx: &mut Context<'_, Shell>) {
-    let shown = this.top.as_mut().and_then(|top| top.log.as_mut());
+    let shown = this.tops.shown.as_mut().and_then(|top| top.log.as_mut());
     if let Some(log) = shown.filter(|log| log.source == *source) {
         log.state = state;
         if matches!(source, Source::App { .. }) {
@@ -220,7 +227,7 @@ fn log_read(this: &mut Shell, source: &Source, state: pr_log::State, cx: &mut Co
 }
 
 fn show_app_log(this: &mut Shell, row: &apps_menu::Row, cx: &Context<'_, Shell>) {
-    let Some(top) = this.top.as_mut() else {
+    let Some(top) = this.tops.shown.as_mut() else {
         return;
     };
     let source = Source::App {
@@ -243,7 +250,11 @@ fn show_app_log(this: &mut Shell, row: &apps_menu::Row, cx: &Context<'_, Shell>)
 }
 
 fn close_log(this: &mut Shell) -> bool {
-    this.top.as_mut().and_then(|top| top.log.take()).is_some()
+    this.tops
+        .shown
+        .as_mut()
+        .and_then(|top| top.log.take())
+        .is_some()
 }
 
 fn merge_refusal(this: &Shell) -> Option<&'static str> {
@@ -277,7 +288,7 @@ fn row_merge(this: &mut Shell, url: &str, cx: &Context<'_, Shell>) {
 
 fn row_draft(this: &mut Shell, url: &str, cx: &Context<'_, Shell>) {
     let header = header(this);
-    let Some(ws) = this.top.as_ref().map(|top| top.host.ws().to_owned()) else {
+    let Some(ws) = this.tops.shown.as_ref().map(|top| top.host.ws().to_owned()) else {
         return;
     };
     match row_pr(&header, url).map(pr_merge::draft_call_of) {
@@ -353,7 +364,7 @@ pub(super) fn header_press(this: &mut Shell, press: Press, cx: &mut Context<'_, 
             close_log(this);
         }
         Press::Close => {
-            if let Some(top) = this.top.as_mut().filter(|top| !top.over_details) {
+            if let Some(top) = this.tops.shown.as_mut().filter(|top| !top.over_details) {
                 top.details_open = false;
             }
         }
@@ -375,7 +386,7 @@ pub(super) fn header_press(this: &mut Shell, press: Press, cx: &mut Context<'_, 
             content_host::show(this, Content::Ci, cx);
         }
         Press::OverDetails(over) => {
-            if let Some(top) = this.top.as_mut() {
+            if let Some(top) = this.tops.shown.as_mut() {
                 top.over_details = over;
             }
             return;
@@ -406,12 +417,12 @@ pub(super) fn peeked_view(this: &Shell) -> Option<ViewKey> {
         return None;
     };
 
-    Some(this.top.as_ref()?.indicators.wanted(*kind))
+    Some(this.tops.shown.as_ref()?.indicators.wanted(*kind))
 }
 
 /// Reads what a popover that just opened lists.
 pub(super) fn opened(this: &mut Shell, cx: &Context<'_, Shell>) {
-    if let Some(top) = this.top.as_mut() {
+    if let Some(top) = this.tops.shown.as_mut() {
         let ws = top.host.ws().to_owned();
         top.indicators = std::mem::take(&mut top.indicators).retarget(&ws);
     }
@@ -428,7 +439,8 @@ pub(super) fn reread_peek(this: &Shell, cx: &Context<'_, Shell>) {
 pub(super) fn menu_shown(this: &Shell) -> bool {
     this.header.apps.is_shown()
         || this
-            .top
+            .tops
+            .shown
             .as_ref()
             .is_some_and(|top| top.details_open || top.log.is_some())
 }
@@ -436,7 +448,7 @@ pub(super) fn menu_shown(this: &Shell) -> bool {
 /// A screen change leaves no menu open.
 pub(super) fn close_menus(this: &mut Shell) {
     this.header.apps.close();
-    if let Some(top) = this.top.as_mut() {
+    if let Some(top) = this.tops.shown.as_mut() {
         top.details_open = false;
         top.log = None;
     }
@@ -448,7 +460,7 @@ pub(super) fn close_menus(this: &mut Shell) {
 
 /// Closes what would lie under a pinned popover.
 fn close_panels(this: &mut Shell) {
-    if let Some(top) = this.top.as_mut() {
+    if let Some(top) = this.tops.shown.as_mut() {
         top.details_open = false;
         top.log = None;
     }
@@ -494,7 +506,7 @@ pub(super) fn peek_indicator(
 
 pub(super) fn header_bar(this: &Shell, cx: &Context<'_, Shell>) -> Option<AnyElement> {
     let workspace = this.controller.workspaces().focused()?;
-    let top = this.top.as_ref().filter(|top| top.host.ws() == workspace)?;
+    let top = this.tops.shown_for(workspace)?;
     let shell = cx.weak_entity();
     let on_press: OnPress = Rc::new(move |press, window, cx| {
         shell
@@ -630,7 +642,8 @@ fn close_cursor_card(this: &mut Shell, window: &Window) -> bool {
 }
 
 fn close_details(this: &mut Shell) -> bool {
-    this.top
+    this.tops
+        .shown
         .as_mut()
         .is_some_and(|top| std::mem::take(&mut top.details_open))
 }

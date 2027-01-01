@@ -1,235 +1,211 @@
+//! The diff panel obd opens over the diff: what a read, a key and the countdown do to it, and how
+//! it draws. It reads no other state: the facts come in as arguments and what the shell must do goes
+//! out as effects (`panel_glue.rs`).
+
 use std::rc::Rc;
 use std::time::Instant;
 
-use gpui::{AnyElement, ClipboardItem, Context, Div, Window, div, px, rgb};
+use gpui::{AnyElement, ClipboardItem, Context, Div, div, px, rgb};
 use gpui::{InteractiveElement as _, IntoElement as _, ParentElement as _, Styled as _};
 use ob_action::Action;
 use ob_gui_api::control_ids::DIFF_PANEL_CLOSE;
 use ob_gui_api::metrics::{size, space, text};
-use ob_gui_api::{Key, KeyOutcome, Modifiers, Pane as _, Token};
-use ob_gui_diff_gpui::{Command, DiffPane, Effect, Mode, OnPick, Pick};
+use ob_gui_api::{Key, KeyOutcome, Modifiers, Pane as _, Theme, Token};
+use ob_gui_diff_gpui::{Command, DiffPane, Effect as PaneEffect, Mode, OnPick, Pick};
 use ob_proto::gui::DiffPanel;
 
-use super::{Overlay, Shell, header_row, layout_switch};
+use super::{Shell, layout_switch, panel_glue};
 use crate::context_ring::ContextRing;
 use crate::controls::button::{Button, Variant};
 use crate::controls::view_header::{Control, ViewHeader, button_width};
 use crate::fonts::Typeset as _;
 use crate::overlays::context_menu::{Entry, Item};
-use crate::panel::{Change, IDLE, Keyboard, Open, TICK};
+use crate::panel::{Change, IDLE, Keyboard, Open, Panel};
 
-pub(super) fn read_panel(shell: &mut Shell, ws: &str, body: &str, cx: &Context<'_, Shell>) -> bool {
-    let Ok(read) = serde_json::from_str::<DiffPanel>(body) else {
-        return false;
-    };
-    apply_panel(shell, ws, &read, cx)
+/// Where the window's keyboard is.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Facts<'a> {
+    pub(super) focused: Option<&'a str>,
+    /// A list beside the pane or the top row has the keyboard.
+    pub(super) elsewhere: bool,
 }
 
-fn apply_panel(shell: &mut Shell, ws: &str, read: &DiffPanel, cx: &Context<'_, Shell>) -> bool {
-    match shell.over.peek.state.apply(ws, read, Instant::now()) {
-        Change::None => false,
-        Change::Reread => shell.over.peek.fill(read, &shell.theme),
+/// What a read is applied against.
+#[derive(Clone, Copy)]
+pub(super) struct At<'a> {
+    pub(super) facts: Facts<'a>,
+    pub(super) theme: &'a Theme,
+    pub(super) now: Instant,
+}
+
+/// What the panel's header draws from.
+pub(super) struct View<'a> {
+    pub(super) open: &'a Open,
+    pub(super) theme: &'a Theme,
+    pub(super) width: f32,
+}
+
+/// What the shell does for the panel.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum Effect {
+    /// Starts the countdown.
+    Tick,
+    Send {
+        action: Action,
+        ws: String,
+        seq: u64,
+    },
+    /// The panel left `ws`, whose diff was held under it.
+    Gone(String),
+    Failed {
+        ws: String,
+        message: String,
+    },
+}
+
+/// True when the read changed what is drawn.
+pub(super) fn apply(
+    panel: &mut Panel,
+    ws: &str,
+    read: &DiffPanel,
+    at: At<'_>,
+) -> (bool, Vec<Effect>) {
+    let At { facts, theme, now } = at;
+    match panel.state.apply(ws, read, now) {
+        Change::None => (false, Vec::new()),
+        Change::Reread => (panel.fill(read, theme), Vec::new()),
         Change::Opened => {
-            shell.over.peek.pane = None;
-            shell.over.peek.fill(read, &shell.theme);
-            shell.over.peek.keyboard = Some(Keyboard::Take);
-            tick_panel(shell, cx);
-            true
+            panel.pane = None;
+            panel.fill(read, theme);
+            panel.keyboard = Some(Keyboard::Take);
+            (true, vec![Effect::Tick])
         }
         Change::Retargeted => {
-            shell.over.peek.pane = None;
-            shell.over.peek.fill(read, &shell.theme);
-            true
+            panel.pane = None;
+            panel.fill(read, theme);
+            (true, Vec::new())
         }
-        Change::Closed(open) => {
-            panel_gone(shell, &open.ws, cx);
-            true
-        }
+        Change::Closed(open) => (true, vec![gone(panel, open.ws, facts)]),
     }
 }
 
-fn panel_gone(shell: &mut Shell, ws: &str, cx: &Context<'_, Shell>) {
-    shell.over.peek.clear();
-    let here = shell.controller.workspaces().focused() == Some(ws);
-    shell.over.peek.keyboard = (here && !keyboard_elsewhere(shell)).then_some(Keyboard::Return);
-    if shell.diff_column.read.as_deref() == Some(ws) {
-        shell.reload_diff(ws.to_owned(), cx);
-    }
+fn gone(panel: &mut Panel, ws: String, facts: Facts<'_>) -> Effect {
+    panel.clear();
+    let here = facts.focused == Some(ws.as_str());
+    panel.keyboard = (here && !facts.elsewhere).then_some(Keyboard::Return);
+
+    Effect::Gone(ws)
 }
 
-fn tick_panel(shell: &mut Shell, cx: &Context<'_, Shell>) {
-    let task = cx.spawn(async move |this, cx| {
-        let mut alive = true;
-        while alive {
-            cx.background_executor().timer(TICK).await;
-            alive = this.update(cx, on_tick).unwrap_or(false);
-        }
-    });
-    shell.over.peek.ticking = Some(task);
-}
-
-fn keyboard_elsewhere(shell: &Shell) -> bool {
-    shell.top_focused || shell.side_list_focused()
-}
-
-fn on_tick(shell: &mut Shell, cx: &mut Context<'_, Shell>) -> bool {
-    let now = Instant::now();
-    if shell.over.peek.state.expired(now) {
-        if let Some(open) = shell.over.peek.state.dismiss() {
-            panel_gone(shell, &open.ws, cx);
-        }
-    } else if let Some((ws, seq)) = shell.over.peek.state.due_touch(now) {
-        send_panel(shell, Action::DiffPanelTouch, ws, seq, cx);
-    }
-    cx.notify();
-
-    shell.over.peek.state.current().is_some()
-}
-
-fn send_panel(shell: &mut Shell, action: Action, ws: String, seq: u64, cx: &Context<'_, Shell>) {
-    let pending = match shell.diffs.prepare_panel(action, &ws, seq) {
-        Ok(pending) => pending,
-        Err(message) => return panel_failed(shell, ws, seq, message, cx),
+pub(super) fn close(panel: &mut Panel, facts: Facts<'_>) -> Vec<Effect> {
+    let Some(open) = panel.state.dismiss() else {
+        return Vec::new();
     };
-    cx.spawn(async move |this, cx| {
-        let sent = cx
-            .background_executor()
-            .spawn(async move { pending.send() })
-            .await;
-        if let Err(message) = sent {
-            this.update(cx, |shell, cx| {
-                panel_failed(shell, ws, seq, message, cx);
-                cx.notify();
-            })
-            .unwrap_or_default();
-        }
+    let send = Effect::Send {
+        action: Action::DiffPanelClose,
+        ws: open.ws.clone(),
+        seq: open.seq,
+    };
+
+    // cleared first, so a send that fails at once brings the panel back
+    vec![gone(panel, open.ws, facts), send]
+}
+
+pub(super) fn tick(panel: &mut Panel, facts: Facts<'_>, now: Instant) -> Option<Effect> {
+    if panel.state.expired(now) {
+        let open = panel.state.dismiss()?;
+        return Some(gone(panel, open.ws, facts));
+    }
+
+    panel.state.due_touch(now).map(|(ws, seq)| Effect::Send {
+        action: Action::DiffPanelTouch,
+        ws,
+        seq,
     })
-    .detach();
 }
 
-fn panel_failed(shell: &mut Shell, ws: String, seq: u64, message: String, cx: &Context<'_, Shell>) {
-    shell.over.peek.state.restore(&ws, seq);
-    let hidden = shell.over.peek.state.current().is_none();
-    if let Some(last) = shell.over.peek.last.clone()
-        && hidden
-        && last.seq == seq
-    {
-        apply_panel(shell, &ws, &last, cx);
-    }
-    shell.diff_error = Some((ws, message));
-}
-
-pub(super) fn close_panel(shell: &mut Shell, cx: &Context<'_, Shell>) {
-    let Some(open) = shell.over.peek.state.dismiss() else {
-        return;
+/// A refused close brings the panel back as it was last read.
+pub(super) fn failed(
+    panel: &mut Panel,
+    ws: String,
+    seq: u64,
+    message: String,
+    at: At<'_>,
+) -> Vec<Effect> {
+    panel.state.restore(&ws, seq);
+    let hidden = panel.state.current().is_none();
+    let mut effects = match panel.last.clone() {
+        Some(last) if hidden && last.seq == seq => apply(panel, &ws, &last, at).1,
+        _ => Vec::new(),
     };
-    send_panel(shell, Action::DiffPanelClose, open.ws.clone(), open.seq, cx);
-    panel_gone(shell, &open.ws, cx);
+    effects.push(Effect::Failed { ws, message });
+
+    effects
 }
 
-pub(super) fn settle_panel_keyboard(
-    shell: &mut Shell,
-    window: &mut Window,
-    cx: &mut Context<'_, Shell>,
-) {
-    match shell.over.peek.keyboard.take() {
-        Some(Keyboard::Take) => {
-            shell.focus_top(false);
-            shell.focus_turns(false);
-            window.focus(&shell.focus, cx);
-        }
-        Some(Keyboard::Return) => shell.focus_pane(window, cx),
-        None => {}
-    }
-}
-
-fn panel_on_screen(shell: &Shell) -> Option<String> {
-    let ws = shell.controller.workspaces().focused()?;
-    shell.over.peek.state.open(ws).map(|open| open.ws.clone())
-}
-
-fn panel_in_column(shell: &Shell, ws: &str) -> bool {
-    shell.full_diff().is_none() && shell.placement(ws) != crate::diff_column::Placement::Hidden
-}
-
-pub(super) fn panel_key(shell: &mut Shell, key: &Key, cx: &Context<'_, Shell>) -> bool {
-    if panel_on_screen(shell).is_none()
-        || shell.overlay != Overlay::None
-        || keyboard_elsewhere(shell)
-    {
-        return false;
-    }
-    if matches!(key.name.as_str(), "escape" | "q") && key.modifiers == Modifiers::NONE {
-        close_panel(shell, cx);
-        return true;
-    }
-    let Some(pane) = shell.over.peek.pane.as_mut() else {
-        return false;
-    };
-    let used = pane.key(key) == KeyOutcome::Consumed;
-    if let Some(mode) = copy_from(pane, cx) {
-        shell.keep_layout(mode, cx);
-    }
-    if used {
-        shell.over.peek.state.touch(Instant::now());
-    }
-
-    used
-}
-
-pub(super) fn panel_over_body(shell: &mut Shell, cx: &Context<'_, Shell>) -> Option<AnyElement> {
-    let ws = panel_on_screen(shell)?;
-    if shell.overlay != Overlay::None || panel_in_column(shell, &ws) {
+/// What a key does with the panel on screen, and whether it used it. `None` when none is.
+pub(super) fn key(
+    panel: &mut Panel,
+    key: &Key,
+    facts: Facts<'_>,
+    now: Instant,
+) -> Option<(bool, Vec<Effect>)> {
+    if facts.elsewhere || panel.state.open(facts.focused?).is_none() {
         return None;
     }
-    panel_area(shell, &ws, cx)
+    if matches!(key.name.as_str(), "escape" | "q") && key.modifiers == Modifiers::NONE {
+        return Some((true, close(panel, facts)));
+    }
+    let used = panel.pane.as_mut()?.key(key) == KeyOutcome::Consumed;
+    if used {
+        panel.state.touch(now);
+    }
+
+    Some((used, Vec::new()))
 }
 
-pub(super) fn panel_area(
-    shell: &mut Shell,
-    ws: &str,
-    cx: &Context<'_, Shell>,
-) -> Option<AnyElement> {
-    let open = shell.over.peek.state.open(ws)?.clone();
-    let on_pick = panel_pick(cx);
-    let narrow = panel_in_column(shell, ws);
-    let picked = shell.picked_layout();
-    let shared = shell.diff_header.prefs;
-    let chosen = shell.over.peek.pane.as_mut()?.sync_prefs(shared);
-    if let Some(chosen) = chosen {
-        shell.diff_header.prefs = chosen;
-        shell.save_layout(cx);
-    }
-    let pane = shell.over.peek.pane.as_mut()?;
+/// The pane fitted to its room, as drawn.
+pub(super) fn body(
+    panel: &mut Panel,
+    narrow: bool,
+    picked: Option<Mode>,
+    on_pick: &OnPick,
+) -> Option<(Mode, AnyElement)> {
+    let pane = panel.pane.as_mut()?;
     pane.fit_mode(narrow, picked);
     let mode = pane.state().mode();
-    let body = pane.view_picking(&on_pick);
-    let header = panel_header(shell, ws, &open, mode, cx);
-    let muted = rgb(shell.theme.color(Token::InkMuted).hex());
-    let note = open.note.map(|note| {
+
+    Some((mode, pane.view_picking(on_pick)))
+}
+
+pub(super) fn area(
+    panel: &Panel,
+    view: &View<'_>,
+    (mode, body): (Mode, AnyElement),
+    menu: impl FnOnce(Vec<Entry>) -> AnyElement,
+    cx: &Context<'_, Shell>,
+) -> AnyElement {
+    let header = header(panel, view, mode, menu, cx);
+    let View { open, theme, .. } = *view;
+    let muted = rgb(theme.color(Token::InkMuted).hex());
+    let note = open.note.clone().map(|note| {
         div()
             .px(px(f32::from(space::S8)))
             .text_color(muted)
             .child(note)
     });
 
-    Some(
-        div()
-            .size_full()
-            .flex()
-            .flex_col()
-            .debug_selector(|| "diff-panel".to_owned())
-            .capture_any_mouse_down(cx.listener(|shell, _, _, _| {
-                shell.over.peek.state.touch(Instant::now());
-            }))
-            .on_scroll(cx.listener(|shell, _, _, _| {
-                shell.over.peek.state.touch(Instant::now());
-            }))
-            .child(header)
-            .children(note)
-            .child(div().flex_1().min_h(px(0.0)).child(body))
-            .into_any_element(),
-    )
+    div()
+        .size_full()
+        .flex()
+        .flex_col()
+        .debug_selector(|| "diff-panel".to_owned())
+        .capture_any_mouse_down(cx.listener(|shell, _, _, _| panel_glue::touch(shell)))
+        .on_scroll(cx.listener(|shell, _, _, _| panel_glue::touch(shell)))
+        .child(header)
+        .children(note)
+        .child(div().flex_1().min_h(px(0.0)).child(body))
+        .into_any_element()
 }
 
 /// The layout picked in the pane, for the shell to keep.
@@ -238,90 +214,83 @@ pub(super) fn copy_from(pane: &mut DiffPane, cx: &Context<'_, Shell>) -> Option<
         .into_iter()
         .fold(None, |picked, effect| {
             match effect {
-                Effect::Copy(text) => cx.write_to_clipboard(ClipboardItem::new_string(text)),
-                Effect::Layout(mode) => return Some(mode),
-                Effect::None
-                | Effect::Patch { .. }
-                | Effect::Scope(_)
-                | Effect::Send { .. }
-                | Effect::Turn(_)
-                | Effect::Follow
-                | Effect::Reload
-                | Effect::FullDiff
-                | Effect::ThreadReply { .. }
-                | Effect::ThreadResolve { .. }
-                | Effect::PendingSave { .. }
-                | Effect::PendingDiscard { .. }
-                | Effect::PendingSubmit { .. }
-                | Effect::Edit { .. }
-                | Effect::Viewed { .. } => {}
+                PaneEffect::Copy(text) => cx.write_to_clipboard(ClipboardItem::new_string(text)),
+                PaneEffect::Layout(mode) => return Some(mode),
+                PaneEffect::None
+                | PaneEffect::Patch { .. }
+                | PaneEffect::Scope(_)
+                | PaneEffect::Send { .. }
+                | PaneEffect::Turn(_)
+                | PaneEffect::Follow
+                | PaneEffect::Reload
+                | PaneEffect::FullDiff
+                | PaneEffect::ThreadReply { .. }
+                | PaneEffect::ThreadResolve { .. }
+                | PaneEffect::PendingSave { .. }
+                | PaneEffect::PendingDiscard { .. }
+                | PaneEffect::PendingSubmit { .. }
+                | PaneEffect::Edit { .. }
+                | PaneEffect::Viewed { .. } => {}
             }
             picked
         })
 }
 
-fn panel_pick(cx: &Context<'_, Shell>) -> OnPick {
+pub(super) fn on_pick(cx: &Context<'_, Shell>) -> OnPick {
     let picker = cx.weak_entity();
     Rc::new(move |pick, _, cx| {
         picker
-            .update(cx, |shell, cx| {
-                let chosen = shell.over.peek.pane.as_mut().and_then(|pane| {
-                    pane.pick(pick);
-                    copy_from(pane, cx)
-                });
-                if let Some(mode) = chosen {
-                    shell.keep_layout(mode, cx);
-                }
-                shell.over.peek.state.touch(Instant::now());
-                cx.notify();
-            })
+            .update(cx, |shell, cx| panel_glue::pick(shell, pick, cx))
             .unwrap_or_default();
     })
 }
 
-fn panel_header(shell: &Shell, ws: &str, open: &Open, mode: Mode, cx: &Context<'_, Shell>) -> Div {
+fn header(
+    panel: &Panel,
+    view: &View<'_>,
+    mode: Mode,
+    menu: impl FnOnce(Vec<Entry>) -> AnyElement,
+    cx: &Context<'_, Shell>,
+) -> Div {
+    let View { open, theme, width } = *view;
     let entries = layout_switch::LAYOUTS
         .iter()
         .zip(layout_switch::LAYOUT_CONTROLS)
         .map(|(&(listed, _, name), control)| {
-            let picker = panel_pick(cx);
+            let picker = on_pick(cx);
             let item = Item::new(name).checked(listed == mode);
             Entry::Item(item.on_press(control, move |window, cx| {
                 picker(Pick::Command(Command::Layout(listed)), window, cx);
             }))
         })
         .collect();
-    let picker = panel_pick(cx);
-    let layout = layout_switch::control(
-        "diff-panel-layout",
-        mode,
-        &shell.theme,
-        move |pick, window, cx| {
+    let picker = on_pick(cx);
+    let layout =
+        layout_switch::control("diff-panel-layout", mode, theme, move |pick, window, cx| {
             picker(pick, window, cx);
-        },
-    );
+        });
     let layout = Control {
         width: f32::from(size::CONTROL_BAR * 4),
         inline: layout.into_any_element(),
         entries,
     };
-    let left = shell.over.peek.state.left(Instant::now());
+    let left = panel.state.left(Instant::now());
     let seconds = (left * IDLE.as_secs_f32()).ceil();
     let closes = format!("Closes in {seconds}s");
     let countdown = div()
         .flex()
         .items_center()
         .gap(px(f32::from(space::S4)))
-        .text_color(rgb(shell.theme.color(Token::InkMuted).hex()))
-        .child(ContextRing::share(&shell.theme, left, Token::Focus))
+        .text_color(rgb(theme.color(Token::InkMuted).hex()))
+        .child(ContextRing::share(theme, left, Token::Focus))
         .child(closes.clone());
     let weak = cx.weak_entity();
-    let close = Button::new("diff-panel-close", "Close", &shell.theme)
+    let close = Button::new("diff-panel-close", "Close", theme)
         .in_bar()
         .variant(Variant::Ghost)
         .on_press(DIFF_PANEL_CLOSE, move |_, _, cx| {
             weak.update(cx, |shell, cx| {
-                close_panel(shell, cx);
+                panel_glue::close_panel(shell, cx);
                 cx.notify();
             })
             .unwrap_or_default();
@@ -335,7 +304,7 @@ fn panel_header(shell: &Shell, ws: &str, open: &Open, mode: Mode, cx: &Context<'
             (
                 button_width(&counts),
                 div()
-                    .text_color(rgb(shell.theme.color(Token::InkMuted).hex()))
+                    .text_color(rgb(theme.color(Token::InkMuted).hex()))
                     .child(counts.clone())
                     .into_any_element(),
             ),
@@ -348,9 +317,105 @@ fn panel_header(shell: &Shell, ws: &str, open: &Open, mode: Mode, cx: &Context<'
         ..ViewHeader::default()
     };
 
-    header
-        .draw(&shell.theme, shell.diff_width(ws), |entries| {
-            header_row::more(shell, "diff-peek", entries, cx)
-        })
-        .typeset(text::LABEL)
+    header.draw(theme, width, menu).typeset(text::LABEL)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    const HERE: Facts<'_> = Facts {
+        focused: Some("work"),
+        elsewhere: false,
+    };
+
+    fn at(theme: &Theme, now: Instant) -> At<'_> {
+        At {
+            facts: HERE,
+            theme,
+            now,
+        }
+    }
+
+    fn opened(now: Instant) -> (Panel, Vec<Effect>) {
+        let mut panel = Panel::default();
+        let read = DiffPanel {
+            seq: 3,
+            open: true,
+            ..DiffPanel::default()
+        };
+        let theme = Theme::darcula();
+        let (_, effects) = apply(&mut panel, "work", &read, at(&theme, now));
+
+        (panel, effects)
+    }
+
+    fn send(action: Action) -> Effect {
+        Effect::Send {
+            action,
+            ws: "work".to_owned(),
+            seq: 3,
+        }
+    }
+
+    #[test]
+    fn closing_lets_the_diff_go_and_tells_obd() {
+        let (mut panel, effects) = opened(Instant::now());
+        assert_eq!(effects, [Effect::Tick]);
+
+        let effects = close(&mut panel, HERE);
+
+        assert_eq!(
+            effects,
+            [
+                Effect::Gone("work".to_owned()),
+                send(Action::DiffPanelClose)
+            ]
+        );
+        assert_eq!(panel.keyboard, Some(Keyboard::Return));
+    }
+
+    #[test]
+    fn an_idle_panel_hides_without_closing_it_on_obd() {
+        let start = Instant::now();
+        let (mut panel, _) = opened(start);
+        let later = start
+            .checked_add(IDLE + Duration::from_secs(1))
+            .expect("in range");
+
+        let effect = tick(&mut panel, HERE, later);
+
+        assert_eq!(effect, Some(Effect::Gone("work".to_owned())));
+    }
+
+    #[test]
+    fn a_refused_close_brings_the_panel_back_with_the_reason() {
+        let now = Instant::now();
+        let (mut panel, _) = opened(now);
+        close(&mut panel, HERE);
+
+        let effects = failed(
+            &mut panel,
+            "work".to_owned(),
+            3,
+            "no".to_owned(),
+            at(&Theme::darcula(), now),
+        );
+
+        assert_eq!(
+            effects,
+            [
+                Effect::Tick,
+                Effect::Failed {
+                    ws: "work".to_owned(),
+                    message: "no".to_owned()
+                }
+            ]
+        );
+        assert!(panel.state.open("work").is_some());
+    }
 }

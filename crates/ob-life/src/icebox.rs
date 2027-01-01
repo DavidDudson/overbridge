@@ -135,7 +135,7 @@ fn discover(ctx: &Ctx<'_>, ws: &str, repos: &[String]) -> Result<Vec<Found>, Fai
     for repo in repos {
         let dir = ctx.env.root.join(ws).join(repo);
 
-        match repo_config(&ctx.env.root, &dir, repo) {
+        match repo_config(&ctx.env.root, &dir, repo, ctx.env.vocabulary) {
             Ok(config) => found.extend(stoppable_of(&config).into_iter().map(|spec| Found {
                 repo: repo.clone(),
                 dir: dir.clone(),
@@ -258,8 +258,8 @@ fn prune_paths(ctx: &Ctx<'_>, ws: &str, repos: &[String]) -> Result<PrunePaths, 
         let dir = ctx.env.root.join(ws).join(repo);
 
         if dir.exists() {
-            let config =
-                repo_config(&ctx.env.root, &dir, repo).map_err(|error| unusable(&error))?;
+            let config = repo_config(&ctx.env.root, &dir, repo, ctx.env.vocabulary)
+                .map_err(|error| unusable(&error))?;
             let list = config
                 .pointer("/icebox/prune")
                 .and_then(Value::as_array)

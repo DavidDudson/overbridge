@@ -1,6 +1,7 @@
 //! What a tool call reaches for. Only targets are kept, never arguments.
 
 use ob_shellview::Invocation;
+use ob_shellview::Vocabulary;
 use serde_json::Value;
 
 use crate::config::Kind;
@@ -12,6 +13,8 @@ pub struct Ctx<'a> {
     pub home: &'a str,
     /// This workspace's own Claude project folders.
     pub projects: &'a [String],
+    /// The tool names that read a command.
+    pub vocabulary: Vocabulary,
 }
 
 impl Ctx<'_> {
@@ -400,7 +403,7 @@ fn with_checked(call: Invocation, ctx: &Ctx<'_>, cwd: &str) -> Vec<(Invocation, 
     };
     let (own, rest) = call.args.split_at(dash);
     let inner_cwd = check_folder(own, ctx, cwd).unwrap_or_else(|| cwd.to_owned());
-    let inner = ob_shellview::invocations(rest.get(1..).unwrap_or_default(), 0)
+    let inner = ob_shellview::invocations(rest.get(1..).unwrap_or_default(), 0, ctx.vocabulary)
         .into_iter()
         .flat_map(|inner| with_checked(inner, ctx, &inner_cwd));
     let outer = Invocation {
@@ -516,8 +519,8 @@ fn split_exec(program: &str, args: &[String]) -> (Vec<String>, Vec<Vec<String>>)
 const SHELLS: [&str; 6] = ["sh", "bash", "zsh", "dash", "ksh", "fish"];
 
 /// What an exec'd command runs. A shell is kept as well as its script's commands, so its own path arguments stay.
-fn exec_invocations(words: &[String]) -> Vec<Invocation> {
-    let unwrapped = ob_shellview::invocations(words, 0);
+fn exec_invocations(words: &[String], vocabulary: Vocabulary) -> Vec<Invocation> {
+    let unwrapped = ob_shellview::invocations(words, 0, vocabulary);
     let literal = words.split_first().and_then(|(first, args)| {
         let program = first.rsplit('/').next().unwrap_or(first);
 
@@ -536,7 +539,7 @@ fn with_exec(call: Invocation, ctx: &Ctx<'_>, cwd: String) -> Vec<(Invocation, S
     let (own, commands) = split_exec(&call.program, &call.args);
     let inner: Vec<_> = commands
         .iter()
-        .flat_map(|words| exec_invocations(words))
+        .flat_map(|words| exec_invocations(words, ctx.vocabulary))
         .flat_map(|inner| with_checked(inner, ctx, &cwd))
         .flat_map(|(inner, cwd)| with_exec(inner, ctx, cwd))
         .collect();
@@ -549,10 +552,11 @@ fn with_exec(call: Invocation, ctx: &Ctx<'_>, cwd: String) -> Vec<(Invocation, S
 fn bash(command: &str, ctx: &Ctx<'_>, cwd: &str) -> Vec<Access> {
     let mut out = Vec::new();
     // a data heredoc (a commit or PR body) runs nothing
-    let calls = ob_shellview::command_invocations(&ob_shellview::strip_heredocs(command))
-        .into_iter()
-        .flat_map(|call| with_checked(call, ctx, cwd))
-        .flat_map(|(call, cwd)| with_exec(call, ctx, cwd));
+    let calls =
+        ob_shellview::command_invocations(&ob_shellview::strip_heredocs(command), ctx.vocabulary)
+            .into_iter()
+            .flat_map(|call| with_checked(call, ctx, cwd))
+            .flat_map(|(call, cwd)| with_exec(call, ctx, cwd));
 
     for (call, cwd) in calls {
         let place = Place { ctx, cwd: &cwd };
@@ -656,6 +660,7 @@ mod tests {
     use super::*;
 
     const CTX: Ctx<'static> = Ctx {
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         root: "/w",
         ws: "ws1",
         home: "/home/u",

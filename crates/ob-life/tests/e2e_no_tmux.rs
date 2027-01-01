@@ -153,6 +153,138 @@ fn go_moves_the_open_window_and_says_when_none_is() -> Res<()> {
     Ok(())
 }
 
+fn put(file: &std::path::Path, body: &str) -> Res<()> {
+    std::fs::create_dir_all(file.parent().ok_or("a file has a folder")?)?;
+    std::fs::write(file, body)?;
+
+    Ok(())
+}
+
+fn now_ms() -> Res<u64> {
+    let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?;
+
+    Ok(u64::try_from(since.as_millis())?)
+}
+
+/// What a session was doing when it was killed.
+#[derive(Debug, Clone, Copy)]
+enum Doing {
+    Asking,
+    Editing,
+    AwaitingChecks,
+    Waiting,
+    WorkingTasks,
+    /// The machine restarted under it: its pid may be anyone's now.
+    EditingThroughAReboot,
+}
+
+#[rstest]
+#[case::open_question(Doing::Asking, "Ask it again with AskUserQuestion")]
+#[case::mid_edit(Doing::Editing, "before you run it again:\n- Edit")]
+#[case::queued_check(Doing::AwaitingChecks, "- app: just test")]
+#[case::wait(Doing::Waiting, "Waits still registered:")]
+#[case::tasks(Doing::WorkingTasks, "Tasks still open:\n- 1 write the fix")]
+#[case::reboot(Doing::EditingThroughAReboot, "- Edit")]
+fn a_killed_session_is_told_what_it_was_doing_and_resumed(
+    #[case] doing: Doing,
+    #[case] told: &str,
+) -> Res<()> {
+    let world = world("add")?;
+    let obd = FakeObd::serving(&["/agent/ensure/fresh"])?;
+    let meta = world.root.join(".overbridge");
+    let agent = meta.join("agent");
+    run(&world, &obd, &["new", "fresh", "app"])?;
+    let dirty = world.root.join("fresh/app/dirty.txt");
+    put(&dirty, "half an edit")?;
+
+    let mut session = std::process::Command::new("sleep").arg("600").spawn()?;
+    let rebooted = matches!(doing, Doing::EditingThroughAReboot);
+    let boot = if rebooted {
+        "an-earlier-boot".to_owned()
+    } else {
+        std::fs::read_to_string("/proc/sys/kernel/random/boot_id")
+            .unwrap_or_default()
+            .trim()
+            .to_owned()
+    };
+    put(
+        &agent.join("fresh.owner"),
+        &format!("{}\n{boot}", session.id()),
+    )?;
+    put(&agent.join("fresh.turn.json"), r#"{"startedAt":1}"#)?;
+    let call = |tool: &str| format!(r#"{{"agent":"","tool":"{tool}","since":1}}"#);
+    match doing {
+        Doing::Asking => put(&agent.join("fresh.calls/t1"), &call("AskUserQuestion"))?,
+        Doing::Editing | Doing::EditingThroughAReboot => {
+            put(&agent.join("fresh.calls/t1"), &call("Edit"))?;
+        }
+        Doing::AwaitingChecks => {
+            let check = ob_checkq::wake::Check {
+                repo: "app".to_owned(),
+                command: "just test".to_owned(),
+                stamp: "s".to_owned(),
+                pass_dir: "p".to_owned(),
+            };
+            assert!(ob_checkq::wake::register(&meta, "fresh", "b1", &check, 1));
+        }
+        Doing::Waiting => {
+            let ran = run(&world, &obd, &["wait", "fresh", "--until", "after:2h"])?;
+            assert_eq!(ran.code, 0, "{}", ran.err);
+        }
+        Doing::WorkingTasks => {
+            let file = meta.join("state.json");
+            let mut state: serde_json::Value = serde_json::from_slice(&std::fs::read(&file)?)?;
+            state["workspaces"]["fresh"]["tasks"] = serde_json::json!([
+                {"id": 1, "title": "write the fix", "kind": "impl", "created": "2026-01-01T00:00:00.000Z"}
+            ]);
+            put(&file, &state.to_string())?;
+        }
+    }
+
+    let running = effect(&world, &obd, "resume-interrupted", r#"{"ws":"fresh"}"#)?;
+    if !rebooted {
+        assert_eq!(
+            running.out, r#"{"ok":true,"value":false}"#,
+            "{}",
+            running.err
+        );
+        session.kill()?;
+        session.wait()?;
+        let dead = effect(&world, &obd, "resume-interrupted", r#"{"ws":"fresh"}"#)?;
+        assert_eq!(dead.out, r#"{"ok":true,"value":true}"#, "{}", dead.err);
+    }
+
+    let file = meta.join("inbox/fresh.json");
+    let mut inbox: serde_json::Value = serde_json::from_slice(&std::fs::read(&file)?)?;
+    let events = inbox["events"]
+        .as_array_mut()
+        .ok_or("the inbox holds events")?;
+    assert_eq!(events.len(), 1);
+    let body = events[0]["body"].as_str().unwrap_or_default().to_owned();
+    assert!(body.contains(told), "{body}");
+    // past the grace a live session gets to take an event
+    events[0]["atMs"] = now_ms()?.saturating_sub(120_000).into();
+    put(&file, &inbox.to_string())?;
+
+    let woken = effect(&world, &obd, "inbox-wake", r#"{"ws":"fresh"}"#)?;
+
+    assert_eq!(woken.out, r#"{"ok":true,"value":true}"#, "{}", woken.err);
+    let started = restarts(&obd);
+    assert!(
+        started
+            .last()
+            .is_some_and(|body| body.contains(r#""resume":true"#)),
+        "{started:?}"
+    );
+    assert_eq!(std::fs::read_to_string(&dirty)?, "half an edit");
+    if rebooted {
+        session.kill()?;
+        session.wait()?;
+    }
+
+    Ok(())
+}
+
 /// `run` for a command obd feeds on stdin.
 fn effect(world: &World, obd: &FakeObd, kind: &str, input: &str) -> Res<Ran> {
     let words = ["watch", "effect", kind].map(str::to_owned);

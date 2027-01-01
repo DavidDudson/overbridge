@@ -1,3 +1,4 @@
+use ob_shellview::Vocabulary;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -50,8 +51,8 @@ impl Limits {
     }
 }
 
-fn load(file: &Path) -> Layers {
-    load_root_layers(file).map_err(|fault| Failure(fault.to_string()))
+fn load(file: &Path, vocabulary: Vocabulary) -> Layers {
+    load_root_layers(file, vocabulary).map_err(|fault| Failure(fault.to_string()))
 }
 
 struct Kept {
@@ -78,7 +79,7 @@ impl std::fmt::Debug for RootCache<'_> {
 }
 
 impl<'a> RootCache<'a> {
-    pub(crate) fn new(file: PathBuf) -> Self {
+    pub(crate) fn new(file: PathBuf, vocabulary: Vocabulary) -> Self {
         Self::with(
             file,
             Box::new(|| {
@@ -97,7 +98,7 @@ impl<'a> RootCache<'a> {
 
                 modified(path).max(modified(&ob_config::app_settings_file(path)))
             }),
-            Box::new(load),
+            Box::new(move |path| load(path, vocabulary)),
         )
     }
 
@@ -149,7 +150,12 @@ mod tests {
     use super::*;
 
     fn layers(raw: &serde_json::Value) -> Layers {
-        root_layers_from(Some(raw), "config.yml").map_err(|fault| Failure(fault.to_string()))
+        root_layers_from(
+            Some(raw),
+            "config.yml",
+            ob_provider_all::PROVIDERS.vocabulary(),
+        )
+        .map_err(|fault| Failure(fault.to_string()))
     }
 
     #[test]

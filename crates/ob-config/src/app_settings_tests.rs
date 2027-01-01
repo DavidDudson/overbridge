@@ -40,7 +40,7 @@ impl Root {
 
     /// `commands.test` of repo `web`, whose own file is `repo`.
     fn test_command(&self, repo: &str) -> Result<Option<Value>, Box<dyn std::error::Error>> {
-        let layers = load_root_layers(&self.config())?;
+        let layers = load_root_layers(&self.config(), ob_provider_all::PROVIDERS.vocabulary())?;
         let config = load_config_file(&self.repo_file(repo)?, Some("web"), &layers, None)?;
 
         Ok(get_config_value(&config, "commands.test"))
@@ -87,7 +87,9 @@ fn a_root_block_in_config_yml_wins_key_by_key() -> Fallible {
         "guard:\n  require-check: [vitest]\n",
         Some("guard:\n  require-check: [jest]\n  browser-mcp: true\n"),
     )?;
-    let guard = load_root_layers(&root.config())?.to_json()["guard"].clone();
+    let guard = load_root_layers(&root.config(), ob_provider_all::PROVIDERS.vocabulary())?
+        .to_json()["guard"]
+        .clone();
 
     assert_eq!(
         (&guard["requireCheck"], &guard["browserMcp"]),
@@ -106,9 +108,13 @@ fn without_app_settings_the_config_is_unchanged(#[case] app: Option<&str>) -> Fa
     let alone = root_layers_from(
         Some(&parse_yaml(text, "config.yml")?),
         &root.config().display().to_string(),
+        ob_provider_all::PROVIDERS.vocabulary(),
     )?;
 
-    assert_eq!(load_root_layers(&root.config())?, alone);
+    assert_eq!(
+        load_root_layers(&root.config(), ob_provider_all::PROVIDERS.vocabulary())?,
+        alone
+    );
     assert_eq!(read_root_text(&root.config())?, text);
 
     Ok(())
@@ -118,7 +124,8 @@ fn without_app_settings_the_config_is_unchanged(#[case] app: Option<&str>) -> Fa
 fn owners_are_refused() -> Fallible {
     let root = Root::new("", Some("owners: {}\n"))?;
 
-    let refused = load_root_layers(&root.config()).map_err(|err| err.to_string());
+    let refused = load_root_layers(&root.config(), ob_provider_all::PROVIDERS.vocabulary())
+        .map_err(|err| err.to_string());
 
     assert!(refused.is_err_and(|why| why.ends_with("owners: only config.yml sets this")),);
 
@@ -157,7 +164,15 @@ fn origin_names_the_winning_layer(
 fn save(root: &Root, key: &str, repo: Option<&str>, value: Option<&Value>) -> Result<(), String> {
     let change = Change { key, repo, value };
 
-    save_setting(&root.config(), &Registry::default(), change).map_err(|err| err.to_string())
+    save_setting(
+        &root.config(),
+        (
+            &Registry::default(),
+            ob_provider_all::PROVIDERS.vocabulary(),
+        ),
+        change,
+    )
+    .map_err(|err| err.to_string())
 }
 
 #[test]
@@ -228,7 +243,8 @@ fn a_broken_app_file_leaves_config_yml_as_written() -> Fallible {
     let root = Root::new(text, Some("["))?;
 
     assert_eq!(read_root_text(&root.config())?, text);
-    let refused = load_root_layers(&root.config()).map_err(|err| err.to_string());
+    let refused = load_root_layers(&root.config(), ob_provider_all::PROVIDERS.vocabulary())
+        .map_err(|err| err.to_string());
 
     assert!(refused.is_err_and(|why| why.contains(APP_SETTINGS_FILE)));
 

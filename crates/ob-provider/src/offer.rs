@@ -76,14 +76,14 @@ mod tests {
     use super::*;
     use crate::{Facts, Kind};
 
-    const fn provider(id: &'static str, facts: Facts) -> Provider {
+    const fn provider(id: &'static str, facts: &Facts) -> Provider {
         Provider {
             id,
             kind: Kind::Language,
             detect: &[],
             requires: &[],
             section: None,
-            facts,
+            facts: *facts,
         }
     }
 
@@ -94,16 +94,16 @@ mod tests {
         ..Facts::NONE
     };
 
-    const PROVIDERS: Registry = Registry::new(&[
-        provider("a", FACTS),
+    const PROVIDERS: Registry = crate::registry![
+        provider("a", &FACTS),
         provider(
             "b",
-            Facts {
+            &Facts {
                 tools: &["shared", "only-b"],
                 ..Facts::NONE
             },
         ),
-    ]);
+    ];
 
     const fn row(id: &'static str, active: bool, source: Source) -> Activation {
         Activation {

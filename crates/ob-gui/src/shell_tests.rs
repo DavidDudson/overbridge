@@ -234,7 +234,7 @@ fn alt_t_hands_the_keys_to_the_row_under_the_header_and_back(cx: &mut TestAppCon
     let mut focused = |keys: &str| {
         cx.simulate_keystrokes(keys);
         cx.run_until_parked();
-        shell.read_with(cx, |shell, _| shell.top_focused)
+        shell.read_with(cx, |shell, _| shell.tops.focused)
     };
 
     assert!(focused("alt-t"));
@@ -273,7 +273,8 @@ fn a_row_with_nothing_to_show_neither_takes_nor_keeps_the_keys(cx: &mut TestAppC
     let empty = |cx: &mut VisualTestContext| {
         shell.update(cx, |shell, cx| {
             let (commands, _) = std::sync::mpsc::channel();
-            shell.top.as_mut().expect("a header").host = TopHost::new("work", Some(commands));
+            shell.tops.shown.as_mut().expect("a header").host =
+                TopHost::new("work", Some(commands));
             cx.notify();
         });
         cx.run_until_parked();
@@ -282,10 +283,10 @@ fn a_row_with_nothing_to_show_neither_takes_nor_keeps_the_keys(cx: &mut TestAppC
     cx.run_until_parked();
 
     empty(cx);
-    let kept = shell.read_with(cx, |shell, _| shell.top_focused);
+    let kept = shell.read_with(cx, |shell, _| shell.tops.focused);
     cx.simulate_keystrokes("alt-t");
     cx.run_until_parked();
-    let taken = shell.read_with(cx, |shell, _| shell.top_focused);
+    let taken = shell.read_with(cx, |shell, _| shell.tops.focused);
 
     assert_eq!((kept, taken), (false, false));
 }
@@ -328,14 +329,14 @@ fn escape_closes_only_the_diff_panel_and_a_followed_diff_holds_under_it(cx: &mut
     cx.run_until_parked();
 
     let held = shell.update(cx, |shell, cx| {
-        panel_host::read_panel(shell, "work", r#"{"seq":1,"open":true,"title":"t"}"#, cx);
-        panel_host::read_panel(shell, "work", r#"{"seq":2,"open":true,"title":"u"}"#, cx);
+        panel_glue::read(shell, "work", r#"{"seq":1,"open":true,"title":"t"}"#, cx);
+        panel_glue::read(shell, "work", r#"{"seq":2,"open":true,"title":"u"}"#, cx);
         cx.notify();
         shell.follow_loaded("work", Err("gone".to_owned()), cx);
         (
-            shell.over.peek.state.open("work").is_some(),
-            shell.diff_error.is_some(),
-            shell.over.peek.ticking.is_some(),
+            shell.diff.over.peek.state.open("work").is_some(),
+            shell.diff.error.is_some(),
+            shell.diff.over.peek.ticking.is_some(),
         )
     });
     cx.run_until_parked();
@@ -346,7 +347,7 @@ fn escape_closes_only_the_diff_panel_and_a_followed_diff_holds_under_it(cx: &mut
         ..gpui::ScrollEvent::default()
     });
     let scrolled = shell.update(cx, |shell, _| {
-        shell.over.peek.state.due_touch(Instant::now())
+        shell.diff.over.peek.state.due_touch(Instant::now())
     });
     assert_eq!(scrolled, Some(("work".to_owned(), 2)));
     shell.update(cx, |shell, _| {
@@ -357,10 +358,10 @@ fn escape_closes_only_the_diff_panel_and_a_followed_diff_holds_under_it(cx: &mut
     cx.simulate_keystrokes("escape");
     cx.run_until_parked();
     let after = shell.update(cx, |shell, cx| {
-        let open = shell.over.peek.state.open("work").is_some();
+        let open = shell.diff.over.peek.state.open("work").is_some();
         let full = shell.full_diff().is_some();
         shell.follow_loaded("work", Err("gone".to_owned()), cx);
-        (open, full, shell.diff_error.is_some())
+        (open, full, shell.diff.error.is_some())
     });
     let closes = posted
         .lock()
@@ -385,7 +386,7 @@ fn a_picked_diff_layout_is_saved_and_beats_the_width(cx: &mut TestAppContext) {
     let (shell, cx) = work_shell(cx, Some(dir.join("obd.sock")));
     cx.simulate_resize(gpui::size(px(1600.0), px(900.0)));
     cx.run_until_parked();
-    let shown = |shell: &mut Shell| shell.diffs.get("work").map(|pane| pane.state().mode());
+    let shown = |shell: &mut Shell| shell.diff.diffs.get("work").map(|pane| pane.state().mode());
     let automatic = shell.update(cx, |shell, _| {
         shell.root = root.path().to_path_buf();
         shown(shell)
@@ -442,13 +443,13 @@ fn the_diff_menu_holds_the_scope_and_item_names_and_the_bar_names_another_scope(
     // The divider dragged all the way leaves the column its minimum.
     cx.update(|_, cx| {
         shell.update(cx, |shell, cx| {
-            shell.diff_column.split = Split::dragged(0.0, 10_000.0);
+            shell.diff.column.split = Split::dragged(0.0, 10_000.0);
             cx.notify();
         });
     });
     cx.run_until_parked();
     let state = |shell: &mut Shell| {
-        let pane = shell.diffs.get("work").expect("a pane");
+        let pane = shell.diff.diffs.get("work").expect("a pane");
         (pane.scope(), pane.state().item_names())
     };
     let pick = |cx: &mut VisualTestContext, keys: &str| {
@@ -459,7 +460,7 @@ fn the_diff_menu_holds_the_scope_and_item_names_and_the_bar_names_another_scope(
         cx.run_until_parked();
     };
 
-    let width = shell.update(cx, |shell, _| shell.diff_column.px);
+    let width = shell.update(cx, |shell, _| shell.diff.column.px);
     let (_, names) = shell.update(cx, |shell, _| state(shell));
     let unnamed = cx.debug_bounds("diff-scope").is_none();
     // Item names first: the scope's word narrows the bar, which moves the layouts into the menu.
@@ -487,13 +488,13 @@ fn a_restored_follow_choice_starts_the_reload_loop(cx: &mut TestAppContext) {
 
     cx.update(|_, cx| {
         shell.update(cx, |shell, cx| {
-            shell.diff_header.prefs.follow = true;
+            shell.diff.header.prefs.follow = true;
             cx.notify();
         });
     });
     cx.run_until_parked();
 
-    let looping = shell.update(cx, |shell, _| shell.diffs.has_follow_loop("work"));
+    let looping = shell.update(cx, |shell, _| shell.diff.diffs.has_follow_loop("work"));
     let _removed = std::fs::remove_dir_all(&dir);
     assert!(looping);
 }
@@ -505,6 +506,7 @@ fn an_opening_diff_is_read_off_the_ui_thread_and_a_failed_read_is_undone(cx: &mu
     let (shell, cx) = work_shell(cx, Some(dir.join("obd.sock")));
     let files = |shell: &mut Shell| {
         shell
+            .diff
             .diffs
             .get("work")
             .map(|pane| pane.state().files().len())
@@ -512,7 +514,7 @@ fn an_opening_diff_is_read_off_the_ui_thread_and_a_failed_read_is_undone(cx: &mu
     let open = |cx: &mut VisualTestContext| {
         cx.update(|window, cx| {
             shell.update(cx, |shell, cx| {
-                shell.diff_column.split.shows = Shows::Left;
+                shell.diff.column.split.shows = Shows::Left;
                 shell.open_full_diff(window, cx);
                 // A new pane stays empty until the read lands.
                 (shell.full_diff().is_some(), files(shell))
@@ -520,15 +522,15 @@ fn an_opening_diff_is_read_off_the_ui_thread_and_a_failed_read_is_undone(cx: &mu
         })
     };
 
-    shell.update(cx, |shell, _| shell.diffs.retain(|_| false));
+    shell.update(cx, |shell, _| shell.diff.diffs.retain(|_| false));
     let asked = open(cx);
     cx.run_until_parked();
     let read = shell.update(cx, |shell, _| files(shell));
     assert_eq!((asked, read), ((true, Some(0)), Some(1)));
 
     shell.update(cx, |shell, _| {
-        shell.over.full = None;
-        shell.diffs = Diffs::new(PathBuf::from("/nonexistent"), Theme::darcula(), None);
+        shell.diff.over.full = None;
+        shell.diff.diffs = Diffs::new(PathBuf::from("/nonexistent"), Theme::darcula(), None);
     });
     let before = cx.update(|window, cx| window.focused(cx));
     open(cx);
@@ -552,8 +554,9 @@ fn a_failed_read_after_a_toggle_or_an_editor_leaves_the_error_on_the_diff(cx: &m
     let failed = |cx: &mut VisualTestContext, from: Opening| {
         cx.update(|window, cx| {
             shell.update(cx, |shell, cx| {
-                shell.diffs = Diffs::new(PathBuf::from("/nonexistent"), Theme::darcula(), None);
-                shell.diff_error = None;
+                shell.diff.diffs =
+                    Diffs::new(PathBuf::from("/nonexistent"), Theme::darcula(), None);
+                shell.diff.error = None;
                 match from {
                     Opening::Editor => shell.reopen_diff("work", window, cx),
                     Opening::Toggle | Opening::Cover => {
@@ -564,7 +567,7 @@ fn a_failed_read_after_a_toggle_or_an_editor_leaves_the_error_on_the_diff(cx: &m
         });
         cx.run_until_parked();
         shell.update(cx, |shell, _| {
-            shell.diff_error.take().map(|(_, message)| message)
+            shell.diff.error.take().map(|(_, message)| message)
         })
     };
 
@@ -582,7 +585,7 @@ fn a_turn_follow_or_a_reopen_leaves_the_read_in_flight_its_job(cx: &mut TestAppC
 
     cx.update(|_, cx| {
         shell.update(cx, |shell, cx| {
-            shell.diffs.retain(|_| false);
+            shell.diff.diffs.retain(|_| false);
             shell.start_open("work".to_owned(), Opening::Toggle, cx);
             shell.follow_turn_diff("work", 1, None, cx);
         });
@@ -590,6 +593,7 @@ fn a_turn_follow_or_a_reopen_leaves_the_read_in_flight_its_job(cx: &mut TestAppC
     cx.run_until_parked();
     let followed = shell.update(cx, |shell, _| {
         shell
+            .diff
             .diffs
             .get("work")
             .map(|pane| pane.state().files().len())
@@ -601,7 +605,7 @@ fn a_turn_follow_or_a_reopen_leaves_the_read_in_flight_its_job(cx: &mut TestAppC
         });
     });
     cx.run_until_parked();
-    let reopened = shell.update(cx, |shell, _| shell.diffs.scope("work"));
+    let reopened = shell.update(cx, |shell, _| shell.diff.diffs.scope("work"));
 
     let _removed = std::fs::remove_dir_all(&dir);
     assert_eq!((followed, reopened), (Some(1), Scope::Uncommitted));
@@ -614,11 +618,12 @@ fn a_picked_key_change_brings_back_a_hidden_diff_and_selects_its_lines(cx: &mut 
     let (shell, cx) = work_shell(cx, Some(dir.join("obd.sock")));
     // before the first read lands, so the list alone has to ask for the diff
     shell.update(cx, |shell, cx| {
-        shell.diff_column.sides = shell
-            .diff_column
+        shell.diff.column.sides = shell
+            .diff
+            .column
             .sides
             .picked(Side::Left, Content::KeyChanges);
-        shell.diff_column.split.shows = Shows::only(Side::Left);
+        shell.diff.column.split.shows = Shows::only(Side::Left);
         cx.notify();
     });
     cx.run_until_parked();
@@ -630,10 +635,11 @@ fn a_picked_key_change_brings_back_a_hidden_diff_and_selects_its_lines(cx: &mut 
     let (selected, beside) = shell.update(cx, |shell, _| {
         (
             shell
+                .diff
                 .diffs
                 .get("work")
                 .map(|pane| pane.state().selected_text()),
-            shell.diff_column.sides.shows(Content::Diff),
+            shell.diff.column.sides.shows(Content::Diff),
         )
     });
     let _gone = std::fs::remove_dir_all(&dir);
@@ -688,7 +694,7 @@ fn the_full_diff_closes_back_to_where_it_was_opened(cx: &mut TestAppContext) {
             (
                 shell.full_diff().is_some(),
                 shell.placement("work") != Placement::Hidden,
-                shell.diffs.get("work").map(|pane| pane.scope()),
+                shell.diff.diffs.get("work").map(|pane| pane.scope()),
             )
         })
     };
@@ -706,16 +712,16 @@ fn the_full_diff_closes_back_to_where_it_was_opened(cx: &mut TestAppContext) {
     ];
 
     let followed = shell.update(cx, |shell, cx| {
-        shell.over.full = Some("work".to_owned());
+        shell.diff.over.full = Some("work".to_owned());
         shell.follow_loaded("work", Err("gone".to_owned()), cx);
-        shell.diff_error.take().map(|(_, message)| message)
+        shell.diff.error.take().map(|(_, message)| message)
     });
     let left = cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
-            shell.over.full = Some("work".to_owned());
+            shell.diff.over.full = Some("work".to_owned());
             shell.go_to("work", window, cx);
             let by_notice = shell.full_diff().is_none();
-            shell.over.full = Some("work".to_owned());
+            shell.diff.over.full = Some("work".to_owned());
             shell.replay("alt-d", window, cx);
             (by_notice, shell.full_diff().is_none())
         })
@@ -922,7 +928,7 @@ pub(super) fn bare_shell(cx: &mut TestAppContext) -> (Entity<Shell>, &mut Visual
     // A shown workspace attaches its terminal, which must never reach this machine's sessions.
     shell.update(cx, |shell, _| {
         shell.panes.terminals = Terminals::new(PathBuf::from("/dev/null/obg"), Theme::darcula());
-        shell.diff_column.split = Split::default();
+        shell.diff.column.split = Split::default();
         shell.root = PathBuf::from("/dev/null/obg");
     });
     (shell, cx)
@@ -959,7 +965,7 @@ fn cinema_and_full_give_either_panel_the_window_and_esc_brings_the_agent_back(
 
     for content in [Content::Browser, Content::Artifacts] {
         shell.update(cx, |shell, cx| {
-            shell.diff_column.sides = Sides::default().picked(Side::Right, content);
+            shell.diff.column.sides = Sides::default().picked(Side::Right, content);
             cx.notify();
         });
 
@@ -977,18 +983,18 @@ fn cinema_and_full_give_either_panel_the_window_and_esc_brings_the_agent_back(
 
     // every chord that asks for a hidden pane ends the mode and shows it
     shell.update(cx, |shell, cx| {
-        shell.diff_column.sides = Sides::default().picked(Side::Left, Content::Browser);
+        shell.diff.column.sides = Sides::default().picked(Side::Left, Content::Browser);
         cx.notify();
     });
     for chord in ["alt-a", "alt-z", "alt-d"] {
         shell.update(cx, |shell, cx| {
-            shell.diff_column.split.shows = Shows::only(Side::Left);
+            shell.diff.column.split.shows = Shows::only(Side::Left);
             cx.notify();
         });
         press(cx, "shift-c");
         assert_eq!(press(cx, chord).0, 2, "{chord}");
     }
-    shell.update(cx, |shell, _| shell.diff_column.blur());
+    shell.update(cx, |shell, _| shell.diff.column.blur());
     assert_eq!(press(cx, "shift-c"), cinema);
     cx.update(|window, cx| shell.update(cx, |shell, cx| shell.go_to("other", window, cx)));
     cx.run_until_parked();
@@ -1009,14 +1015,14 @@ fn a_panel_in_its_own_window_leaves_its_side_until_that_window_closes(cx: &mut T
     });
     cx.simulate_resize(gpui::size(px(1600.0), px(1000.0)));
     cx.run_until_parked();
-    let sides = |cx: &VisualTestContext| shell.read_with(cx, |shell, _| shell.diff_column.sides);
+    let sides = |cx: &VisualTestContext| shell.read_with(cx, |shell, _| shell.diff.column.sides);
 
     for panel in [Panel::Browser, Panel::Artifacts] {
         let before = Sides::default().picked(Side::Right, panel.content());
         let move_out = |cx: &mut VisualTestContext| {
             cx.update(|window, cx| {
                 shell.update(cx, |shell, cx| {
-                    shell.diff_column.sides = before;
+                    shell.diff.column.sides = before;
                     popout_host::move_out(shell, panel, window, cx);
                 });
             });
@@ -1068,7 +1074,7 @@ fn a_panel_in_its_own_window_leaves_its_side_until_that_window_closes(cx: &mut T
         // picking it in a side takes it back too
         move_out(cx);
         shell.update(cx, |shell, cx| {
-            shell.diff_column.sides = before;
+            shell.diff.column.sides = before;
             cx.notify();
         });
         cx.run_until_parked();
@@ -1092,10 +1098,10 @@ fn alt_o_shows_the_artifacts_over_the_diff_column_and_puts_it_back(cx: &mut Test
     let right = |cx: &mut VisualTestContext| {
         cx.simulate_keystrokes("alt-o");
         cx.run_until_parked();
-        shell.read_with(cx, |shell, _| shell.diff_column.sides.of(Side::Right))
+        shell.read_with(cx, |shell, _| shell.diff.column.sides.of(Side::Right))
     };
 
-    let before = shell.read_with(cx, |shell, _| shell.diff_column.sides.of(Side::Right));
+    let before = shell.read_with(cx, |shell, _| shell.diff.column.sides.of(Side::Right));
 
     assert_eq!(
         [before, right(cx), right(cx)],
@@ -1330,7 +1336,7 @@ fn the_read_panes_are_drawn_on_either_side_and_in_one_pane(cx: &mut TestAppConte
     for side in [Side::Left, Side::Right] {
         for (content, panel) in panels {
             shell.update(cx, |shell, cx| {
-                shell.diff_column.sides = Sides::default().picked(side, content);
+                shell.diff.column.sides = Sides::default().picked(side, content);
                 cx.notify();
             });
             cx.run_until_parked();
@@ -1339,7 +1345,7 @@ fn the_read_panes_are_drawn_on_either_side_and_in_one_pane(cx: &mut TestAppConte
         }
     }
 
-    shell.update(cx, |shell, _| shell.diff_column.sides = Sides::default());
+    shell.update(cx, |shell, _| shell.diff.column.sides = Sides::default());
     cx.simulate_resize(gpui::size(px(700.0), px(900.0)));
     cx.run_until_parked();
     for (content, panel) in panels {
@@ -1381,7 +1387,7 @@ fn the_inbox_icon_shows_a_side_and_a_press_on_a_handled_row_shows_the_turns(
     cx.run_until_parked();
 
     let (chosen, shown) = shell.read_with(cx, |shell, _| {
-        let sides = shell.diff_column.sides;
+        let sides = shell.diff.column.sides;
         let shown = [Content::Inbox, Content::Turns].map(|content| sides.shows(content));
 
         (shell.inbox.opened("old"), shown)
@@ -1416,7 +1422,7 @@ fn a_press_on_an_unread_row_says_it_is_not_handled_yet(cx: &mut TestAppContext) 
     let (notice, turns) = shell.read_with(cx, |shell, _| {
         (
             shell.notice.clone(),
-            shell.diff_column.sides.shows(Content::Turns),
+            shell.diff.column.sides.shows(Content::Turns),
         )
     });
     assert_eq!((notice.as_deref(), turns), (Some("Not handled yet"), false));
@@ -1462,7 +1468,7 @@ fn the_artifacts_icon_lists_what_there_is_and_opens_the_one_picked(cx: &mut Test
         cx.run_until_parked();
         shell.read_with(cx, |shell, _| {
             (
-                shell.diff_column.sides.of(Side::Right),
+                shell.diff.column.sides.of(Side::Right),
                 artifacts_host::picked(shell),
             )
         })
@@ -1560,7 +1566,7 @@ fn the_turns_keep_their_side_across_a_screen_without_panels(cx: &mut TestAppCont
         cx.run_until_parked();
     }
 
-    let left = shell.read_with(cx, |shell, _| shell.diff_column.sides.of(Side::Left));
+    let left = shell.read_with(cx, |shell, _| shell.diff.column.sides.of(Side::Left));
     assert_eq!(left, Content::Turns);
 }
 
@@ -1898,9 +1904,9 @@ fn pinning_the_ci_graph_closes_the_header_details(cx: &mut TestAppContext) {
 
     let open = cx.update(|_, cx| {
         shell.update(cx, |shell, cx| {
-            shell.top.as_mut().expect("a header").details_open = true;
+            shell.tops.shown.as_mut().expect("a header").details_open = true;
             header_host::header_press(shell, Press::PinChecks, cx);
-            shell.top.as_ref().expect("a header").details_open
+            shell.tops.shown.as_ref().expect("a header").details_open
         })
     });
 
@@ -1992,16 +1998,17 @@ fn a_workspace_that_leaves_the_list_takes_its_held_state(cx: &mut TestAppContext
     let held = shell.update(cx, |shell, cx| {
         shell.take_sidebar(SIDEBAR, cx).expect("reads");
         let listed = shell.controller.workspaces().cards()[0].ws.clone();
-        shell.diffs.set_cap(2);
+        shell.diff.diffs.set_cap(2);
         for ws in [listed.as_str(), "gone"] {
             shell.panes.show_shell(ws.to_owned());
-            shell.diffs.ensure(ws);
+            shell.diff.diffs.ensure(ws);
         }
         shell.root_composer();
         shell.forget_unlisted();
 
         (
-            [listed.as_str(), "gone"].map(|ws| (shell.panes.shows_shell(ws), shell.diffs.has(ws))),
+            [listed.as_str(), "gone"]
+                .map(|ws| (shell.panes.shows_shell(ws), shell.diff.diffs.has(ws))),
             shell.composers.has(ORCHESTRATOR),
         )
     });
@@ -2423,7 +2430,7 @@ fn each_side_hides_maximizes_and_comes_back_by_mouse_and_key(cx: &mut TestAppCon
     let kept = cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             shell.go_to("ws1", window, cx);
-            (shell.diff_column.split.shows, shell.diff_workspace())
+            (shell.diff.column.split.shows, shell.diff_workspace())
         })
     });
 
@@ -2447,7 +2454,7 @@ fn a_diff_on_the_left_hides_and_comes_back_by_key(cx: &mut TestAppContext) {
     cx.simulate_resize(gpui::size(px(1600.0), px(900.0)));
     shell.update(cx, |shell, cx| {
         shell.root = root.path().to_path_buf();
-        shell.diff_column.sides = Sides::default().picked(Side::Left, Content::Diff);
+        shell.diff.column.sides = Sides::default().picked(Side::Left, Content::Diff);
         shell.take_sidebar(SIDEBAR, cx).expect("reads");
         shell.controller.open_workspace("ws1");
         cx.notify();
@@ -2459,7 +2466,7 @@ fn a_diff_on_the_left_hides_and_comes_back_by_key(cx: &mut TestAppContext) {
         cx.run_until_parked();
         shell.read_with(cx, |shell, _| {
             (
-                shell.diff_column.split.shows,
+                shell.diff.column.split.shows,
                 shell.diff_workspace().is_some(),
             )
         })
@@ -2496,7 +2503,7 @@ fn what_draws_on_the_agent_side_brings_it_back_and_a_covered_pane_keeps_it(
     cx.run_until_parked();
     let shows = |cx: &mut VisualTestContext| {
         cx.run_until_parked();
-        shell.read_with(cx, |shell, _| shell.diff_column.split.shows)
+        shell.read_with(cx, |shell, _| shell.diff.column.split.shows)
     };
 
     cx.simulate_keystrokes("alt-a");
@@ -2522,7 +2529,7 @@ fn what_draws_on_the_agent_side_brings_it_back_and_a_covered_pane_keeps_it(
         shell.update(cx, |shell, cx| {
             shell.overlay = Overlay::Tab(Tab::Orchestrator);
             shell.toggle_agent(window, cx);
-            (shell.diff_column.split.shows, shell.overlay.covers())
+            (shell.diff.column.split.shows, shell.overlay.covers())
         })
     });
 
@@ -2538,7 +2545,7 @@ fn a_turn_opens_the_full_diff_and_the_leader_keeps_a_side_shell(cx: &mut TestApp
     let (shell, cx) = bare_shell(cx);
     cx.simulate_resize(gpui::size(px(1600.0), px(900.0)));
     shell.update(cx, |shell, cx| {
-        shell.diff_column.sides = Sides::default().picked(Side::Right, Content::Shell);
+        shell.diff.column.sides = Sides::default().picked(Side::Right, Content::Shell);
         shell.take_sidebar(SIDEBAR, cx).expect("reads");
         shell.controller.open_workspace("ws1");
         cx.notify();
@@ -2564,7 +2571,7 @@ fn picking_the_other_sides_content_swaps_them_and_saves_it(cx: &mut TestAppConte
     cx.simulate_resize(gpui::size(px(1600.0), px(900.0)));
     shell.update(cx, |shell, cx| {
         shell.root = root.path().to_path_buf();
-        shell.diff_column.sides = Sides::default();
+        shell.diff.column.sides = Sides::default();
         shell.take_sidebar(SIDEBAR, cx).expect("reads");
         shell.controller.open_workspace("ws1");
         cx.notify();
@@ -2577,7 +2584,7 @@ fn picking_the_other_sides_content_swaps_them_and_saves_it(cx: &mut TestAppConte
     let open = shell.read_with(cx, |shell, _| shell.more.menu.sides.open.is_some());
     cx.simulate_keystrokes("down down enter");
     cx.run_until_parked();
-    let shown = shell.read_with(cx, |shell, _| shell.diff_column.sides);
+    let shown = shell.read_with(cx, |shell, _| shell.diff.column.sides);
 
     assert_eq!(
         (open, shown, layout_file::load(root.path()).sides),
@@ -2811,7 +2818,7 @@ fn dragging_the_divider_resizes_the_split_and_a_double_click_resets_it(cx: &mut 
     cx.simulate_resize(gpui::size(px(1600.0), px(900.0)));
     shell.update(cx, |shell, cx| {
         shell.root = root.path().to_path_buf();
-        shell.diff_column.split = Split::default();
+        shell.diff.column.split = Split::default();
         shell.take_sidebar(SIDEBAR, cx).expect("reads");
         shell.controller.open_workspace("ws1");
         cx.notify();
@@ -2819,7 +2826,7 @@ fn dragging_the_divider_resizes_the_split_and_a_double_click_resets_it(cx: &mut 
     cx.run_until_parked();
     let width = |cx: &mut VisualTestContext| {
         cx.run_until_parked();
-        shell.read_with(cx, |shell, _| shell.diff_column.px)
+        shell.read_with(cx, |shell, _| shell.diff.column.px)
     };
     let drag_to = |cx: &mut VisualTestContext, left: f32| {
         let from = cx.debug_bounds("split-handle").expect("a handle").center();
@@ -3577,7 +3584,7 @@ fn the_turns_take_a_side_persist_and_give_way_to_a_narrow_window(cx: &mut TestAp
     };
     let seen = |cx: &mut VisualTestContext| {
         shell.read_with(cx, |shell, _| {
-            let sides = shell.diff_column.sides;
+            let sides = shell.diff.column.sides;
             (
                 sides.of(Side::Left),
                 sides.of(Side::Right),
@@ -3587,7 +3594,7 @@ fn the_turns_take_a_side_persist_and_give_way_to_a_narrow_window(cx: &mut TestAp
     };
 
     shell.update(cx, |shell, _| {
-        shell.diff_column.sides = shell.diff_column.sides.picked(Side::Right, Content::Turns);
+        shell.diff.column.sides = shell.diff.column.sides.picked(Side::Right, Content::Turns);
     });
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
@@ -3600,12 +3607,12 @@ fn the_turns_take_a_side_persist_and_give_way_to_a_narrow_window(cx: &mut TestAp
     });
     cx.run_until_parked();
     let asked_for_diff = seen(cx);
-    shell.update(cx, |shell, _| shell.diff_column.sides = Sides::default());
+    shell.update(cx, |shell, _| shell.diff.column.sides = Sides::default());
     press(cx, "alt-n");
     let opened = seen(cx);
     let kept = layout_file::load(root.path()).sides;
     press(cx, "alt-z");
-    let zoomed = shell.read_with(cx, |shell, _| shell.diff_column.split.shows);
+    let zoomed = shell.read_with(cx, |shell, _| shell.diff.column.split.shows);
     press(cx, "alt-z");
     press(cx, "alt-n");
     press(cx, "alt-n");
@@ -3615,7 +3622,7 @@ fn the_turns_take_a_side_persist_and_give_way_to_a_narrow_window(cx: &mut TestAp
     let narrow = seen(cx);
     press(cx, "alt-r");
     let asked = shell.read_with(cx, |shell, _| {
-        (shell.diff_column.single, shell.turns_focused())
+        (shell.diff.column.single, shell.turns_focused())
     });
 
     assert_eq!(
@@ -3678,7 +3685,7 @@ fn alt_r_opens_the_requests_on_a_side_and_approves_only_a_card_in_view(cx: &mut 
     let (shell, cx) = requests_shell(cx);
     let ws = "ws1".to_owned();
     let rows = include_str!("../../../proto/fixtures/gui/gui-requests.full.json").to_owned();
-    let on_side = |shell: &Shell| shell.diff_column.sides.side_of(Content::Requests).is_some();
+    let on_side = |shell: &Shell| shell.diff.column.sides.side_of(Content::Requests).is_some();
     let shown = |shell: &Shell| {
         (
             on_side(shell),
@@ -3695,7 +3702,7 @@ fn alt_r_opens_the_requests_on_a_side_and_approves_only_a_card_in_view(cx: &mut 
     shell.update(cx, |shell, _| shell.requests.apply(Ok(rows)));
     let opened = shell.read_with(cx, |shell, _| shown(shell));
     let press = |cx: &mut VisualTestContext, top_focused: bool| {
-        shell.update(cx, |shell, _| shell.top_focused = top_focused);
+        shell.update(cx, |shell, _| shell.tops.focused = top_focused);
         cx.simulate_keystrokes("j");
         shell.read_with(cx, |shell, _| shell.requests.cursor())
     };
@@ -3803,14 +3810,14 @@ fn a_header_menu_over_the_requests_blocks_an_approval(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("j");
     cx.run_until_parked();
     shell.update(cx, |shell, cx| {
-        shell.top.as_mut().expect("a header").details_open = true;
+        shell.tops.shown.as_mut().expect("a header").details_open = true;
         shell.press_request("a", cx);
     });
     let under_menu = shell.read_with(cx, |shell, _| shell.requests.wants_escape());
 
     assert!(!under_menu);
     shell.update(cx, |shell, cx| {
-        shell.top.as_mut().expect("a header").details_open = false;
+        shell.tops.shown.as_mut().expect("a header").details_open = false;
         shell.press_request("a", cx);
     });
     assert!(shell.read_with(cx, |shell, _| shell.requests.wants_escape()));
@@ -4089,15 +4096,16 @@ fn over_diff(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Option<Conten
 fn diff_has_keys(shell: &Entity<Shell>, cx: &VisualTestContext) -> bool {
     shell.read_with(cx, |shell, _| {
         shell
-            .diff_column
-            .has_keyboard("work", shell.diff_column.width())
+            .diff
+            .column
+            .has_keyboard("work", shell.diff.column.width())
     })
 }
 
 #[gpui::test]
 fn a_request_takes_the_diffs_place_without_the_keyboard_until_none_waits(cx: &mut TestAppContext) {
     let (shell, cx) = quiet_shell(cx, 1600.0);
-    shell.update(cx, |shell, _| shell.diff_column.focus("work"));
+    shell.update(cx, |shell, _| shell.diff.column.focus("work"));
     let state = |cx: &VisualTestContext| {
         shell.read_with(cx, |shell, _| {
             (requests_side::focused(shell), shell.requests.wants_escape())
@@ -4155,10 +4163,10 @@ fn only_a_new_item_covers_a_diff_the_user_went_back_to(cx: &mut TestAppContext) 
     assert_eq!(over_diff(&shell, cx), None);
 
     shell.update(cx, |shell, _| {
-        shell.diff_column.sides = Sides::default().picked(Side::Right, Content::Tasks);
+        shell.diff.column.sides = Sides::default().picked(Side::Right, Content::Tasks);
     });
     assert_eq!(set_waiting(&shell, cx, &["a", "b"], true), None);
-    shell.update(cx, |shell, _| shell.diff_column.sides = Sides::default());
+    shell.update(cx, |shell, _| shell.diff.column.sides = Sides::default());
     assert_eq!(over_diff(&shell, cx), None);
     assert_eq!(
         set_waiting(&shell, cx, &["a", "b", "c"], true),
@@ -4171,23 +4179,23 @@ fn a_diff_being_commented_on_is_covered_only_after_the_note(cx: &mut TestAppCont
     let (shell, cx) = quiet_shell(cx, 1600.0);
     let writing = shell.update(cx, |shell, _| {
         let read = crate::proposals_files::files("a.txt", "@@ -1 +1,2 @@\n x\n+y\n");
-        shell.diffs.ensure("work");
-        let pane = shell.diffs.get("work").expect("a pane");
+        shell.diff.diffs.ensure("work");
+        let pane = shell.diff.diffs.get("work").expect("a pane");
         pane.set_files(read.files, Vec::new());
         pane.pick(Pick::Line(3));
         pane.pick(Pick::Command(Command::Comment(ob_gui_diff::Side::New)));
-        shell.diffs.writing("work")
+        shell.diff.diffs.writing("work")
     });
 
     assert!(writing);
     assert_eq!(set_waiting(&shell, cx, &["a"], false), None);
-    shell.update(cx, |shell, _| shell.diffs.retain(|_| false));
+    shell.update(cx, |shell, _| shell.diff.diffs.retain(|_| false));
     assert_eq!(over_diff(&shell, cx), Some(Content::Requests));
 
     shell.update(cx, |shell, _| {
         let read = crate::proposals_files::files("a.txt", "@@ -1 +1,2 @@\n x\n+y\n");
-        shell.diffs.ensure("work");
-        let pane = shell.diffs.get("work").expect("a pane");
+        shell.diff.diffs.ensure("work");
+        let pane = shell.diff.diffs.get("work").expect("a pane");
         pane.set_files(read.files, Vec::new());
         pane.pick(Pick::Line(3));
         pane.pick(Pick::Command(Command::Comment(ob_gui_diff::Side::New)));
@@ -4231,7 +4239,7 @@ fn in_one_pane_a_request_covers_the_diff_and_never_the_terminal(cx: &mut TestApp
     set_waiting(&shell, cx, &["a"], false);
     assert_eq!(drawn(cx), (false, Placement::Hidden));
 
-    shell.update(cx, |shell, _| shell.diff_column.open_full("work"));
+    shell.update(cx, |shell, _| shell.diff.column.open_full("work"));
     assert_eq!(over_diff(&shell, cx), None);
     set_waiting(&shell, cx, &["a", "b"], false);
     cx.simulate_keystrokes("a y");
@@ -4293,7 +4301,7 @@ fn a_covered_or_unread_proposal_is_not_approved(cx: &mut TestAppContext) {
             shell.cover = if on { Cover::Gallery } else { Cover::None };
         }),
         ("the header's menu", |shell, on| {
-            shell.top.as_mut().expect("a header").details_open = on;
+            shell.tops.shown.as_mut().expect("a header").details_open = on;
         }),
     ];
     let (shell, cx) = requests_shell(cx);
@@ -4360,18 +4368,24 @@ fn a_workspace_tab_loads_its_column_and_reads_again_off_the_ui_thread(cx: &mut T
         gpui_component::Root::new(shell, window, cx)
     });
     let shell = made.expect("a shell");
-    let files = |shell: &mut Shell| shell.diffs.get(&ws).map(|pane| pane.state().files().len());
+    let files = |shell: &mut Shell| {
+        shell
+            .diff
+            .diffs
+            .get(&ws)
+            .map(|pane| pane.state().files().len())
+    };
 
     shell.update(cx, |shell, cx| {
-        shell.diffs = Diffs::new(dir.clone(), theme.clone(), Some(daemon));
-        shell.diff_column.read = None;
+        shell.diff.diffs = Diffs::new(dir.clone(), theme.clone(), Some(daemon));
+        shell.diff.column.read = None;
         cx.notify();
     });
     cx.run_until_parked();
     let loaded = shell.update(cx, |shell, _| files(shell));
 
     shell.update(cx, |shell, cx| {
-        if let Some(pane) = shell.diffs.get(&ws) {
+        if let Some(pane) = shell.diff.diffs.get(&ws) {
             pane.set_files(Vec::new(), Vec::new());
         }
         let changed = Event::Read(ViewKey::Agent(ws.clone()), Ok("busy".to_owned()));
@@ -4380,7 +4394,7 @@ fn a_workspace_tab_loads_its_column_and_reads_again_off_the_ui_thread(cx: &mut T
     cx.run_until_parked();
     let reloaded = shell.update(cx, |shell, _| files(shell));
 
-    let scope = |shell: &mut Shell| shell.diffs.scope(&ws);
+    let scope = |shell: &mut Shell| shell.diff.diffs.scope(&ws);
     let asked = shell.update(cx, |shell, cx| {
         shell.switch_scope(&ws, Scope::Uncommitted, cx);
         scope(shell)
@@ -4389,13 +4403,13 @@ fn a_workspace_tab_loads_its_column_and_reads_again_off_the_ui_thread(cx: &mut T
     let switched = shell.update(cx, |shell, _| scope(shell));
 
     let kept = shell.update(cx, |shell, cx| {
-        shell.switch_error = Some(("other".to_owned(), "failed".to_owned()));
+        shell.diff.switch_error = Some(("other".to_owned(), "failed".to_owned()));
         shell.switch_scope(&ws, Scope::Uncommitted, cx);
         cx.notify();
-        shell.switch_error.clone()
+        shell.diff.switch_error.clone()
     });
     cx.run_until_parked();
-    let still = shell.update(cx, |shell, _| shell.switch_error.take());
+    let still = shell.update(cx, |shell, _| shell.diff.switch_error.take());
 
     let turn_asked = shell.update(cx, |shell, cx| {
         shell.show_turn_diff(&ws, 1, None, cx);
@@ -4629,11 +4643,11 @@ fn hiding_ci_picked_from_a_menu_gives_the_side_back(cx: &mut TestAppContext) {
     cx.run_until_parked();
 
     let back = shell.update(cx, |shell, cx| {
-        shell.diff_column.sides = Sides::default().picked(Side::Right, Content::Shell);
+        shell.diff.column.sides = Sides::default().picked(Side::Right, Content::Shell);
         content_host::replacing(shell, Side::Right, Content::Ci);
-        shell.diff_column.sides = shell.diff_column.sides.picked(Side::Right, Content::Ci);
+        shell.diff.column.sides = shell.diff.column.sides.picked(Side::Right, Content::Ci);
         content_host::toggle(shell, Content::Ci, cx);
-        shell.diff_column.sides.of(Side::Right)
+        shell.diff.column.sides.of(Side::Right)
     });
 
     assert_eq!(back, Content::Shell);

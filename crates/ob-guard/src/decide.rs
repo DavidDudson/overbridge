@@ -1,10 +1,11 @@
 //! The guard's decision for a call.
 
 use ob_proto::state_view::{self, StateError, Workspaces};
-use ob_provider::Registry;
+use ob_shellview::Vocabulary;
 use std::path::{Path, PathBuf};
 
 use ob_proto::hook;
+use ob_provider::Registry;
 
 use crate::config;
 use crate::local_dirs::LocalAccess;
@@ -93,7 +94,7 @@ fn check_call_ms(vars: &dyn Vars) -> Option<u64> {
 }
 
 /// The guard's rules, after the refusal to ship while a question is unanswered.
-fn answered_check(input: &hook::Input, ctx: &Ctx, meta: &Path) -> Verdict {
+fn answered_check(input: &hook::Input, ctx: &Ctx, meta: &Path, vocabulary: Vocabulary) -> Verdict {
     let tool = input.tool_name.as_deref().unwrap_or_default();
 
     let transcript = input
@@ -101,26 +102,32 @@ fn answered_check(input: &hook::Input, ctx: &Ctx, meta: &Path) -> Verdict {
         .get("transcript_path")
         .and_then(serde_json::Value::as_str);
 
-    crate::unanswered::refusal(tool, input.tool_input.as_ref(), meta, &ctx.ws, transcript)
-        .map_or_else(
-            || check(input, ctx),
-            |reason| Verdict::Block(reason.to_owned()),
-        )
+    crate::unanswered::refusal(
+        (tool, input.tool_input.as_ref()),
+        meta,
+        &ctx.ws,
+        transcript,
+        vocabulary,
+    )
+    .map_or_else(
+        || check(input, ctx, vocabulary),
+        |reason| Verdict::Block(reason.to_owned()),
+    )
 }
 
 /// Why an `AskUserQuestion` that asks to ship is refused here, if it is.
 fn ship_ask(
     input: &hook::Input,
-    root: &Path,
-    meta: &Path,
+    (root, meta): (&Path, &Path),
     ws: &str,
     review: bool,
+    vocabulary: Vocabulary,
 ) -> Option<&'static str> {
     (input.tool_name.as_deref() == Some("AskUserQuestion")
         && !review
         && crate::ship_ask::applies(root, meta, ws))
     .then(|| {
-        if crate::ship_ask::needs_review(root, meta, ws) {
+        if crate::ship_ask::needs_review(root, meta, ws, vocabulary) {
             crate::ship_ask::SHIP_ASK_REASON
         } else {
             crate::ship_ask::SHIP_DIRECT_REASON
@@ -142,11 +149,19 @@ fn local_access(
     }
 }
 
-fn tab_verdict(input: &hook::Input, vars: &dyn Vars, ctx: &OrchCtx, listed: &[String]) -> Verdict {
+fn tab_verdict(
+    input: &hook::Input,
+    vars: &dyn Vars,
+    ctx: &OrchCtx,
+    listed: &[String],
+    vocabulary: Vocabulary,
+) -> Verdict {
     let config_dir = claude_config(vars, &ctx.home);
 
-    crate::local_dirs::tab_refusal(input, (&ctx.home, &ctx.root), listed, &config_dir)
-        .map_or_else(|| orchestrator::check(input, ctx), Verdict::Block)
+    crate::local_dirs::tab_refusal(input, (&ctx.home, &ctx.root), listed, &config_dir).map_or_else(
+        || orchestrator::check(input, ctx, vocabulary),
+        Verdict::Block,
+    )
 }
 
 fn claude_config(vars: &dyn Vars, home: &Path) -> PathBuf {
@@ -174,31 +189,7 @@ pub fn decide(input: &hook::Input, vars: &dyn Vars, providers: Registry, now_ms:
     let named = vars.get("OVERBRIDGE_NAME").filter(|name| !name.is_empty());
 
     if let (Some(tab), None) = (&tab, &named) {
-        let cfg = config::load(&config_file);
-        let (native, native_allow) = orchestrator_native(&cfg);
-        let ctx = OrchCtx {
-            gh_direct: ob_proc::next_major().into(),
-            root: root.clone(),
-            plans_dir: meta.join("orchestration").join("plans"),
-            home,
-            native,
-            native_allow,
-            native_loaded: mcp_loaded(&meta, tab),
-        };
-        let listed = cfg
-            .as_ref()
-            .map_or(&[][..], |cfg| cfg.local_dirs.as_slice());
-        let fault = damage(&meta);
-        let verdict = noted(tab_verdict(input, vars, &ctx, listed), fault.as_ref());
-        let allow_rm = matches!(verdict, Verdict::Allow | Verdict::Advice(_))
-            .then(|| safe_rm_target(input, &root, &meta))
-            .flatten();
-
-        return Decision {
-            ws: Some(tab.clone()),
-            verdict,
-            allow_rm,
-        };
+        return tab_decision(input, vars, providers, (root, home), tab);
     }
 
     let cwd = input
@@ -210,11 +201,11 @@ pub fn decide(input: &hook::Input, vars: &dyn Vars, providers: Registry, now_ms:
     let Some(ws) = named.or_else(|| cwd.as_deref().and_then(|ch| workspace_of(&root, ch))) else {
         return none(Verdict::Allow);
     };
-    let verdict = match config::load(&config_file) {
+    let verdict = match config::load(&config_file, providers) {
         Ok(cfg) => {
             let record = facts(&meta, &ws);
             let review = record.review;
-            let ship_ask = ship_ask(input, &root, &meta, &ws, review);
+            let ship_ask = ship_ask(input, (&root, &meta), &ws, review, providers.vocabulary());
             let ctx = Ctx {
                 local: local_access(vars, &home, cfg.local_dirs, !review && record.local_dir),
                 root,
@@ -248,7 +239,10 @@ pub fn decide(input: &hook::Input, vars: &dyn Vars, providers: Registry, now_ms:
                 browser_mcp: cfg.browser_mcp,
             };
 
-            noted(answered_check(input, &ctx, &meta), record.fault.as_ref())
+            noted(
+                answered_check(input, &ctx, &meta, providers.vocabulary()),
+                record.fault.as_ref(),
+            )
         }
         Err(err) => Verdict::Block(format!("internal error, blocking to be safe: {err}")),
     };
@@ -257,6 +251,44 @@ pub fn decide(input: &hook::Input, vars: &dyn Vars, providers: Registry, now_ms:
         ws: Some(ws),
         verdict,
         allow_rm: None,
+    }
+}
+
+fn tab_decision(
+    input: &hook::Input,
+    vars: &dyn Vars,
+    providers: Registry,
+    (root, home): (PathBuf, PathBuf),
+    tab: &str,
+) -> Decision {
+    let meta = root.join(".overbridge");
+    let cfg = config::load(&root.join("config.yml"), providers);
+    let (native, native_allow) = orchestrator_native(&cfg);
+    let ctx = OrchCtx {
+        gh_direct: ob_proc::next_major().into(),
+        root: root.clone(),
+        plans_dir: meta.join("orchestration").join("plans"),
+        home,
+        native,
+        native_allow,
+        native_loaded: mcp_loaded(&meta, tab),
+    };
+    let listed = cfg
+        .as_ref()
+        .map_or(&[][..], |cfg| cfg.local_dirs.as_slice());
+    let fault = damage(&meta);
+    let verdict = noted(
+        tab_verdict(input, vars, &ctx, listed, providers.vocabulary()),
+        fault.as_ref(),
+    );
+    let allow_rm = matches!(verdict, Verdict::Allow | Verdict::Advice(_))
+        .then(|| safe_rm_target(input, &root, &meta))
+        .flatten();
+
+    Decision {
+        ws: Some(tab.to_owned()),
+        verdict,
+        allow_rm,
     }
 }
 

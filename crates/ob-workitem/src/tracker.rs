@@ -2,6 +2,7 @@
 //! fields and labels, and its status (on GitHub, the board's) follows the claim and its PRs. Only a change of stage writes, so a status a person sets by hand
 //! stands.
 
+use ob_shellview::Vocabulary;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -364,6 +365,7 @@ fn claims(state: &Value) -> Result<Vec<(Claim, bool)>, StateError> {
 
 /// The claim `ws` holds in `held`; none when it names no branch.
 fn claim_of(ws: &str, held: state_view::Claim<'_>) -> Result<Option<Claim>, StateError> {
+    let pr = held.pr()?.is_some();
     let Some(branch) = held.branch()?.filter(|name| !name.is_empty()) else {
         return Ok(None);
     };
@@ -372,7 +374,7 @@ fn claim_of(ws: &str, held: state_view::Claim<'_>) -> Result<Option<Claim>, Stat
         ws: ws.to_owned(),
         repo: held.repo().to_owned(),
         branch: branch.to_owned(),
-        pr: held.pr()?.is_some(),
+        pr,
     }))
 }
 
@@ -671,11 +673,17 @@ impl Effects for Gh<'_> {
 /// Write what the claims of the root at `root` changed since last time; `top` is a workspace's held top cache. Every
 /// write and failure goes to the automation log.
 #[must_use]
-pub fn sync_tracker(root: &Path, now_ms: u64, top: &dyn Fn(&str) -> Option<Value>) -> Vec<Written> {
+pub fn sync_tracker(
+    root: &Path,
+    now_ms: u64,
+    top: &dyn Fn(&str) -> Option<Value>,
+    vocabulary: Vocabulary,
+) -> Vec<Written> {
     let env = Env {
         root: root.to_path_buf(),
         cwd: root.to_path_buf(),
         name: None,
+        vocabulary,
     };
     let meta = env.meta();
     let read = |name: &str| std::fs::read_to_string(meta.join(name)).ok();
@@ -951,6 +959,10 @@ mod tests {
     )]
     #[case::pr(
         json!({"a": {"repos": {"app": {"branch": "7-fix", "pr": "3"}}}}),
+        "state.json: workspaces.a.repos.app.pr is a string, not a PR number"
+    )]
+    #[case::pr_without_a_branch(
+        json!({"a": {"repos": {"app": {"branch": "", "pr": "3"}}}}),
         "state.json: workspaces.a.repos.app.pr is a string, not a PR number"
     )]
     fn a_damaged_claim_is_not_read_as_released(#[case] workspaces: Value, #[case] want: &str) {

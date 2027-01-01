@@ -1,5 +1,6 @@
 //! The files behind `GET /view/<path>`, read into the inputs of the builders; the clock and pid probe are injected.
 
+use ob_shellview::Vocabulary;
 use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -16,6 +17,7 @@ use ob_proto::gui::{
     BrowserCard, CheckKind, Component, Components, ContextUse, FeedbackCounts, Figure,
     FinishedRestart, GroupLook, RequestRow, RequestScript, SidebarDecorator, StateCheck,
 };
+use ob_proto::state_view::{self, StateError, Workspaces};
 use ob_request::{Kind, Record, Status, Store, shown};
 use ob_section::Section as _;
 use ob_shellview::check_kind;
@@ -25,11 +27,11 @@ use serde_json::{Map, Value, json};
 
 use crate::hold::Holds;
 use crate::restart;
-use crate::sidebar::{self, AgentIn, AgentInput, CheckIn, StateIn, TopIn};
+use crate::sidebar::{self, AgentIn, AgentInput, CheckIn, ClaimIn, StateIn, TopIn, WorkspaceIn};
 use crate::{
-    armada_summary, armadas, automation, caches, components, cost, departures, facts, feedback,
-    find, finished, held, inbox, progress, proposals, prs, reading, releases, repos, requests,
-    script, state as card, steps, tasks, top, turns, worklist,
+    Ordered, armada_summary, armadas, automation, caches, components, cost, departures, facts,
+    feedback, find, finished, held, inbox, progress, proposals, prs, reading, releases, repos,
+    requests, script, state as card, steps, tasks, top, turns, worklist,
 };
 use ob_state::{Gauge, gauge_of};
 
@@ -134,6 +136,18 @@ pub enum ViewError {
     NoWorkspace(String),
     #[error("state.json: {0}")]
     State(String),
+}
+
+impl From<StateError> for ViewError {
+    fn from(fault: StateError) -> Self {
+        // the variant writes the file name itself
+        Self::State(
+            fault
+                .to_string()
+                .trim_start_matches("state.json: ")
+                .to_owned(),
+        )
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -436,41 +450,37 @@ fn mains_in(meta: &Path) -> Option<sidebar::MainsIn> {
 }
 
 /// The workspaces `start --fix-main` made, by the topic it records.
-fn fixes_in(meta: &Path, repos: &BTreeMap<String, Option<String>>) -> BTreeMap<String, String> {
-    let Some(state) = fs::read_to_string(meta.join("state.json"))
-        .ok()
-        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
-    else {
-        return BTreeMap::new();
-    };
-    let by_topic: BTreeMap<&str, &str> = state
-        .get("workspaces")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-        .filter_map(|(ws, record)| Some((record.get("topic")?.as_str()?, ws.as_str())))
+fn fixes_in(
+    meta: &Path,
+    repos: &BTreeMap<String, Option<String>>,
+) -> Result<BTreeMap<String, String>, ViewError> {
+    let state = state(meta)?;
+    let records = Workspaces::of(&state)?.all()?;
+    let by_topic: BTreeMap<&str, &str> = records
+        .iter()
+        .filter_map(|record| Some((record.text("topic")?, record.name())))
         .collect();
 
-    repos
+    Ok(repos
         .keys()
         .filter_map(|repo| {
             let topic = format!("task:{repo}:fix-main-{repo}");
 
             Some((repo.clone(), (*by_topic.get(topic.as_str())?).to_owned()))
         })
-        .collect()
+        .collect())
 }
 
-fn repos_view(meta: &Path, now: u64) -> repos::Input {
+fn repos_view(meta: &Path, now: u64) -> Result<repos::Input, ViewError> {
     let registry = meta.parent().map_or_else(BTreeMap::new, registry);
 
-    repos::Input {
-        fixes: fixes_in(meta, &registry),
+    Ok(repos::Input {
+        fixes: fixes_in(meta, &registry)?,
         registry,
         mains: mains_in(meta),
         releases: releases_in(meta),
         now,
-    }
+    })
 }
 
 /// Every registered repo, with its GitHub slug when its URL names one.
@@ -500,13 +510,9 @@ pub fn registry(root: &Path) -> BTreeMap<String, Option<String>> {
 
 /// A missing file is no workspaces.
 fn state(meta: &Path) -> Result<Value, ViewError> {
-    match fs::read_to_string(meta.join("state.json")) {
-        Ok(body) => serde_json::from_str(&body).map_err(|err| ViewError::State(err.to_string())),
-        Err(err) if err.kind() == ErrorKind::NotFound => {
-            Ok(json!({ "version": 1, "workspaces": {} }))
-        }
-        Err(err) => Err(ViewError::State(err.to_string())),
-    }
+    let found = state_view::read(fs::read_to_string(meta.join("state.json")))?;
+
+    Ok(found.unwrap_or_else(|| json!({ "version": 1, "workspaces": {} })))
 }
 
 fn departures_view(meta: &Path) -> Result<Value, ViewError> {
@@ -636,8 +642,7 @@ fn tickets(worklist: Option<&Value>) -> Vec<finished::Ticket> {
 fn finished_summary(
     meta: &Path,
     ws: &str,
-    projects: Option<&Path>,
-    worklist: Option<&Value>,
+    settings: &Settings,
     now: u64,
 ) -> Result<Value, ViewError> {
     let missing = || ViewError::NoWorkspace(ws.to_owned());
@@ -666,11 +671,21 @@ fn finished_summary(
         })
         .collect();
 
-    let cost = cost::breakdown(meta, Some(&BTreeSet::from([ws.to_owned()])), 0.0)
-        .and_then(|found| found.rows.into_iter().next())
-        .map(|found| found.cost);
+    let cost = cost::breakdown(
+        meta,
+        Some(&BTreeSet::from([ws.to_owned()])),
+        0.0,
+        settings.vocabulary,
+    )
+    .and_then(|found| found.rows.into_iter().next())
+    .map(|found| found.cost);
 
-    let restart = Some(restart_of(meta, ws, &record, projects)?);
+    let restart = Some(restart_of(
+        meta,
+        ws,
+        &record,
+        settings.claude_projects.as_deref(),
+    )?);
 
     model(&finished::summary(&finished::Input {
         restart,
@@ -681,7 +696,7 @@ fn finished_summary(
         texts,
         releases: releases_in(meta),
         now,
-        tickets: tickets(worklist),
+        tickets: tickets(settings.worklist.as_deref()),
     }))
 }
 
@@ -725,7 +740,7 @@ fn armada_summary_view(
         .ok_or_else(missing)?;
     let live: BTreeSet<String> = workspace_names(meta)?.into_iter().collect();
     let names: BTreeSet<String> = armada_summary::used_workspaces(&armada).cloned().collect();
-    let cost = cost::breakdown(meta, Some(&names), 0.0).unwrap_or_default();
+    let cost = cost::breakdown(meta, Some(&names), 0.0, draw.vocabulary).unwrap_or_default();
     let work = armada
         .items
         .iter()
@@ -739,14 +754,17 @@ fn armada_summary_view(
                 record: is_name(&ws)
                     .then(|| ob_fs::outcome::read(meta, &ws).ok().flatten())
                     .flatten(),
-                steps: live.contains(&ws).then(|| live_steps(draw, &ws, probe)),
+                steps: live
+                    .contains(&ws)
+                    .then(|| live_steps(draw, &ws, probe))
+                    .transpose()?,
                 tokens: started
                     .and_then(|since| tokens_between(meta, &ws, since, until.unwrap_or(u64::MAX))),
             };
 
-            (ws, held)
+            Ok((ws, held))
         })
-        .collect();
+        .collect::<Result<_, ViewError>>()?;
 
     model(&armada_summary::summary(&armada_summary::Input {
         cost,
@@ -758,7 +776,7 @@ fn armada_summary_view(
 }
 
 /// The steps as the workspace's card draws them.
-fn live_steps(draw: &Draw<'_>, ws: &str, probe: Probe<'_>) -> Vec<EndStep> {
+fn live_steps(draw: &Draw<'_>, ws: &str, probe: Probe<'_>) -> Result<Vec<EndStep>, ViewError> {
     let busy = agent_detail(draw.meta, ws, probe)
         .is_some_and(|file| file.state == ob_proto::agent::AgentState::Busy);
     let drawn = progress::of(
@@ -766,17 +784,17 @@ fn live_steps(draw: &Draw<'_>, ws: &str, probe: Probe<'_>) -> Vec<EndStep> {
         ws,
         draw.held(ws),
         busy,
-        &draw.step_facts(ws),
+        &draw.step_facts(ws)?,
     );
 
-    serde_json::to_value(drawn)
+    Ok(serde_json::to_value(drawn)
         .ok()
         .as_ref()
         .and_then(|drawn| drawn.pointer("/steps/list")?.as_array())
         .into_iter()
         .flatten()
         .filter_map(|step| EndStep::deserialize(step).ok())
-        .collect()
+        .collect())
 }
 
 /// Input, output and cache tokens of every turn and subagent from `since` to `until`; none with no
@@ -804,11 +822,45 @@ fn model<Out: serde::Serialize>(made: &Out) -> Result<Value, ViewError> {
 }
 
 fn state_in(meta: &Path) -> Result<StateIn, ViewError> {
-    serde_json::from_value(state(meta)?).map_err(|err| ViewError::State(err.to_string()))
+    typed(&state(meta)?)
+}
+
+/// `state` as the builders read it, each claim through `state_view`.
+fn typed(state: &Value) -> Result<StateIn, ViewError> {
+    let all = Workspaces::of(state)?;
+    // before serde, which rejects a wrong branch or PR without naming it
+    all.check()?;
+    let read = StateIn::deserialize(state).map_err(|err| ViewError::State(err.to_string()))?;
+    let workspaces = read.workspaces.try_map(|name, workspace| {
+        let claims = all
+            .record(name)?
+            .map(state_view::Record::claims)
+            .transpose()?
+            .unwrap_or_default();
+        let repos = claims
+            .into_iter()
+            .map(|claim| {
+                let read = ClaimIn {
+                    branch: claim.branch()?.map(str::to_owned),
+                    pr: claim.pr()?,
+                };
+
+                Ok((claim.repo().to_owned(), read))
+            })
+            .collect::<Result<Vec<_>, StateError>>()?;
+
+        Ok::<_, StateError>(WorkspaceIn {
+            repos: Ordered::unique(repos),
+            ..workspace
+        })
+    })?;
+
+    Ok(StateIn { workspaces, ..read })
 }
 
 /// A busy agent turns a failed current stage into a running one.
 struct Draw<'a> {
+    vocabulary: Option<Vocabulary>,
     bots: Bots,
     look: &'a Registry,
     meta: &'a Path,
@@ -834,18 +886,24 @@ impl Draw<'_> {
             .get_or_init(|| caches::sidebar_checks(self.meta, self.pr_list))
     }
 
-    fn step_facts(&self, ws: &str) -> StepFacts {
-        steps::Sources {
+    fn step_facts(&self, ws: &str) -> Result<StepFacts, ViewError> {
+        let held = if let Some(held) = self.state.get() {
+            held
+        } else {
+            let read = state(self.meta)?;
+
+            self.state.get_or_init(|| read)
+        };
+
+        Ok(steps::Sources {
             meta: self.meta,
             ws,
             top: self.held(ws),
             work: self.work,
-            state: self
-                .state
-                .get_or_init(|| state(self.meta).unwrap_or_default()),
+            state: held,
             kinds: self.kinds,
         }
-        .facts()
+        .facts()?)
     }
 }
 
@@ -854,7 +912,7 @@ fn card_of(
     ws: &str,
     agent: Option<&AgentIn>,
     seen: &ob_state::Facts,
-) -> ob_proto::gui::StateCard {
+) -> Result<ob_proto::gui::StateCard, ViewError> {
     let busy = agent.is_some_and(|file| file.state == ob_proto::agent::AgentState::Busy);
     let mut drawn = card::card(seen, draw.now, draw.look);
 
@@ -863,16 +921,19 @@ fn card_of(
         ws,
         draw.held(ws),
         busy,
-        &draw.step_facts(ws),
+        &draw.step_facts(ws)?,
     ));
     let problems = progress::problems(draw.bots, draw.meta, ws, draw.held(ws), draw.prs());
     drawn.problems = (problems > 0).then(|| u64::from(problems));
-    drawn.check = state_check(&seen.checks);
-    drawn
+    drawn.check = state_check(&seen.checks, draw.vocabulary);
+    Ok(drawn)
 }
 
 /// The longest-running check, else the longest-queued one. `checks` are oldest first.
-fn state_check(checks: &[ob_state::CheckFacts]) -> Option<StateCheck> {
+fn state_check(
+    checks: &[ob_state::CheckFacts],
+    vocabulary: Option<Vocabulary>,
+) -> Option<StateCheck> {
     let running = checks
         .iter()
         .filter(|check| check.running_since_ms.is_some())
@@ -885,7 +946,8 @@ fn state_check(checks: &[ob_state::CheckFacts]) -> Option<StateCheck> {
                 .kind
                 .as_deref()
                 .and_then(ob_shellview::CheckKind::from_name)
-                .unwrap_or_else(|| check_kind(&shown.command, &[])),
+                .or_else(|| vocabulary.map(|words| check_kind(&shown.command, &[], words)))
+                .unwrap_or(ob_shellview::CheckKind::Other),
         ),
         running: running.is_some(),
     })
@@ -1016,13 +1078,14 @@ fn requests_view(meta: &Path, now: u64) -> Result<Value, ViewError> {
         .collect();
 
     waiting.sort_by_key(|record| record.created_at);
-    let state = state(meta).ok();
-    let open_tasks = |ws: &str| {
-        state
-            .as_ref()
-            .and_then(|all| all.get("workspaces")?.get(ws)?.get("tasks"))
+    let state = state(meta)?;
+    let workspaces = Workspaces::of(&state)?;
+    let open_tasks = |ws: &str| -> Result<usize, ViewError> {
+        Ok(workspaces
+            .record(ws)?
+            .and_then(|record| record.fields().get("tasks"))
             .and_then(|tasks| Vec::<ob_proto::state::Task>::deserialize(tasks).ok())
-            .map_or(0, |tasks| ob_task::status(ws, &tasks).left.len())
+            .map_or(0, |tasks| ob_task::status(ws, &tasks).left.len()))
     };
 
     let rows = waiting
@@ -1044,7 +1107,7 @@ fn requests_view(meta: &Path, now: u64) -> Result<Value, ViewError> {
                     "why": (record.kind != Some(Kind::Permission)).then(|| shown::reason(&record.why)),
                     "reaches": (record.kind != Some(Kind::Permission)).then(|| shown::claim(record.reaches.as_deref())),
                     "undo": (record.kind != Some(Kind::Permission)).then(|| shown::claim(record.undo.as_deref())),
-                    "waiting": shown::waiting(held(record), open_tasks(&record.ws)),
+                    "waiting": shown::waiting(held(record), open_tasks(&record.ws)?),
                     "script": script,
                     "handed": handed(record),
                 },
@@ -1058,8 +1121,7 @@ fn requests_view(meta: &Path, now: u64) -> Result<Value, ViewError> {
         })
         .collect::<Result<Vec<_>, _>>()?;
 
-    let history = workspace_names(meta)
-        .unwrap_or_default()
+    let history = workspace_names(meta)?
         .into_iter()
         .map(|ws| requests::History {
             events: request_events(meta, &ws),
@@ -1075,10 +1137,13 @@ fn requests_view(meta: &Path, now: u64) -> Result<Value, ViewError> {
 }
 
 fn workspace_names(meta: &Path) -> Result<Vec<String>, ViewError> {
-    Ok(state(meta)?
-        .get("workspaces")
-        .and_then(Value::as_object)
-        .map_or_else(Vec::new, |all| all.keys().cloned().collect()))
+    let state = state(meta)?;
+
+    Ok(Workspaces::of(&state)?
+        .all()?
+        .into_iter()
+        .map(|record| record.name().to_owned())
+        .collect())
 }
 
 fn request_events(meta: &Path, ws: &str) -> Vec<requests::Event> {
@@ -1174,9 +1239,11 @@ fn proposed_file(dir: &Path, file: &str) -> Option<proposals::Source> {
 
 /// None when not a review environment.
 fn review_env(meta: &Path, ws: &str) -> Result<Option<held::Env>, ViewError> {
-    Ok(state(meta)?
-        .get("workspaces")
-        .and_then(|all| all.get(ws)?.get("review"))
+    let state = state(meta)?;
+
+    Ok(Workspaces::of(&state)?
+        .record(ws)?
+        .and_then(|record| record.fields().get("review"))
         .and_then(|review| serde_json::from_value(review.clone()).ok()))
 }
 
@@ -1237,13 +1304,15 @@ fn listed_review(reviews: Option<&Value>, env: &held::Env) -> Option<held::Liste
 fn find_view(meta: &Path, query: &str, now_ms: u64) -> Result<Value, ViewError> {
     let query = percent_encoding::percent_decode_str(query).decode_utf8_lossy();
     let state = state(meta)?;
-    let events = find::listed(&state)
+    let listed = find::listed(&state)?;
+    let events = listed
         .iter()
-        .flat_map(|(ws, _)| {
+        .flat_map(|record| {
+            let ws = record.name();
             ob_fs::inbox::read(meta, ws)
                 .into_iter()
                 .map(|event| find::EventIn {
-                    ws: (*ws).to_owned(),
+                    ws: ws.to_owned(),
                     category: event.category().to_owned(),
                     id: event.id,
                     summary: event.summary,
@@ -1265,16 +1334,20 @@ fn find_view(meta: &Path, query: &str, now_ms: u64) -> Result<Value, ViewError> 
             id: record.id,
         })
         .collect();
-    let stacks = find::listed(&state)
+    let claims = listed
         .iter()
-        .filter_map(|(_, row)| row.get("repos").and_then(Value::as_object))
-        .flat_map(|repos| repos.keys())
+        .map(|record| record.claims())
+        .collect::<Result<Vec<_>, _>>()?;
+    let stacks = claims
+        .iter()
+        .flatten()
+        .map(|claim| claim.repo())
         .collect::<BTreeSet<_>>()
         .into_iter()
         .filter_map(|repo| {
             let stacks = ob_stacks::display_stacks(meta.parent()?, repo).ok()?;
 
-            Some((repo.clone(), stacks))
+            Some((repo.to_owned(), stacks))
         })
         .collect();
     let input = find::Input {
@@ -1284,7 +1357,7 @@ fn find_view(meta: &Path, query: &str, now_ms: u64) -> Result<Value, ViewError> 
         stacks,
     };
 
-    model(&find::find(&input, &query))
+    model(&find::find(&input, &query)?)
 }
 
 /// Unreadable task rows are left out.
@@ -1307,9 +1380,9 @@ fn turns_view(meta: &Path, ws: String, now_ms: u64) -> Result<Value, ViewError> 
 
 fn tasks_view(meta: &Path, ws: String) -> Result<Value, ViewError> {
     let state = state(meta)?;
-    let rows = state
-        .get("workspaces")
-        .and_then(|all| all.get(&ws)?.get("tasks")?.as_array());
+    let rows = Workspaces::of(&state)?
+        .record(&ws)?
+        .and_then(|record| record.fields().get("tasks")?.as_array());
     let tasks = rows
         .into_iter()
         .flatten()
@@ -1321,11 +1394,14 @@ fn tasks_view(meta: &Path, ws: String) -> Result<Value, ViewError> {
 
 fn feedback_view(meta: &Path, ws: String) -> Result<Value, ViewError> {
     let state = state(meta)?;
-    let repos = state
-        .get("workspaces")
-        .and_then(|all| all.get(&ws)?.get("repos")?.as_object())
+    let claims = Workspaces::of(&state)?
+        .record(&ws)?
+        .map(state_view::Record::claims)
+        .transpose()?;
+    let repos = claims
         .into_iter()
-        .flat_map(|repos| repos.keys().cloned())
+        .flatten()
+        .map(|claim| claim.repo().to_owned())
         .collect();
     let records = ob_findings::feedback::records(meta, &ws);
 
@@ -1394,7 +1470,7 @@ fn sidebar_view(
     settings: &Settings,
 ) -> Result<Value, ViewError> {
     let raw = state(meta)?;
-    let read = StateIn::deserialize(&raw).map_err(|err| ViewError::State(err.to_string()))?;
+    let read = typed(&raw)?;
     // the step lists read it too: hand them this parse, not a second one
     drop(draw.state.set(raw));
     let names: Vec<String> = read
@@ -1448,9 +1524,9 @@ fn sidebar_view(
                 holds.checks.insert(ws.clone(), waited(&seen.checks));
             }
 
-            (ws.clone(), card_of(draw, ws, agents.get(ws), &seen))
+            Ok((ws.clone(), card_of(draw, ws, agents.get(ws), &seen)?))
         })
-        .collect();
+        .collect::<Result<_, ViewError>>()?;
 
     let tops = names
         .iter()
@@ -1513,6 +1589,8 @@ pub fn view(meta: &Path, path: &str, probe: Probe<'_>, bots: Bots) -> Result<Val
 
 #[derive(Debug, Default)]
 pub struct Settings {
+    /// The tool names that class a check whose ticket carries no kind; unset, it draws as other.
+    pub vocabulary: Option<Vocabulary>,
     pub look: Registry,
     /// What the root config renames or recolours of the sidebar's groups.
     pub groups: Vec<GroupLook>,
@@ -1542,8 +1620,9 @@ pub type Tops = BTreeMap<String, Arc<Value>>;
 impl Settings {
     /// `root` is the parsed `config.yml`, null without one.
     #[must_use]
-    pub fn of(root: &Value) -> Self {
+    pub fn of(root: &Value, vocabulary: Vocabulary) -> Self {
         Self {
+            vocabulary: Some(vocabulary),
             look: look(root),
             groups: group_looks(root),
             kinds: StateSection::load(root).map_or_default(|section| section.kinds),
@@ -1554,7 +1633,7 @@ impl Settings {
             tops: Tops::default(),
             marks: BTreeMap::new(),
             holds: Holds::default(),
-            working_hours: working_hours(root),
+            working_hours: working_hours(root, vocabulary),
             offset_min: 0.0,
             automation: ob_automation::AutomationSection::default(),
             claude_projects: None,
@@ -1563,9 +1642,12 @@ impl Settings {
 }
 
 /// None without any, or when the root config is invalid (`config show` says why).
-fn working_hours(root: &Value) -> Option<Value> {
-    let layers =
-        ob_config::root_layers_from(Some(root).filter(|root| !root.is_null()), "config.yml");
+fn working_hours(root: &Value, vocabulary: Vocabulary) -> Option<Value> {
+    let layers = ob_config::root_layers_from(
+        Some(root).filter(|root| !root.is_null()),
+        "config.yml",
+        vocabulary,
+    );
 
     layers.ok()?.to_json().get("workingHours").cloned()
 }
@@ -1632,12 +1714,17 @@ fn decorators(root: &Value) -> Vec<SidebarDecorator> {
         .collect()
 }
 
-/// The claimed PRs, as `(owner/name in lower case, number)`, whose workspace is not idle. An unreadable `state.json` claims none.
-#[must_use]
-pub fn busy_prs(meta: &Path, probe: Probe<'_>, tops: &Tops) -> BTreeSet<(String, u64)> {
-    let Ok(read) = state_in(meta) else {
-        return BTreeSet::new();
-    };
+/// The claimed PRs, as `(owner/name in lower case, number)`, whose workspace is not idle.
+///
+/// # Errors
+///
+/// `State` for a damaged `state.json`.
+pub fn busy_prs(
+    meta: &Path,
+    probe: Probe<'_>,
+    tops: &Tops,
+) -> Result<BTreeSet<(String, u64)>, ViewError> {
+    let read = state_in(meta)?;
     let waiting = waiting_requests(meta, probe.now_ms);
     // a claim names a repo as registered, the PR list as `owner/name`
     let registry = meta.parent().map_or_default(ob_config::registry);
@@ -1666,7 +1753,8 @@ pub fn busy_prs(meta: &Path, probe: Probe<'_>, tops: &Tops) -> BTreeSet<(String,
         !ob_state::at_rest(&state) || !state.pending.is_empty()
     };
 
-    read.workspaces
+    Ok(read
+        .workspaces
         .iter()
         .filter(|(_, workspace)| {
             workspace
@@ -1689,7 +1777,7 @@ pub fn busy_prs(meta: &Path, probe: Probe<'_>, tops: &Tops) -> BTreeSet<(String,
                 .into_iter()
                 .map(move |pr| (slug.clone(), pr))
         })
-        .collect()
+        .collect())
 }
 
 fn prs_view(
@@ -1698,10 +1786,10 @@ fn prs_view(
     probe: Probe<'_>,
     settings: &Settings,
 ) -> Result<Value, ViewError> {
-    let mut input = caches::prs(meta, kind, settings.lists.get(kind));
+    let mut input = caches::prs(meta, kind, settings.lists.get(kind))?;
 
     if kind == "prs" {
-        let busy = busy_prs(meta, probe, &settings.tops);
+        let busy = busy_prs(meta, probe, &settings.tops)?;
 
         input.rows.iter_mut().for_each(|found| {
             let key = (found.row.repo.to_lowercase(), found.row.number);
@@ -1754,7 +1842,7 @@ fn agent_view(
     let agent = agent_detail(meta, &ws, probe);
     let seen = seen_of(draw, &ws, agent.as_ref(), probe)?;
 
-    let drawn = card_of(draw, &ws, agent.as_ref(), &seen);
+    let drawn = card_of(draw, &ws, agent.as_ref(), &seen)?;
 
     model(&sidebar::agent(AgentInput {
         context,
@@ -1783,6 +1871,7 @@ pub fn view_with(
     let (name, arg, extra) = (parts.next().unwrap_or_default(), parts.next(), parts.next());
     let no_view = || ViewError::NoView(path.to_owned());
     let draw = Draw {
+        vocabulary: settings.vocabulary,
         bots,
         look: &settings.look,
         meta,
@@ -1801,8 +1890,7 @@ pub fn view_with(
 
     let for_ws = || -> Result<String, ViewError> {
         let ws = arg.filter(|ws| is_name(ws)).ok_or_else(no_view)?;
-        let read: StateIn = serde_json::from_value(state(meta)?)
-            .map_err(|err| ViewError::State(err.to_string()))?;
+        let read = state_in(meta)?;
         let known = read.workspaces.iter().any(|(name, _)| name == ws);
 
         if known {
@@ -1843,17 +1931,11 @@ pub fn view_with(
             automation_view(meta, settings.automation, &query)
         }
         ("finished", None) => finished_list(meta, probe.now_ms),
-        ("finished", Some(ws)) => finished_summary(
-            meta,
-            ws,
-            settings.claude_projects.as_deref(),
-            settings.worklist.as_deref(),
-            probe.now_ms,
-        ),
+        ("finished", Some(ws)) => finished_summary(meta, ws, settings, probe.now_ms),
         ("find", Some(query)) => find_view(meta, query, probe.now_ms),
         ("armadas", None) => model(&armadas::armadas(armadas_view(meta))),
         ("armadas", Some(name)) => armada_summary_view(meta, name, &draw, probe),
-        ("repos", None) => model(&repos::repos(repos_view(meta, probe.now_ms))),
+        ("repos", None) => model(&repos::repos(repos_view(meta, probe.now_ms)?)),
         ("proposals", None) => proposals_view(meta),
         ("top", _) => {
             let ws = for_ws()?;
@@ -1862,7 +1944,7 @@ pub fn view_with(
             let seen = seen_of(&draw, &ws, agent.as_ref(), probe)?;
             let mut input = caches::top(draw.held(&ws), &ws);
 
-            input.state = Some(card_of(&draw, &ws, agent.as_ref(), &seen));
+            input.state = Some(card_of(&draw, &ws, agent.as_ref(), &seen)?);
             model(&top::top(input))
         }
         ("worklist", None) => {

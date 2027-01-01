@@ -50,6 +50,7 @@ pub use cpu::{system_cores, system_sample};
 pub use env::{BgScope, Env, Nudge};
 pub use refresh::spawn as spawn_refresh;
 pub use run::{Ports, Reply, run};
+pub use session::woken;
 pub use stop::background_shells_now as background_shells;
 pub use stop::claude_ancestor;
 pub use timing::Timer;

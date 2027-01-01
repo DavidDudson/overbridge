@@ -5074,6 +5074,7 @@ dependencies = [
  "ob-propose-ui",
  "ob-proto",
  "ob-provider",
+ "ob-provider-all",
  "ob-provider-coderabbit",
  "ob-provider-coderabbit-run",
  "ob-provider-copilot",
@@ -5094,6 +5095,7 @@ dependencies = [
  "ob-release",
  "ob-request-cmd",
  "ob-sandbox",
+ "ob-shellview",
  "ob-stack",
  "ob-state",
  "ob-testkit",
@@ -5184,6 +5186,7 @@ dependencies = [
  "ob-findings",
  "ob-fs",
  "ob-proto",
+ "ob-provider-all",
  "ob-termtext",
  "ob-time",
  "ob-view",
@@ -5297,6 +5300,8 @@ dependencies = [
  "ob-proc",
  "ob-proto",
  "ob-provider",
+ "ob-provider-all",
+ "ob-provider-js-package-managers",
  "ob-provider-nx",
  "ob-provider-rust",
  "ob-provider-typescript",
@@ -5326,6 +5331,7 @@ dependencies = [
  "ob-fs",
  "ob-meter",
  "ob-proc",
+ "ob-provider-all",
  "ob-section",
  "ob-shellview",
  "ob-spawn",
@@ -5377,6 +5383,9 @@ dependencies = [
  "ob-git",
  "ob-proc",
  "ob-proto",
+ "ob-provider",
+ "ob-provider-all",
+ "ob-shellview",
  "ob-spawn",
  "ob-stacks",
  "ob-state",
@@ -5425,6 +5434,10 @@ dependencies = [
  "ob-channel",
  "ob-fs",
  "ob-ids",
+ "ob-provider",
+ "ob-provider-all",
+ "ob-provider-nx",
+ "ob-provider-typescript",
  "ob-request-policy",
  "ob-section",
  "ob-shellview",
@@ -5495,6 +5508,7 @@ dependencies = [
  "ob-git",
  "ob-prlist",
  "ob-proto",
+ "ob-provider-all",
  "ob-refresh",
  "ob-termtext",
  "ob-time",
@@ -5557,6 +5571,7 @@ dependencies = [
  "ob-cmd",
  "ob-env",
  "ob-fs",
+ "ob-provider-all",
  "pretty_assertions",
  "rstest",
  "serde_json",
@@ -5583,6 +5598,8 @@ dependencies = [
  "ob-ids",
  "ob-meter",
  "ob-proto",
+ "ob-provider-all",
+ "ob-shellview",
  "ob-spawn",
  "ob-termtext",
  "pretty_assertions",
@@ -5609,6 +5626,7 @@ name = "ob-findings"
 version = "0.1.0-dev"
 dependencies = [
  "ob-fs",
+ "ob-proto",
  "ob-shellview",
  "ob-termtext",
  "ob-time",
@@ -5725,6 +5743,7 @@ dependencies = [
  "ob-proc",
  "ob-proto",
  "ob-provider",
+ "ob-provider-all",
  "ob-provider-copilot",
  "ob-shellview",
  "ob-testkit",
@@ -5746,6 +5765,8 @@ dependencies = [
  "ob-gitrun",
  "ob-proc",
  "ob-proto",
+ "ob-provider-all",
+ "ob-shellview",
  "ob-time",
  "pretty_assertions",
  "rstest",
@@ -5784,8 +5805,20 @@ dependencies = [
  "ob-job",
  "ob-migrate",
  "ob-proto",
+ "ob-provider",
+ "ob-provider-coderabbit",
+ "ob-provider-copilot",
+ "ob-provider-git-hooks",
+ "ob-provider-github",
+ "ob-provider-github-actions",
+ "ob-provider-github-issues",
+ "ob-provider-jira",
+ "ob-provider-js-package-managers",
  "ob-provider-languages-highlight",
+ "ob-provider-nx",
+ "ob-provider-rust",
  "ob-provider-rust-syntax",
+ "ob-provider-typescript",
  "ob-provider-typescript-highlight",
  "ob-section",
  "ob-spawn",
@@ -5916,6 +5949,7 @@ dependencies = [
  "ob-gui-api",
  "ob-prlist",
  "ob-proto",
+ "ob-provider-all",
  "ob-section",
  "ob-shellview",
  "ob-table",
@@ -5966,6 +6000,9 @@ dependencies = [
  "ob-history",
  "ob-ids",
  "ob-job",
+ "ob-proto",
+ "ob-provider-all",
+ "ob-shellview",
  "ob-tickets",
  "ob-time",
  "pretty_assertions",
@@ -5991,7 +6028,17 @@ dependencies = [
  "ob-proc",
  "ob-proto",
  "ob-provider",
+ "ob-provider-coderabbit",
  "ob-provider-copilot",
+ "ob-provider-git-hooks",
+ "ob-provider-github",
+ "ob-provider-github-actions",
+ "ob-provider-github-issues",
+ "ob-provider-jira",
+ "ob-provider-js-package-managers",
+ "ob-provider-nx",
+ "ob-provider-rust",
+ "ob-provider-typescript",
  "ob-request",
  "ob-sandbox",
  "ob-section",
@@ -6083,8 +6130,10 @@ dependencies = [
  "ob-proc",
  "ob-proto",
  "ob-provider",
+ "ob-provider-all",
  "ob-provider-git-hooks",
  "ob-pty",
+ "ob-shellview",
  "ob-spawn",
  "ob-state",
  "ob-ws",
@@ -6127,6 +6176,7 @@ dependencies = [
  "ob-proc",
  "ob-proto",
  "ob-provider",
+ "ob-provider-all",
  "ob-provider-coderabbit-run",
  "ob-provider-copilot-run",
  "ob-pty",
@@ -6137,6 +6187,7 @@ dependencies = [
  "ob-stack",
  "ob-stacks",
  "ob-sweep",
+ "ob-task",
  "ob-termtext",
  "ob-tickets",
  "ob-time",
@@ -6166,6 +6217,8 @@ dependencies = [
  "ob-fs",
  "ob-git",
  "ob-proto",
+ "ob-provider-all",
+ "ob-shellview",
  "ob-time",
  "pretty_assertions",
  "serde",
@@ -6205,9 +6258,11 @@ dependencies = [
  "ob-proc",
  "ob-proto",
  "ob-provider",
+ "ob-provider-all",
  "ob-provider-nx",
  "ob-provider-rust",
  "ob-provider-typescript",
+ "ob-shellview",
  "ob-spawn",
  "ob-time",
  "pretty_assertions",
@@ -6237,7 +6292,9 @@ dependencies = [
  "ob-localreview",
  "ob-proc",
  "ob-proto",
+ "ob-provider-all",
  "ob-recommend",
+ "ob-shellview",
  "ob-spawn",
  "ob-testkit",
  "ob-units",
@@ -6281,6 +6338,8 @@ version = "0.1.0-dev"
 dependencies = [
  "ob-config",
  "ob-fs",
+ "ob-provider-all",
+ "ob-shellview",
  "ob-spawn",
  "ob-time",
  "ob-ws",
@@ -6411,7 +6470,26 @@ version = "0.1.0-dev"
 dependencies = [
  "ob-lang",
  "ob-section",
+ "ob-shellview",
  "serde",
+]
+
+[[package]]
+name = "ob-provider-all"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-provider",
+ "ob-provider-coderabbit",
+ "ob-provider-copilot",
+ "ob-provider-git-hooks",
+ "ob-provider-github",
+ "ob-provider-github-actions",
+ "ob-provider-github-issues",
+ "ob-provider-jira",
+ "ob-provider-js-package-managers",
+ "ob-provider-nx",
+ "ob-provider-rust",
+ "ob-provider-typescript",
 ]
 
 [[package]]
@@ -6469,6 +6547,7 @@ name = "ob-provider-github"
 version = "0.1.0-dev"
 dependencies = [
  "ob-provider",
+ "ob-shellview",
 ]
 
 [[package]]
@@ -6514,6 +6593,7 @@ name = "ob-provider-js-package-managers"
 version = "0.1.0-dev"
 dependencies = [
  "ob-provider",
+ "ob-shellview",
 ]
 
 [[package]]
@@ -6542,6 +6622,7 @@ name = "ob-provider-nx"
 version = "0.1.0-dev"
 dependencies = [
  "ob-provider",
+ "ob-shellview",
 ]
 
 [[package]]
@@ -6550,6 +6631,7 @@ version = "0.1.0-dev"
 dependencies = [
  "ob-lang",
  "ob-provider",
+ "ob-shellview",
 ]
 
 [[package]]
@@ -6567,6 +6649,7 @@ version = "0.1.0-dev"
 dependencies = [
  "ob-lang",
  "ob-provider",
+ "ob-shellview",
 ]
 
 [[package]]
@@ -6603,6 +6686,7 @@ version = "0.1.0-dev"
 dependencies = [
  "ob-cli",
  "ob-proto",
+ "ob-provider-all",
  "ob-prs-cmd",
  "ob-watch",
  "pretty_assertions",
@@ -6618,6 +6702,8 @@ dependencies = [
  "ob-config",
  "ob-frame",
  "ob-fs",
+ "ob-provider-all",
+ "ob-shellview",
  "ob-spawn",
  "portable-pty",
  "pretty_assertions",
@@ -6654,6 +6740,7 @@ dependencies = [
  "ob-meter",
  "ob-prlist",
  "ob-proto",
+ "ob-provider-all",
  "ob-provider-coderabbit-run",
  "ob-provider-copilot-run",
  "ob-spawn",
@@ -6712,6 +6799,7 @@ dependencies = [
  "ob-fs",
  "ob-guard",
  "ob-proc",
+ "ob-provider-all",
  "ob-request",
  "ob-request-policy",
  "ob-shellview",
@@ -6731,6 +6819,8 @@ dependencies = [
 name = "ob-request-policy"
 version = "0.1.0-dev"
 dependencies = [
+ "ob-provider-all",
+ "ob-shellview",
  "pretty_assertions",
  "serde_json",
 ]
@@ -6755,6 +6845,7 @@ dependencies = [
  "ob-proc",
  "ob-proto",
  "ob-provider",
+ "ob-provider-all",
  "ob-provider-typescript",
  "ob-refresh",
  "ob-shellview",
@@ -6777,6 +6868,7 @@ name = "ob-sandbox"
 version = "0.1.0-dev"
 dependencies = [
  "ob-glob",
+ "ob-provider-all",
  "ob-section",
  "ob-shellview",
  "ob-time",
@@ -6803,6 +6895,7 @@ dependencies = [
 name = "ob-shellview"
 version = "0.1.0-dev"
 dependencies = [
+ "ob-provider-all",
  "pretty_assertions",
  "regress",
  "rstest",
@@ -7002,6 +7095,8 @@ dependencies = [
  "ob-config",
  "ob-git",
  "ob-proto",
+ "ob-provider-all",
+ "ob-shellview",
  "ob-spawn",
  "ob-top-cmd",
  "ob-view",
@@ -7053,6 +7148,7 @@ dependencies = [
  "ob-perf",
  "ob-prlist",
  "ob-proto",
+ "ob-provider-all",
  "ob-provider-coderabbit-run",
  "ob-provider-copilot-run",
  "ob-request",
@@ -7130,6 +7226,7 @@ dependencies = [
  "ob-proc",
  "ob-proto",
  "ob-provider",
+ "ob-provider-all",
  "ob-provider-coderabbit-run",
  "ob-provider-copilot-run",
  "ob-provider-git-hooks",
@@ -7186,6 +7283,7 @@ dependencies = [
  "ob-meter",
  "ob-proc",
  "ob-proto",
+ "ob-provider-all",
  "ob-refresh",
  "ob-shellview",
  "ob-spawn",
@@ -7243,6 +7341,7 @@ dependencies = [
  "ob-proc",
  "ob-proto",
  "ob-provider",
+ "ob-provider-all",
  "ob-provider-git-hooks",
  "ob-shellview",
  "ob-time",
@@ -7405,6 +7504,7 @@ dependencies = [
  "ob-proc",
  "ob-proto",
  "ob-provider",
+ "ob-provider-all",
  "ob-provider-nx",
  "ob-provider-rust",
  "ob-provider-typescript",

@@ -140,6 +140,7 @@ impl Case {
             base.join(self.exe)
         };
         let ctx = Ctx {
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
             root: base.join("root"),
             home: base.join("home"),
             claude_config: None,

@@ -1,6 +1,7 @@
 //! The orchestration tab's guard.
 //! The guard fails closed: anything outside an allow list, including an unknown tool, command or shell construct, is refused.
 
+use ob_shellview::Vocabulary;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
@@ -477,7 +478,7 @@ fn own_tool(tool: &str) -> bool {
 }
 
 #[must_use]
-pub fn check(input: &hook::Input, ctx: &OrchCtx) -> Verdict {
+pub fn check(input: &hook::Input, ctx: &OrchCtx, vocabulary: Vocabulary) -> Verdict {
     let tool = input.tool_name.as_deref().unwrap_or_default();
     let cwd = PathBuf::from(input.cwd.as_deref().unwrap_or("/"));
     let target = input
@@ -500,7 +501,8 @@ pub fn check(input: &hook::Input, ctx: &OrchCtx) -> Verdict {
         let refused = segments.iter().find_map(|sub_arg| segment_reason(sub_arg));
 
         if ctx.gh_direct == GhDirect::Refused
-            && let Some(reason) = crate::gh_direct::read_refusal(&command_invocations(&command))
+            && let Some(reason) =
+                crate::gh_direct::read_refusal(&command_invocations(&command, vocabulary))
         {
             return Verdict::Block(reason);
         }
@@ -517,7 +519,7 @@ pub fn check(input: &hook::Input, ctx: &OrchCtx) -> Verdict {
             return Verdict::Block(refused.clone());
         }
 
-        let invocations: Vec<Vec<String>> = command_invocations(&command)
+        let invocations: Vec<Vec<String>> = command_invocations(&command, vocabulary)
             .into_iter()
             .filter(|ch| matches!(ch.program.as_str(), "overbridge" | "ws"))
             .map(|ch| ch.args)

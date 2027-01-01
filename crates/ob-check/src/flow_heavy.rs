@@ -1,6 +1,7 @@
 //! Which commands count as heavy: they wait in the check queue.
 
 use ob_provider::Registry;
+use ob_shellview::Vocabulary;
 use ob_shellview::invocations;
 
 /// Package scripts that are heavy.
@@ -147,28 +148,30 @@ fn is_light(program: &str, args: &[String]) -> bool {
 }
 
 /// Whether the command runs cargo, itself or through a `just` recipe.
-pub(crate) fn uses_cargo(argv: &[String]) -> bool {
-    invocations(argv, 0)
+pub(crate) fn uses_cargo(argv: &[String], vocabulary: Vocabulary) -> bool {
+    invocations(argv, 0, vocabulary)
         .iter()
         .any(|inv| !inv.is_package_script && matches!(inv.program.as_str(), "cargo" | "just"))
 }
 
 /// Whether the command compiles or runs a whole toolchain.
 pub(crate) fn is_heavy(providers: Registry, argv: &[String]) -> bool {
-    invocations(argv, 0).iter().any(|inv| {
-        if inv.is_package_script {
-            let script = inv.program.split(':').next().unwrap_or_default();
+    invocations(argv, 0, providers.vocabulary())
+        .iter()
+        .any(|inv| {
+            if inv.is_package_script {
+                let script = inv.program.split(':').next().unwrap_or_default();
 
-            return HEAVY_SCRIPTS.contains(&script) && inv.program != "check";
-        }
-
-        match inv.program.as_str() {
-            "cargo" => !is_light_cargo(&inv.args),
-            "just" => !is_light_just(&inv.args),
-            program => {
-                providers.heavy_programs().any(|heavy| heavy == program)
-                    && !is_light(program, &inv.args)
+                return HEAVY_SCRIPTS.contains(&script) && inv.program != "check";
             }
-        }
-    })
+
+            match inv.program.as_str() {
+                "cargo" => !is_light_cargo(&inv.args),
+                "just" => !is_light_just(&inv.args),
+                program => {
+                    providers.heavy_programs().any(|heavy| heavy == program)
+                        && !is_light(program, &inv.args)
+                }
+            }
+        })
 }

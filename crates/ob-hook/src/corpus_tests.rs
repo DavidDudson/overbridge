@@ -54,6 +54,7 @@ fn read_scans_match() {
             &shell_view(text_of(&case["cmd"])),
             &strings(&case["prior"]),
             &strings(&case["output"]),
+            crate::providers::PROVIDERS.vocabulary(),
         );
 
         assert_eq!(
@@ -154,6 +155,7 @@ fn the_read_store_matches() {
                     &shell_view(text_of(&step["cmd"])),
                     text_of(&step["stdout"]),
                     &mem,
+                    crate::providers::PROVIDERS.vocabulary(),
                 ))
             })
             .collect();

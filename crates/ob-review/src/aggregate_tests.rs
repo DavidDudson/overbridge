@@ -173,6 +173,7 @@ fn folder(scope: bool) -> (tempfile::TempDir, Env, PathBuf) {
         root: root.path().to_path_buf(),
         cwd: root.path().to_path_buf(),
         name: Some("alpha".to_owned()),
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
 
     if scope {
@@ -194,7 +195,7 @@ fn aggregate_run(env: &Env, dir: &Path) -> (Exit, String) {
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let exit = run_as(
         env,
-        (ob_provider::Registry::new(&[]), REVIEWERS),
+        (ob_provider::registry![], REVIEWERS),
         &["aggregate", dir.to_str().expect("path")],
         &mut Io {
             now_ms: NOW,
@@ -407,7 +408,7 @@ fn an_unwritable_findings_store_leaves_the_earlier_panel_undecided() {
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let exit = run_as(
         &env,
-        (ob_provider::Registry::new(&[]), REVIEWERS),
+        (ob_provider::registry![], REVIEWERS),
         &["aggregate", dir.to_str().expect("path")],
         &mut Io {
             now_ms: NOW,

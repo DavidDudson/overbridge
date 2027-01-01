@@ -208,6 +208,7 @@ mod tests {
     use crate::config::Rule;
 
     const CTX: Ctx<'static> = Ctx {
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         root: "/w",
         ws: "ws1",
         home: "/home/u",
@@ -305,6 +306,7 @@ mod tests {
     fn only_the_own_projects_tool_results_are_allowed(#[case] target: &str, #[case] rule_id: &str) {
         let projects = ["/c/projects/-w-ws1".to_owned()];
         let ctx = Ctx {
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
             projects: &projects,
             ..CTX
         };

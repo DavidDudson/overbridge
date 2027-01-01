@@ -28,6 +28,6 @@ Every workspace and orchestrator Claude loads two plugins: `overbridge` (`plugin
 
 ## Extending
 
-The root `config.yml` can [extend skills](@/docs/reference/manual.md#skill-extensions) without editing them. Workspace Claudes also load the bundled mods (plain JavaScript hooks); `overbridge mods ls` lists them.
+The root `config.yml` can [extend skills](@/docs/reference/manual.md#skill-extensions) without editing them. Workspace Claudes also load the bundled mods (plain JavaScript hooks); `overbridge mods ls` lists them. The `keep-question` and `keep-question-form` mods keep a question asked from a Code Mode script open past the script's time limit: it stays on screen until you answer, and the answer arrives as a prompt.
 
 The agent calls overbridge through [native tools](@/docs/reference/tools.md), not shell commands.

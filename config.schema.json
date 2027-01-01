@@ -105,6 +105,11 @@
       "description": "Whether every workspace Claude loads the mods that ship with overbridge (the package's mods/ folder, such as compact-work). They load from the installed package, so upgrades update them. false turns them all off. Root-only. Default: true.",
       "type": "boolean"
     },
+    "mods-off": {
+      "description": "Claude Code mods, by plugin name, that no workspace Claude loads: installed (mods-dir) and bundled ones. Applies at the next start or resume. The Settings screen's Mods page writes it. Root-only.",
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
     "decorators": {
       "description": "Commands that add badges, a sort and groups to the workspace cards, and badges and columns to the Tickets and Pull Requests lists (lists). Each reads a list's rows as JSON on stdin and prints { \"<row key>\": { \"badges\": [{ \"text\", \"color\" }], \"sort\": n, \"group\": \"name\", \"fields\": { \"<column>\": \"text\" } } }. Whatever shows the list starts a due command detached, in its own process group, bounded by timeout-seconds. Root-only, since they run without a key press. Builds without this key reject it: remove it before downgrading.",
       "type": "array",

@@ -203,7 +203,7 @@ fn check_line(check: &MainCheck, now: u64) -> TipLine {
         .collect();
 
     TipLine::Check {
-        icon: CheckIcon::of_job(&check.name),
+        icon: CheckIcon::of_job(&check.name, crate::providers::PROVIDERS.vocabulary()),
         token,
         text: format!("{}: {}", check.name, facts.join(" \u{b7} ")),
     }
@@ -677,7 +677,7 @@ mod tests {
         ]);
 
         let line = |name: &str, token, text: &str| TipLine::Check {
-            icon: CheckIcon::of_job(name),
+            icon: CheckIcon::of_job(name, crate::providers::PROVIDERS.vocabulary()),
             token,
             text: text.to_owned(),
         };

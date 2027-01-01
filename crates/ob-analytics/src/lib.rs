@@ -3,6 +3,11 @@
     clippy::result_large_err,
     reason = "rusqlite's row closures return its error"
 )]
+mod call_stats;
+#[expect(
+    clippy::result_large_err,
+    reason = "rusqlite's row closures return its error"
+)]
 mod ingest;
 #[expect(
     clippy::result_large_err,
@@ -31,6 +36,7 @@ mod upkeep;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+pub use call_stats::CallStat;
 pub use ingest::Resume;
 pub use summary::{Clicked, Summary, Total, Used};
 
@@ -219,6 +225,14 @@ impl Store {
     /// The database cannot be read.
     pub fn used(&self, since: Option<i64>) -> Result<Vec<Used>, AnalyticsError> {
         summary::used(&self.db, since)
+    }
+
+    /// Each CLI command since `since` (epoch seconds), or over all of history without percentiles.
+    ///
+    /// # Errors
+    /// The database cannot be read.
+    pub fn call_stats(&self, since: Option<i64>) -> Result<Vec<CallStat>, AnalyticsError> {
+        call_stats::call_stats(&self.db, since)
     }
 
     /// # Errors

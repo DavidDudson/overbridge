@@ -273,6 +273,17 @@ async fn a_second_start_leaves_the_running_session_and_a_stop_ends_it() {
     );
 }
 
+#[tokio::test]
+async fn a_stop_settles_what_the_turn_owed() {
+    let meta = tempfile::tempdir().unwrap();
+    let chat = fake(GUARDED).with_meta(meta.path().to_path_buf());
+    chat.start("w1", false).await.unwrap();
+
+    chat.stop("w1").await;
+
+    assert!(meta.path().join("agent/w1.settled").exists());
+}
+
 #[rstest]
 #[case::no_guard_hook(BARE)]
 #[case::never_answers("not json")]

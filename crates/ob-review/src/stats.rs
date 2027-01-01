@@ -76,7 +76,8 @@ pub(super) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
         repo: ask.repo,
         json: ask.json,
     };
-    let Ok(report) = ob_history_native::review_stats(&env.root, &meta, &window) else {
+    let Ok(report) = ob_history_native::review_stats(&env.root, &meta, &window, env.vocabulary)
+    else {
         return super::fail(io, "could not read the review history");
     };
 

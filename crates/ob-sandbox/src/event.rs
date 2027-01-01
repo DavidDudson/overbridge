@@ -83,6 +83,7 @@ mod tests {
             ws: "ws1",
             home: "/home/u",
             projects: &[],
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         },
         agent: "claude",
         now: 7,

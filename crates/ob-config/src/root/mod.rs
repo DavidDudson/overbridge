@@ -30,6 +30,7 @@ use crate::problems::Problems;
 use crate::repo::{CONFIG_VERSION, Options, default_classes, validate_config};
 use crate::root_classes::parse_classes;
 use crate::root_logs::{default_logs, parse_logs};
+use ob_shellview::Vocabulary;
 use serde_json::{Value, json};
 
 const ROOT_KEYS: &[&str] = &[
@@ -53,6 +54,7 @@ const ROOT_KEYS: &[&str] = &[
     "agent-gate",
     "mods-dir",
     "bundled-mods",
+    "mods-off",
     "tmux-conf",
     "prices",
     "runner-rates",
@@ -84,30 +86,6 @@ const WEBHOOK_EVENTS: &[&str] = &[
     "check_suite",
     "check_run",
     "push",
-];
-
-const DEFAULT_REQUIRE_CHECK: &[&str] = &[
-    "tsc",
-    "vue-tsc",
-    "eslint",
-    "oxlint",
-    "vitest",
-    "jest",
-    "nx",
-    "playwright",
-    "ng",
-    "ngc",
-    "ng-packagr",
-    "karma",
-    "cypress",
-    "webpack",
-    "vite",
-    "esbuild",
-    "rollup",
-    "rspack",
-    "turbo",
-    "storybook",
-    "bun test",
 ];
 
 const DEFAULT_REQUIRE_CHECK_SCRIPTS: &[&str] = &[
@@ -177,6 +155,18 @@ impl RootLayers {
         json
     }
 
+    /// `guard.requireCheck` is null until set here or by the root config: the default list is the providers'.
+    #[must_use]
+    pub fn with_require_check(mut self, programs: &[&str]) -> Self {
+        if let Some(listed) = self.json.pointer_mut("/guard/requireCheck")
+            && listed.is_null()
+        {
+            *listed = json!(programs);
+        }
+
+        self
+    }
+
     /// The `checkQueue.classes` every resolved config carries.
     #[must_use]
     pub const fn check_classes(&self) -> &Json {
@@ -200,7 +190,7 @@ fn default_root() -> Obj {
     put("personaDirs", json!([]));
     put(
         "guard",
-        json!({ "readPaths": [], "readRootConfig": true, "browserMcp": false, "deny": [], "requireCheck": DEFAULT_REQUIRE_CHECK, "requireCheckScripts": DEFAULT_REQUIRE_CHECK_SCRIPTS }),
+        json!({ "readPaths": [], "readRootConfig": true, "browserMcp": false, "deny": [], "requireCheck": null, "requireCheckScripts": DEFAULT_REQUIRE_CHECK_SCRIPTS }),
     );
     put("githubOrgs", json!([]));
     put("checkClasses", default_classes());
@@ -348,7 +338,11 @@ fn layer_map(pred: &mut Problems, raw: &Obj, key: &str, expected: &str, lower: b
 ///
 /// # Errors
 /// [`ConfigError::Rejected`] with the validation message, or [`ConfigError::Defer`].
-pub fn root_layers_from(raw: Option<&Json>, file: &str) -> Result<RootLayers, ConfigError> {
+pub fn root_layers_from(
+    raw: Option<&Json>,
+    file: &str,
+    vocabulary: Vocabulary,
+) -> Result<RootLayers, ConfigError> {
     let mut out = default_root();
     let mut defaults: Option<Obj> = None;
     let Some(raw) = raw.filter(|result| !result.is_null()) else {
@@ -401,7 +395,7 @@ pub fn root_layers_from(raw: Option<&Json>, file: &str) -> Result<RootLayers, Co
 
     let classes = parse_root_agent_settings(&mut pred, raw, &mut out);
 
-    parse_blocks(&mut pred, raw, &mut out);
+    parse_blocks(&mut pred, vocabulary, raw, &mut out);
     parse_more(&mut pred, raw, &mut out);
 
     if let Some(classes) = classes.filter(|ch| !ch.is_empty()) {

@@ -9,7 +9,7 @@ use ob_env::Env;
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let Some(env) = Env::from_process() else {
+    let Some(env) = Env::from_process(ob_provider::registry![].vocabulary()) else {
         return ExitCode::from(70);
     };
     let mut err = std::io::stderr();
@@ -19,7 +19,7 @@ fn main() -> ExitCode {
         &env,
         &args,
         Sources {
-            providers: ob_provider::Registry::new(&[]),
+            providers: ob_provider::registry![],
             vars: &lookup,
             worklist: || None,
         },
