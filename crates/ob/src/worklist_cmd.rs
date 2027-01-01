@@ -17,7 +17,10 @@ pub(crate) fn answer(env: &Env, words: &[String]) -> Option<Result<String, Strin
                 &env.meta(),
                 rest,
                 ob_proc::under_agent(),
-                &ob_refresh::worklist_board::CommandRunner,
+                (
+                    ob::providers::LINKS,
+                    &ob_refresh::worklist_board::CommandRunner,
+                ),
             )
             .map_err(|err| err.to_string()),
         ),

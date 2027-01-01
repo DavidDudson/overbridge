@@ -6462,6 +6462,7 @@ dependencies = [
  "ob-tickets",
  "ob-workitem",
  "pretty_assertions",
+ "regress",
  "rstest",
  "serde_json",
  "url",
@@ -6480,9 +6481,11 @@ version = "0.1.0-dev"
 dependencies = [
  "ob-config",
  "ob-fs",
+ "ob-refresh",
  "ob-tickets",
  "ob-workitem",
  "pretty_assertions",
+ "regress",
  "reqwest",
  "rstest",
  "serde_json",
@@ -6613,7 +6616,6 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.27",
  "toml 1.2.3+spec-1.1.0",
- "url",
 ]
 
 [[package]]
@@ -6698,6 +6700,8 @@ dependencies = [
  "ob-proc",
  "ob-proto",
  "ob-provider",
+ "ob-provider-github-issues-run",
+ "ob-provider-jira-run",
  "ob-provider-typescript",
  "ob-refresh",
  "ob-shellview",

@@ -43,6 +43,8 @@ serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
+ob-provider-github-issues-run = { path = "../ob-provider-github-issues-run" }
+ob-provider-jira-run = { path = "../ob-provider-jira-run" }
 ob-provider-typescript = { path = "../ob-provider-typescript" }
 pretty_assertions.workspace = true
 rstest.workspace = true

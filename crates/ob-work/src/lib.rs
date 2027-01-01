@@ -220,16 +220,23 @@ fn pr_action(
 fn review_plan(
     env: &Env,
     server: &dyn Server,
-    providers: Registry,
+    (providers, items): (Registry, ItemProviders),
     rest: &[&str],
     io: &mut Io<'_>,
 ) -> Exit {
+    let named = |name: &str, branch: &str, title: Option<&str>, project: Option<&str>| {
+        items
+            .iter()
+            .find(|provider| provider.name == name)
+            .and_then(|provider| (provider.named_in)(branch, title, project))
+    };
     let issue = |dir: &std::path::Path, project: Option<&str>, number: u64| {
         ob_workitem::read_issue(env, server, dir, project, number)
     };
 
     let disabled = |dir: &std::path::Path| server.disabled_skills(dir);
     let reads = ob_review::Reads {
+        named: &named,
         issue: &issue,
         disabled: &disabled,
     };
@@ -281,7 +288,7 @@ pub fn run_with(
         ["review", "approve", ws, since] if !ws.starts_with('-') && !since.starts_with('-') => {
             Exit::Fallback
         }
-        ["review", "plan", rest @ ..] => review_plan(env, server, providers, rest, io),
+        ["review", "plan", rest @ ..] => review_plan(env, server, (providers, items), rest, io),
         ["review", rest @ ..] => ob_review::run(env, providers, rest, io),
         ["ship", rest @ ..] => ship::run(env, &GitCli, (providers, items), rest, io),
         ["stack", "policy", rest @ ..] => stack_policy::run(env, rest, io),

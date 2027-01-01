@@ -10,6 +10,7 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+regress.workspace = true
 ob-config = { path = "../ob-config" }
 ob-config-run = { path = "../ob-config-run" }
 ob-env = { path = "../ob-env" }

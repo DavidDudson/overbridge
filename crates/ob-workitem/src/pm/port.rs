@@ -22,6 +22,8 @@ pub struct ItemProvider {
     pub assigned: fn(&Provider<'_>) -> Result<Vec<WorkItem>, Refusal>,
     /// The branch template when the block sets none.
     pub default_branch: fn() -> String,
+    /// The item id a branch, or else its PR's title, names, given the block's `project`.
+    pub named_in: fn(&str, Option<&str>, Option<&str>) -> Option<String>,
     /// The forge issue number an item id is, when the tracker's items are the forge's issues.
     pub forge_number: fn(&str) -> Option<u64>,
     pub lineage: fn(&Provider<'_>, &str) -> Result<Vec<Value>, Refusal>,

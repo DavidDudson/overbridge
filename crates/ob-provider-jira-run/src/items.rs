@@ -5,6 +5,7 @@ use ob_workitem::{
     Edit, ItemFacts, ItemProvider, MAX_ANCESTORS, NewItem, Provider, Ran, Refusal, Settings,
     WorkItem, elements, first_text, named, said,
 };
+use regress::Regex;
 use serde_json::{Value, json};
 
 use crate::jira_fill;
@@ -21,6 +22,7 @@ pub const ITEMS: ItemProvider = ItemProvider {
     item_types,
     assigned,
     default_branch,
+    named_in,
     forge_number,
     lineage,
     facts,
@@ -53,6 +55,30 @@ fn check(settings: &Settings) -> Result<(), Refusal> {
 // built from parts: a whole literal trips clippy's formatting-argument lint, and this is a template, not a format string
 fn default_branch() -> String {
     ["feat/{id", "}-{slug}"].concat()
+}
+
+/// The first ticket key in the branch, else in the title; only `project`'s when it is a bare key.
+fn named_in(branch: &str, title: Option<&str>, project: Option<&str>) -> Option<String> {
+    let project = project
+        .filter(|key| !key.is_empty() && key.chars().all(|found| found.is_ascii_alphanumeric()));
+    let key = |text: &str| key_in(text, project);
+
+    key(branch).or_else(|| title.and_then(key))
+}
+
+fn key_in(text: &str, project: Option<&str>) -> Option<String> {
+    let upper = project.map(str::to_ascii_uppercase);
+    let key = upper.as_deref().unwrap_or("[A-Z][A-Z0-9]+");
+    let subject = upper
+        .as_ref()
+        .map_or_else(|| text.to_owned(), |_| text.to_ascii_uppercase());
+    let pattern = format!(r"(?:^|[^A-Za-z0-9])({key}-\d+)(?![A-Za-z0-9])");
+    let found = Regex::new(&pattern).ok()?.find(&subject)?;
+
+    found
+        .group(1)
+        .and_then(|span| subject.get(span))
+        .map(str::to_owned)
 }
 
 const fn forge_number(_id: &str) -> Option<u64> {

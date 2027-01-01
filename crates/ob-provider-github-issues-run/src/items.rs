@@ -7,6 +7,7 @@ use ob_workitem::{
     Edit, ItemFacts, ItemProvider, MAX_ANCESTORS, NewItem, Provider, Ran, Refusal, Settings,
     WorkItem, elements, first_text, named, said,
 };
+use regress::Regex;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use url::Url;
@@ -22,6 +23,7 @@ pub const ITEMS: ItemProvider = ItemProvider {
     item_types,
     assigned,
     default_branch,
+    named_in,
     forge_number,
     lineage,
     facts,
@@ -62,6 +64,21 @@ fn check(settings: &Settings) -> Result<(), Refusal> {
 // built from parts: a whole literal trips clippy's formatting-argument lint, and this is a template, not a format string
 fn default_branch() -> String {
     ["{number", "}-{slug}"].concat()
+}
+
+/// The number at the start of the branch or after `/` or `#`, then `-` or the end; else the `#<number>` of the title.
+fn named_in(branch: &str, title: Option<&str>, _project: Option<&str>) -> Option<String> {
+    first_group(r"(?:^|[/#])(\d{1,7})(?:-|$)", branch)
+        .or_else(|| title.and_then(|title| first_group(r"#(\d{1,7})\b", title)))
+}
+
+fn first_group(pattern: &str, text: &str) -> Option<String> {
+    let found = Regex::new(pattern).ok()?.find(text)?;
+
+    found
+        .group(1)
+        .and_then(|span| text.get(span))
+        .map(str::to_owned)
 }
 
 fn forge_number(id: &str) -> Option<u64> {

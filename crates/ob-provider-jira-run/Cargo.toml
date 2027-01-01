@@ -10,8 +10,10 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+regress.workspace = true
 ob-config = { path = "../ob-config" }
 ob-fs = { path = "../ob-fs" }
+ob-refresh = { path = "../ob-refresh" }
 ob-tickets = { path = "../ob-tickets" }
 ob-workitem = { path = "../ob-workitem" }
 reqwest.workspace = true
