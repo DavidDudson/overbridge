@@ -1580,6 +1580,57 @@ fn the_work_index_keys_github_tickets_by_repo_and_links_parents_and_prs() -> Res
 }
 
 #[test]
+fn the_work_index_keeps_to_registered_repos_and_indexes_listed_links() -> Res {
+    let dir = temp_dir()?;
+    register_app(dir.path(), "acme/app")?;
+    let meta = dir.path().join(".overbridge");
+    let meta = meta.as_path();
+    let url = |number: u64| format!("https://git.example/acme/app/pull/{number}");
+    put(
+        meta,
+        "state.json",
+        &json!({ "version": 1, "workspaces": { "live": { "repos": { "app": { "branch": "b", "pr": 7 } } } } }),
+    )?;
+    put(
+        meta,
+        "prlist-prs.json",
+        &json!({ "at": NOW, "rows": [{ "repo": "other/app", "number": 7, "url": "https://git.example/other/app/pull/7" }] }),
+    )?;
+    put(
+        meta,
+        "worklist.json",
+        &json!({ "at": NOW, "rows": [{
+            "repo": "app", "id": "ENG-1", "title": "t", "url": "u", "status": "in-progress",
+            "pr": { "url": url(1), "state": "unknown" },
+            "links": [{ "kind": "pr", "id": "app#2", "url": url(2) }],
+        }] }),
+    )?;
+
+    let model = work_index(meta)?;
+    let prs: Vec<(Option<u64>, Option<&str>, Option<&str>)> = field(&model, "prs")?
+        .as_array()
+        .ok_or("prs")?
+        .iter()
+        .map(|row| {
+            (
+                row["number"].as_u64(),
+                row["ticket"].as_str(),
+                row["state"].as_str(),
+            )
+        })
+        .collect();
+
+    assert_eq!(
+        prs,
+        vec![
+            (Some(1), Some("ENG-1"), None),
+            (Some(2), Some("ENG-1"), None)
+        ]
+    );
+    Ok(())
+}
+
+#[test]
 fn the_work_index_trusts_only_state_it_can_date_and_name() -> Res {
     let dir = temp_dir()?;
     let meta = dir.path().join(".overbridge");

@@ -128,6 +128,14 @@ pub struct Work {
     pub initiative: Option<String>,
     pub initiative_title: Option<String>,
     pub pr: Option<ListedWorkPr>,
+    pub links: Vec<ListedLink>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct ListedLink {
+    pub kind: String,
+    pub url: String,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -173,13 +181,15 @@ impl Names {
         self.0.get(&slug.to_ascii_lowercase()).map(String::as_str)
     }
 
-    /// Whether `slug` is the repo `repo`; an unregistered slug goes by its last segment.
+    /// Whether `slug` is the repo `repo`; a repo registered with no slug goes by the last segment.
     fn is(&self, repo: &str, slug: &str) -> bool {
         self.of(slug).map_or_else(
             || {
-                slug.rsplit('/')
-                    .next()
-                    .is_some_and(|name| name.eq_ignore_ascii_case(repo))
+                !self.0.values().any(|name| name == repo)
+                    && slug
+                        .rsplit('/')
+                        .next()
+                        .is_some_and(|name| name.eq_ignore_ascii_case(repo))
             },
             |name| name == repo,
         )
@@ -396,12 +406,7 @@ fn top_pr(link: &TopLink, workspace: &str, ticket: Option<&str>, new: bool) -> O
     })
 }
 
-fn record_pr(
-    pr: &PullRequest,
-    workspace: &str,
-    ticket: Option<&str>,
-    new: bool,
-) -> Option<IndexPr> {
+fn record_pr(pr: &PullRequest, workspace: &str, ticket: Option<&str>) -> Option<IndexPr> {
     let row = bare_pr(pr.url.as_deref()?, Some(workspace), ticket)?;
     let state = pr.state.as_deref().and_then(|state| match state {
         "merged" => Some(IndexPrState::Merged),
@@ -411,7 +416,8 @@ fn record_pr(
         }
         _ => None,
     });
-    let current = new || matches!(state, Some(IndexPrState::Merged | IndexPrState::Closed));
+    // a record does not date its reads: only what is final is trusted
+    let current = matches!(state, Some(IndexPrState::Merged | IndexPrState::Closed));
     let checks = pr
         .checks
         .as_ref()
@@ -532,9 +538,8 @@ fn recorded<'a>(
                 || claim.branch.as_deref() == Some(layer.branch.as_str()),
                 |number| number == pr.number,
             );
-            let new = fresh(layer.updated_at, input.now);
 
-            held.then(|| record_pr(pr, workspace, ticket, new))?
+            held.then(|| record_pr(pr, workspace, ticket))?
         })
 }
 
@@ -589,11 +594,10 @@ fn finished(
             (None, None) => {}
         }
         for layer in record.layers.values() {
-            let new = fresh(layer.updated_at, input.now);
             let row = layer
                 .pr
                 .as_ref()
-                .and_then(|pr| record_pr(pr, workspace, key.as_deref(), new));
+                .and_then(|pr| record_pr(pr, workspace, key.as_deref()));
 
             if let Some(row) = row {
                 prs.add(row);
@@ -637,6 +641,12 @@ fn listed(input: &Input, names: &Names, tickets: &mut Rows<IndexTicket>, prs: &m
             prs.add(pr);
         }
 
+        row.links
+            .iter()
+            .filter(|link| link.kind == "pr")
+            .filter_map(|link| bare_pr(&link.url, None, Some(&key)))
+            .for_each(|pr| prs.add(pr));
+
         tickets.add(IndexTicket {
             kind: kind_of(row.level.as_deref()),
             title: filled(&row.title),
@@ -675,16 +685,17 @@ fn listed(input: &Input, names: &Names, tickets: &mut Rows<IndexTicket>, prs: &m
 /// A work list row's PR, which no workspace need hold.
 fn listed_pr(pr: &ListedWorkPr, ticket: &str, new: bool) -> Option<IndexPr> {
     let row = bare_pr(&pr.url, None, Some(ticket))?;
-    let merged = pr.state == "merged";
-    let current = new || merged;
+    let state = match pr.state.as_str() {
+        "merged" => Some(IndexPrState::Merged),
+        "open" | "draft" => Some(IndexPrState::Open),
+        _ => None,
+    };
+    let merged = state == Some(IndexPrState::Merged);
+    let current = state.is_some() && (new || merged);
     let checks = pr.checks.as_deref().and_then(checks_of);
 
     Some(IndexPr {
-        state: current.then_some(if merged {
-            IndexPrState::Merged
-        } else {
-            IndexPrState::Open
-        }),
+        state: state.filter(|_| current),
         draft: current.then_some(pr.state == "draft"),
         checks: checks.filter(|_| new && !merged),
         ..row
