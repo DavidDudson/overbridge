@@ -23,6 +23,8 @@ pub(crate) struct Model {
     plans_waiting: BTreeSet<String>,
     /// The plan last picked for its wait, so one is picked once while its workspace stays shown.
     plan_picked: Option<Id>,
+    /// The artifact the user last picked, which a newer plan never replaces.
+    chosen: Option<Id>,
     /// The Plan side shows: only the plans of the workspace shown are listed.
     plans_only: bool,
     /// The categories turned from how they start.
@@ -266,6 +268,18 @@ impl Model {
         }
     }
 
+    /// Moves an automatic pick on the Plan side to the current plan. A plan that waits stays on screen, so an answer
+    /// never lands on a plan not read.
+    pub(crate) fn follow_plans(&mut self) {
+        let held = self.picked == self.chosen
+            || self.row().is_some_and(|row| {
+                row.source == "plan mode" && self.plans_waiting.contains(&row.ws)
+            });
+        if self.plans_only && !held {
+            self.pick_current_plan();
+        }
+    }
+
     /// Replaces a pick the side does not list.
     fn repick(&mut self) {
         if self.rows.is_some() && !self.row().is_some_and(|row| self.lists(row)) {
@@ -320,6 +334,7 @@ impl Model {
     pub(crate) fn pick_own(&mut self, id: &str) {
         let found = self.own().find(|row| row.id == id).map(id_of);
         if found.is_some() {
+            self.chosen.clone_from(&found);
             self.picked = found;
         }
     }
@@ -352,6 +367,7 @@ impl Model {
 
     pub(crate) fn pick(&mut self, index: usize) {
         if let Some(id) = self.rows().get(index).map(id_of) {
+            self.chosen = Some(id.clone());
             self.picked = Some(id);
         }
     }
@@ -457,6 +473,30 @@ mod tests {
         model.set_plans_only(true);
 
         assert_eq!(model.row().map(|row| row.id.as_str()), Some("new"));
+    }
+
+    #[test]
+    fn a_newer_plan_replaces_an_automatic_pick_and_never_the_users() {
+        let mut model = Model::default();
+        model.focus(Some("w1"));
+        model.apply(&of("w1"), Ok(&list(&[("w1", "a", 1)])));
+        model.set_plans_only(true);
+        let newer = list(&[("w1", "a", 1), ("w1", "b", 2)]);
+        model.apply(&of("w1"), Ok(&newer));
+        model.follow_plans();
+        let followed = model.row().map(|row| row.id.clone());
+
+        model.pick(0);
+        model.apply(
+            &of("w1"),
+            Ok(&list(&[("w1", "a", 1), ("w1", "b", 2), ("w1", "c", 3)])),
+        );
+        model.follow_plans();
+
+        assert_eq!(
+            (followed.as_deref(), model.row().map(|row| row.id.as_str())),
+            (Some("b"), Some("a"))
+        );
     }
 
     #[test]

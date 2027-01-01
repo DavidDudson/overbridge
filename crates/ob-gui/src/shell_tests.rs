@@ -1194,6 +1194,14 @@ fn a_plan_offers_approval_only_while_its_document_waits(cx: &mut TestAppContext)
         [Content::Plan, Content::Artifacts].map(|content| sides.shows(content))
     });
 
+    // Show plan takes the keyboard back for `y` when the side already shows.
+    let focused = shell.update_in(cx, |shell, window, cx| {
+        window.focus(&cx.focus_handle(), cx);
+        artifacts_host::show_plan(shell, window, cx);
+        shell.window.focus.is_focused(window)
+    });
+    assert!(focused);
+
     assert_eq!(
         (sides, cx.debug_bounds("artifact-plan").is_some()),
         ([true, false], true)

@@ -120,6 +120,14 @@ pub(super) fn read(
     }
     let body = body.as_deref().map_err(ToString::to_string);
     let changed = shell.artifacts.model.apply(key, body);
+    // a comment being written holds its plan on screen
+    let commenting = shell.artifacts.model.row().is_some_and(|row| {
+        let id = (row.ws.clone(), row.id.clone());
+        shell.artifacts.comments.unsent(&id) > 0 || shell.artifacts.comments.draft(&id).is_some()
+    });
+    if !commenting {
+        shell.artifacts.model.follow_plans();
+    }
     // gpui keeps a picture loaded from a path until told to drop it
     for path in shell.artifacts.model.take_rewritten() {
         gpui::ImageSource::from(std::path::PathBuf::from(path)).remove_asset(cx);
@@ -211,6 +219,7 @@ pub(super) fn show_plan(shell: &mut Shell, window: &mut Window, cx: &mut Context
         toggle(shell, Content::Plan, window, cx);
     } else {
         shell.artifacts.model.pick_current_plan();
+        window.focus(&shell.window.focus, cx);
         cx.notify();
     }
 }
