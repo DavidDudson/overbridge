@@ -159,7 +159,7 @@ demo-gif name:
 # A PNG of each scenario at the default size, for a look at all of them at once.
 gui-shots:
     cargo build -p ob-gui
-    for scenario in full empty many long unicode waiting login-expired ci-failing action-fails errors old-server offline groups requests vacant restoring headers orchestrator finished armada-running armada-blocked armada-finished loop-running audit changelog checks perf work running demo bench armada-fleet key-changes signatures plan-approval matters screensaver held-review handed; do .github/scripts/gui-shot.sh "$scenario" "target/gui-shots/$scenario-1280x720.png" || exit 1; done
+    for scenario in full empty many long unicode waiting login-expired ci-failing action-fails errors old-server offline groups requests vacant restoring headers orchestrator finished armada-running armada-blocked armada-finished loop-running audit changelog checks perf work running demo bench armada-fleet key-changes signatures plan-approval matters screensaver held-review handed sdk-view; do .github/scripts/gui-shot.sh "$scenario" "target/gui-shots/$scenario-1280x720.png" || exit 1; done
 
 # Startup, idle renders and CPU, and memory per round of workspace visits, headless (see .github/scripts/gui-bench.sh).
 gui-bench scenario="bench" idle_seconds="10" rounds="3":

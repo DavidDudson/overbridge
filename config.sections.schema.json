@@ -1630,6 +1630,48 @@
       },
       "x-reload": "hot",
       "x-scope": "root"
+    },
+    "schedules": {
+      "additionalProperties": false,
+      "title": "SchedulesSection",
+      "description": "The `schedules:` section.",
+      "type": "object",
+      "properties": {
+        "time-zone": {
+          "description": "The IANA time zone every cron expression is read in.",
+          "type": "string",
+          "default": "UTC"
+        },
+        "jobs": {
+          "description": "The schedules by name. None by default.",
+          "type": "object",
+          "additionalProperties": {
+            "description": "One scheduled task. A layer may set only some fields, so completeness is checked on the merged section.",
+            "type": "object",
+            "properties": {
+              "cron": {
+                "description": "When it runs: minute, hour, day of month, month and weekday, as in crontab.",
+                "type": "string",
+                "default": ""
+              },
+              "repo": {
+                "description": "The registered repo it runs in.",
+                "type": "string",
+                "default": ""
+              },
+              "task": {
+                "description": "What the run is asked to do.",
+                "type": "string",
+                "default": ""
+              }
+            },
+            "additionalProperties": false
+          },
+          "default": {}
+        }
+      },
+      "x-reload": "hot",
+      "x-scope": "root"
     }
   }
 }

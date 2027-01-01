@@ -7,11 +7,13 @@ mod event;
 mod gate;
 mod live;
 mod patch;
+mod view;
 
 pub use claude::claude_events;
 pub use command::{ChatCommand, PermissionMode, Verdict};
 pub use config::ChatSection;
-pub use event::ChatEvent;
-pub use gate::{gate_answer, gate_requests};
+pub use event::{ChatEvent, SlashCommand};
+pub use gate::{gate_answer, gate_commands, gate_requests};
 pub use live::{Heard, LiveStream, Permission, Refused};
 pub use patch::patch_body;
+pub use view::{ChatView, SessionState};

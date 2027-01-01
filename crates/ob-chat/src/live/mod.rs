@@ -80,7 +80,11 @@ impl LiveStream {
             "control_request" => return self.requested(&value),
             "control_cancel_request" => self.close(field(&value, "request_id")),
             "control_response" => failed_control(&value),
+            "system" if field(&value, "subtype") == "compact_boundary" => {
+                vec![ChatEvent::Compacted]
+            }
             "system" => self.system(&value),
+            "conversation_reset" => self.reset(),
             "stream_event" => self.delta(&value),
             "assistant" | "user" | "attachment" => self.message(&value),
             "result" => {
@@ -431,6 +435,15 @@ impl LiveStream {
             })
             .into_iter()
             .collect()
+    }
+
+    /// `/clear` began a new conversation, so nothing read so far still ties to it.
+    fn reset(&mut self) -> Vec<ChatEvent> {
+        self.streaming.clear();
+        self.streamed.clear();
+        self.scripts = Scripts::default();
+
+        vec![ChatEvent::Cleared]
     }
 
     fn system(&mut self, value: &Value) -> Vec<ChatEvent> {
