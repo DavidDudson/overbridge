@@ -41,6 +41,7 @@ use crate::session_route::{self, Call};
 use crate::session_run::SessionHandle;
 use crate::silence_run::{ROUTE as SILENCE_ROUTE, SilenceHandle};
 use crate::sweep_run::{ROUTE as SWEEP, SweepHandle};
+use crate::ticket_run::TicketHandle;
 use crate::top_run::{ROUTE_PREFIX as TOP_PREFIX, TopHandle};
 use crate::top_store::{self, TopStore};
 use crate::upstream::Upstream;
@@ -73,6 +74,7 @@ pub struct Core {
     rest: OnceLock<GhClient>,
     context: OnceLock<ContextHandle>,
     pr_diff: OnceLock<PrDiffHandle>,
+    tickets: OnceLock<TicketHandle>,
     batch: OnceLock<BatchHandle>,
     ci: OnceLock<CiHandle>,
     worklist: OnceLock<WorklistHandle>,
@@ -143,6 +145,7 @@ impl Core {
             rest: OnceLock::new(),
             context: OnceLock::new(),
             pr_diff: OnceLock::new(),
+            tickets: OnceLock::new(),
             batch: OnceLock::new(),
             ci: OnceLock::new(),
             worklist: OnceLock::new(),
@@ -229,6 +232,15 @@ impl Core {
 
     pub(crate) fn pr_diff(&self) -> Option<&PrDiffHandle> {
         self.pr_diff.get()
+    }
+
+    /// Answer `GET /view/ticket` in obd; the first handle set stays.
+    pub(crate) fn set_tickets(&self, handle: TicketHandle) {
+        let _first = self.tickets.set(handle).is_ok();
+    }
+
+    pub(crate) fn tickets(&self) -> Option<&TicketHandle> {
+        self.tickets.get()
     }
 
     /// Answer `GET /pr-checks` in obd; the first handle set stays.
@@ -737,6 +749,7 @@ fn reads_diff(core: &Core, path: &str) -> bool {
             || path == PR_THREADS
             || path.starts_with(crate::finished_diff_run::PREFIX))
             && core.pr_diff().is_some())
+        || (path == crate::ticket_run::PATH && core.tickets().is_some())
 }
 
 /// Pick the route.

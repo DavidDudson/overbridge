@@ -40,6 +40,7 @@ use crate::prlist_store::PrListStore;
 use crate::schedule_run::ScheduleHandle;
 use crate::silence_run::{MentionScan, SilenceHandle};
 use crate::sweep_run::SweepHandle;
+use crate::ticket_run::TicketHandle;
 use crate::top_run::TopHandle;
 use crate::view_run::ViewHandle;
 use crate::watch_route::WakeHandle;
@@ -426,6 +427,8 @@ pub async fn install(cfg: Config, core: Arc<Core>) {
     let view = ViewHandle::new(&cfg.root).reading(Arc::clone(core.machine()));
     core.set_view(view.querying(analytics.clone()));
     core.set_pane(PaneHandle::new(&cfg.root, &crate::export_run::ob_program()));
+    // a tracker's own program reads without a forge, so the reader's route waits for no client
+    core.set_tickets(TicketHandle::new(cfg.root.clone()));
     // the sweep, the keepers and the wake run children of `ob` and need no gh token: a missing one must not stop them
     core.set_analytics(analytics);
     core.set_sweep(SweepHandle::live(&cfg.root));
@@ -569,6 +572,7 @@ mod tests {
                 core.wake().is_some(),
                 core.analytics().is_some(),
                 core.pane().is_some(),
+                core.tickets().is_some(),
             ),
             (true, true, true, true, true, true, true, true)
         );

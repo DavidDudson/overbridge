@@ -11,6 +11,7 @@ publish.workspace = true
 
 [dependencies]
 ob-ids = { path = "../ob-ids" }
+ob-proto = { path = "../ob-proto" }
 serde_json.workspace = true
 
 [dev-dependencies]

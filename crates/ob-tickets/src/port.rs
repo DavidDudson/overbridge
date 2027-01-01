@@ -3,6 +3,9 @@
 
 use std::path::Path;
 
+use ob_proto::gui::TicketDoc;
+use serde_json::Value;
+
 use crate::Tickets;
 
 /// What one tracker command said.
@@ -50,4 +53,31 @@ pub struct StatusProvider {
     pub name: &'static str,
     pub style: Style,
     pub done: Done,
+}
+
+/// How the ticket reader reads one tracker's ids whole. Each function reads only ids that can pass as no flag or path.
+#[derive(Debug, Clone, Copy)]
+pub enum ReadProvider {
+    /// The tracker's program reads the ticket.
+    Program {
+        claims: fn(&str) -> bool,
+        read: fn(&str, &Run<'_>) -> Result<TicketDoc, String>,
+    },
+    /// A GraphQL query of the forge reads it. `query` is none for another tracker's id.
+    Query {
+        query: fn(&str) -> Option<String>,
+        document: fn(&str, &Value) -> Option<TicketDoc>,
+        refusal: fn(&str) -> &'static str,
+    },
+}
+
+impl ReadProvider {
+    /// Whether `id` is one this reads.
+    #[must_use]
+    pub fn claims(&self, id: &str) -> bool {
+        match self {
+            Self::Program { claims, .. } => claims(id),
+            Self::Query { query, .. } => query(id).is_some(),
+        }
+    }
 }

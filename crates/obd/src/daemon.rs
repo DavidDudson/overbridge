@@ -1038,9 +1038,20 @@ async fn providers_view(
     })
 }
 
+/// The views read by a query: a PR's diff and a ticket.
+async fn queried_view(core: &Core, path: &str, query: Option<&str>) -> Option<Reply> {
+    match path {
+        crate::pr_diff_run::PATH => Some(crate::pr_diff_run::answer(core.pr_diff()?, query).await),
+        crate::ticket_run::PATH => {
+            Some(crate::ticket_run::answer(core.tickets()?, core.gh(), query).await)
+        }
+        _ => None,
+    }
+}
+
 async fn other_view(core: &Core, path: &str, query: Option<&str>) -> Reply {
-    if let Some(handle) = core.pr_diff().filter(|_| path == crate::pr_diff_run::PATH) {
-        crate::pr_diff_run::answer(handle, query).await
+    if let Some(reply) = queried_view(core, path, query).await {
+        reply
     } else if let Some((handle, ws)) = core
         .pr_diff()
         .zip(path.strip_prefix(crate::finished_diff_run::PREFIX))

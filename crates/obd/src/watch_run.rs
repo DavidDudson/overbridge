@@ -252,8 +252,10 @@ struct Port<'a> {
 impl Port<'_> {
     fn graphql(&self, query: &str) -> String {
         if let Some(gh) = self.run.core.as_deref().and_then(Core::gh) {
-            let read =
-                tokio::time::timeout(Duration::from_millis(MAIN_RED_MS), gh.raw(query.to_owned()));
+            let read = tokio::time::timeout(
+                Duration::from_millis(MAIN_RED_MS),
+                gh.raw(query.to_owned(), false),
+            );
             return self.rt.block_on(read).unwrap_or_default();
         }
         // no token in this daemon yet: gh reads with its own

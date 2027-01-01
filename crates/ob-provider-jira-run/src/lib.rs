@@ -1,12 +1,13 @@
 //! The tracker ports over Jira, run through `jira`.
 
 mod adf;
-pub mod doc;
+mod doc;
 mod items;
 mod jira_fill;
 mod jira_rest;
 mod jira_sync;
 mod link;
+mod reader;
 mod sync;
 mod ticket;
 mod top;

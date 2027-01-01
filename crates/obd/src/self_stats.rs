@@ -116,6 +116,7 @@ const WORDS: [&str; 116] = [
     "targets",
     "tasks",
     "thread",
+    "ticket",
     "tools",
     "top",
     "top-data",

@@ -460,6 +460,7 @@ pub async fn run_gh_request<Transport: GraphQl>(
                 fresh: *fresh,
                 body: *body,
                 links: *links,
+                comments: false,
                 heads: heads.clone(),
             };
             let BulkReply { items, error } = bulk.read(repo, numbers, &ro).await;

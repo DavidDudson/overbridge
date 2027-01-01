@@ -93,6 +93,7 @@ pub mod chat_tail;
 mod sweep_run;
 pub mod thread_run;
 pub mod ticker;
+mod ticket_run;
 pub mod tmux_run;
 mod top_run;
 pub mod upstream;

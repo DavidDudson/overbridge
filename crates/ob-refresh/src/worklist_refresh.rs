@@ -1200,6 +1200,10 @@ mod tests {
         label: "None",
         plan: |_, _| Ok(Planned::default()),
         read: |_, _, _| Err(Fail::Unsupported),
+        reader: ob_tickets::ReadProvider::Program {
+            claims: |_| false,
+            read: |_, _| Err(String::new()),
+        },
     };
 
     #[test]

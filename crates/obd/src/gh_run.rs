@@ -14,6 +14,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use ob_config::{ROOT_CONFIG_FILE, load_root_layers};
+use ob_forge::ForgeItem;
 use ob_gh::{
     GhBulk, GhBulkPolicy, GhRequest, GraphQl, ListRead, ListValue, Need, ReadOptions,
     handle_invalidate_with, parse_invalidation, parse_request, request_problem, run_gh_request,
@@ -44,6 +45,7 @@ const COUNT_LIMIT: Duration = Duration::from_secs(5);
 
 type Answering = Pin<Box<dyn Future<Output = Reply> + Send>>;
 type Replying = Pin<Box<dyn Future<Output = String> + Send>>;
+type Itemed = Pin<Box<dyn Future<Output = Result<ForgeItem, String>> + Send>>;
 type Counting = Pin<Box<dyn Future<Output = Option<u64>> + Send>>;
 
 /// What `gh-bulk` of the root config says: whether the store is on, and how long it holds things.
@@ -112,8 +114,13 @@ pub struct GhHandle {
     read: Arc<dyn Fn(String) -> Answering + Send + Sync>,
     invalidate: Arc<dyn Fn(Option<String>) -> Answering + Send + Sync>,
     comments: Arc<dyn Fn(String, u64) -> Counting + Send + Sync>,
-    raw: Arc<dyn Fn(String) -> Replying + Send + Sync>,
+    item: Arc<dyn Fn(String, u64, bool) -> Itemed + Send + Sync>,
+    raw: Arc<dyn Fn(String, bool) -> Replying + Send + Sync>,
+    document: Arc<dyn Fn(String, bool, Readable) -> Replying + Send + Sync>,
 }
+
+/// Whether the caller can use a reply, asked before it replaces the held one.
+pub(crate) type Readable = Arc<dyn Fn(&Value) -> bool + Send + Sync>;
 
 /// What else a write drops, by repo and numbers: the PR context bundles. How many it touched.
 pub type Also = Arc<dyn Fn(&str, &[u64]) -> usize + Send + Sync>;
@@ -265,9 +272,31 @@ impl GhHandle {
                     !settings.enabled,
                 ))
             });
+        let item_store = Arc::clone(&store_of);
+        let item: Arc<dyn Fn(String, u64, bool) -> Itemed + Send + Sync> =
+            Arc::new(move |repo, number, force| {
+                Box::pin(read_item(
+                    item_store(),
+                    repo,
+                    number,
+                    force || !settings.enabled,
+                ))
+            });
+        let document_store = Arc::clone(&store_of);
+        let document: Arc<dyn Fn(String, bool, Readable) -> Replying + Send + Sync> =
+            Arc::new(move |query, force, readable| {
+                Box::pin(document_reply(
+                    document_store(),
+                    query,
+                    force || !settings.enabled,
+                    readable,
+                ))
+            });
         let raw_store = Arc::clone(&store_of);
-        let raw: Arc<dyn Fn(String) -> Replying + Send + Sync> =
-            Arc::new(move |query| Box::pin(raw_reply(raw_store(), query, !settings.enabled)));
+        let raw: Arc<dyn Fn(String, bool) -> Replying + Send + Sync> =
+            Arc::new(move |query, force| {
+                Box::pin(raw_reply(raw_store(), query, force || !settings.enabled))
+            });
         let read: Arc<dyn Fn(String) -> Answering + Send + Sync> = Arc::new(move |body| {
             let store = store_of();
             Box::pin(async move { read_body(&store, &body, !settings.enabled).await })
@@ -278,13 +307,31 @@ impl GhHandle {
             read,
             invalidate,
             comments,
+            item,
             raw,
+            document,
         }
     }
 
     /// The whole reply to a query of the daemon's own, cached and single-flight; empty when it could not be read.
-    pub(crate) async fn raw(&self, query: String) -> String {
-        (self.raw)(query).await
+    pub(crate) async fn raw(&self, query: String, force: bool) -> String {
+        (self.raw)(query, force).await
+    }
+
+    /// As `raw`, for a document: a reply it cannot read is not held, and an unforced read that
+    /// fails answers with the held one.
+    pub(crate) async fn document(&self, query: String, force: bool, readable: Readable) -> String {
+        (self.document)(query, force, readable).await
+    }
+
+    /// One issue or PR with its body, links and comments, from the item store.
+    pub(crate) async fn item(
+        &self,
+        repo: String,
+        number: u64,
+        force: bool,
+    ) -> Result<ForgeItem, String> {
+        (self.item)(repo, number, force).await
     }
 
     pub(crate) async fn review_comments(&self, repo: String, number: u64) -> Option<u64> {
@@ -297,22 +344,45 @@ async fn raw_reply<Transport: GraphQl>(
     query: String,
     live_read: bool,
 ) -> String {
+    match held_reply(bulk, &query, live_read, |_| true).await {
+        Some((reply, None)) => reply.to_string(),
+        _ => String::new(),
+    }
+}
+
+async fn document_reply<Transport: GraphQl>(
+    bulk: GhBulk<Transport>,
+    query: String,
+    live_read: bool,
+    readable: Readable,
+) -> String {
+    match held_reply(bulk, &query, live_read, move |reply| readable(reply)).await {
+        Some((reply, error)) if error.is_none() || !live_read => reply.to_string(),
+        _ => String::new(),
+    }
+}
+
+/// The cached reply to a query, with why a reload of it failed.
+async fn held_reply<Transport: GraphQl>(
+    bulk: GhBulk<Transport>,
+    query: &str,
+    live_read: bool,
+    readable: impl Fn(&Value) -> bool + Send + Sync,
+) -> Option<(Value, Option<String>)> {
     let key = format!("raw::{query}");
-    let has_data = |reply: &Value| {
+    let check = |reply: &Value| {
         let data = reply.get("data").filter(|data| data.is_object());
-        data.map(drop)
+        data.filter(|_| readable(reply))
+            .map(drop)
             .ok_or_else(|| "the reply holds no data".to_owned())
     };
-    match bulk
-        .raw(&key, (&query, &json!({})), live_read, has_data)
-        .await
-    {
+    match bulk.raw(&key, (query, &json!({})), live_read, check).await {
         Ok(ListRead {
             value: ListValue::Raw(reply),
-            error: None,
+            error,
             ..
-        }) => reply.to_string(),
-        _ => String::new(),
+        }) => Some((reply, error)),
+        _ => None,
     }
 }
 
@@ -331,6 +401,36 @@ async fn count_comments<Transport: GraphQl>(
         .await
         .ok()?;
     reply.items.remove(&number)?.item?.review_comments
+}
+
+async fn read_item<Transport: GraphQl>(
+    bulk: GhBulk<Transport>,
+    repo: String,
+    number: u64,
+    live_read: bool,
+) -> Result<ForgeItem, String> {
+    let options = ReadOptions {
+        fresh: live_read,
+        body: true,
+        links: true,
+        comments: true,
+        ..ReadOptions::new(Need::Meta)
+    };
+    let mut reply = bulk.read(&repo, &[number], &options).await;
+    // a failed live read keeps the held item, which would pass for the fresh one asked for
+    if let Some(error) = reply.error.clone().filter(|_| live_read) {
+        return Err(error);
+    }
+
+    reply
+        .items
+        .remove(&number)
+        .and_then(|read| read.item)
+        .ok_or_else(|| {
+            reply
+                .error
+                .unwrap_or_else(|| format!("there is no {repo}#{number}"))
+        })
 }
 
 /// One invalidation: the store's entries, then the upstream's (best effort).
@@ -463,5 +563,26 @@ mod tests {
 
         assert_eq!((first.as_str(), second.as_str()), (want, want));
         assert_eq!(count.load(Ordering::SeqCst), queries);
+    }
+
+    #[tokio::test]
+    async fn a_reply_the_reader_cannot_use_is_not_held() {
+        let count = Arc::new(AtomicUsize::new(0));
+        let clock: ob_gh::Clock = Arc::new(|| 0);
+        let bulk = GhBulk::new(
+            Scripted(Arc::clone(&count), Some(json!({"data": {"r0": null}}))),
+            Arc::new(RateGate::new(Arc::clone(&clock))),
+            clock,
+            GhBulkPolicy::default(),
+            BULK_WINDOW,
+        );
+        let readable: Readable = Arc::new(|reply| !reply["data"]["r0"].is_null());
+
+        let first =
+            document_reply(bulk.clone(), "query{}".into(), false, Arc::clone(&readable)).await;
+        let second = document_reply(bulk, "query{}".into(), false, readable).await;
+
+        assert_eq!((first.as_str(), second.as_str()), ("", ""));
+        assert_eq!(count.load(Ordering::SeqCst), 2);
     }
 }

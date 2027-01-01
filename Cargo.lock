@@ -7185,6 +7185,7 @@ name = "ob-tickets"
 version = "0.1.0-dev"
 dependencies = [
  "ob-ids",
+ "ob-proto",
  "rstest",
  "serde_json",
 ]
@@ -7575,6 +7576,7 @@ dependencies = [
  "ob-sweep",
  "ob-syntax",
  "ob-termtext",
+ "ob-tickets",
  "ob-time",
  "ob-turn",
  "ob-units",
