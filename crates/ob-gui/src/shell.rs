@@ -4019,13 +4019,13 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> bool {
-        let key = key_of(&event.keystroke);
         let chord = if chords_host::binds(self, &event.keystroke) {
             Chord::Bound
         } else {
             Chord::Free
         };
-        if !opens_palette(&key_name(&key), cfg!(target_os = "macos"), chord) {
+        let name = palette_press(&event.keystroke);
+        if !opens_palette(&name, cfg!(target_os = "macos"), chord) {
             return false;
         }
         self.open_palette(window, cx);
@@ -7159,6 +7159,13 @@ fn is_typing(overlay: Overlay, open: &[Field]) -> bool {
 const TOP_BORDER: f32 = 1.0;
 
 const BOARDS_READ_LIMIT: Duration = Duration::from_secs(60);
+
+/// A Super chord keeps every modifier here, so only Cmd+K alone reads as `super-k`.
+fn palette_press(keystroke: &gpui::Keystroke) -> String {
+    chords_host::chord_name(keystroke)
+        .filter(|_| keystroke.modifiers.platform)
+        .unwrap_or_else(|| key_name(&key_of(keystroke)))
+}
 
 /// A Super (Cmd) chord takes its own name, so no key action reads it as the bare key.
 pub(crate) fn key_of(keystroke: &gpui::Keystroke) -> Key {
