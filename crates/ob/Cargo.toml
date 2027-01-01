@@ -25,6 +25,8 @@ ob-prlist = { path = "../ob-prlist" }
 ob-provider-rust = { path = "../ob-provider-rust" }
 ob-provider-typescript = { path = "../ob-provider-typescript" }
 ob-provider-nx = { path = "../ob-provider-nx" }
+ob-provider-nx-run = { path = "../ob-provider-nx-run" }
+ob-provider-rust-run = { path = "../ob-provider-rust-run" }
 ob-provider-js-package-managers = { path = "../ob-provider-js-package-managers" }
 ob-provider-github = { path = "../ob-provider-github" }
 ob-provider-github-issues = { path = "../ob-provider-github-issues" }

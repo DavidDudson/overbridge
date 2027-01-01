@@ -1,5 +1,6 @@
 //! The providers `ob` links, in the order output follows.
 
+use ob_check::Planner;
 use ob_lang::Languages;
 use ob_prlist::Bots;
 use ob_provider::Registry;
@@ -38,6 +39,9 @@ pub const BOTS: Bots = Bots(&[
     ob_provider_copilot_run::BOT,
     ob_provider_coderabbit_run::BOT,
 ]);
+
+/// The build tools of `check`, in the order they claim a repo.
+pub const PLANNERS: &[Planner] = &[ob_provider_nx_run::PLANNER, ob_provider_rust_run::PLANNER];
 
 pub const CI: CiProvider = ob_provider_github_actions_run::CI;
 

@@ -1,8 +1,9 @@
-//! Cargo scoping for `check --changed`: changed files map to workspace packages and every package that depends on them.
+//! Cargo scoping: changed files map to workspace packages and every package that depends on them.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
+use ob_check::changed::Split;
 use ob_glob::Paths;
 use serde_json::Value;
 
@@ -88,12 +89,6 @@ pub(crate) fn compiles(command: &str) -> bool {
         .collect();
 
     subcommand(&words).is_some()
-}
-
-#[derive(Debug, PartialEq, Eq)]
-pub(crate) struct Split {
-    pub(crate) label: String,
-    pub(crate) words: Vec<String>,
 }
 
 struct Scan<'a> {
@@ -217,7 +212,7 @@ fn changed_in(
         .collect()
 }
 
-pub(super) fn direct(
+pub(crate) fn direct(
     metadata: &str,
     changed: &[String],
     globs: &[(String, Vec<String>)],
@@ -226,14 +221,14 @@ pub(super) fn direct(
 }
 
 /// The one command that lists the workspace packages and their path dependencies.
-pub(super) const METADATA: [&str; 5] = ["cargo", "metadata", "--no-deps", "--format-version", "1"];
+pub(crate) const METADATA: [&str; 5] = ["cargo", "metadata", "--no-deps", "--format-version", "1"];
 
 /// The directories a package at the workspace root owns; anything else beside it widens the run.
 const ROOT_PACKAGE_DIRS: [&str; 4] = ["src/", "tests/", "benches/", "examples/"];
 
 /// How much of the workspace the changes reach.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) enum Reach {
+pub(crate) enum Reach {
     Nothing,
     Packages(BTreeSet<String>),
     /// Everything, with why.
@@ -351,7 +346,7 @@ fn mapped<'all>(
 /// What a change that reaches everything runs when a full run is not allowed: the packages the changed files sit in or
 /// map to, with their dependents, or those packages alone when the dependents make that every package. `None` when the
 /// metadata is unreadable.
-pub(super) fn narrowed(
+pub(crate) fn narrowed(
     metadata: &str,
     changed: &[String],
     globs: &[(String, Vec<String>)],
@@ -370,7 +365,7 @@ pub(super) fn narrowed(
 }
 
 /// What the changed files (relative to the root) reach, given what `cargo metadata` printed.
-pub(super) fn reach(metadata: &str, changed: &[String], globs: &[(String, Vec<String>)]) -> Reach {
+pub(crate) fn reach(metadata: &str, changed: &[String], globs: &[(String, Vec<String>)]) -> Reach {
     if changed.is_empty() {
         return Reach::Nothing;
     }
@@ -403,7 +398,7 @@ pub(super) fn reach(metadata: &str, changed: &[String], globs: &[(String, Vec<St
 
 /// The command to run for `template`: scoped to the packages reached, or `None` when nothing changed.
 /// A run of everything uses the repo's own `full` command, else the template over `--workspace`.
-pub(super) fn command(template: &str, reach: &Reach, full: Option<&str>) -> Option<String> {
+pub(crate) fn command(template: &str, reach: &Reach, full: Option<&str>) -> Option<String> {
     match reach {
         Reach::Nothing => None,
         Reach::Packages(names) => {

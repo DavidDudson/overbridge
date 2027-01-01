@@ -1,0 +1,25 @@
+[package]
+name = "ob-provider-rust-run"
+description = "The check planner port implemented for Cargo"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+ob-check = { path = "../ob-check" }
+ob-checkq = { path = "../ob-checkq" }
+ob-glob = { path = "../ob-glob" }
+ob-shellview = { path = "../ob-shellview" }
+serde_json = { workspace = true, features = ["preserve_order"] }
+
+[dev-dependencies]
+ob-provider-all = { path = "../ob-provider-all" }
+pretty_assertions.workspace = true
+rstest.workspace = true
+
+[lints]
+workspace = true

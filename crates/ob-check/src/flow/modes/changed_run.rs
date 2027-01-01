@@ -28,6 +28,7 @@ pub(super) struct Runner<'run> {
     /// Where the step output files go.
     pub(super) dir: PathBuf,
     pub(super) providers: Registry,
+    pub(super) planners: &'static [crate::changed::Planner],
     pub(super) vars: &'run dyn Fn(&str) -> Option<String>,
     pub(super) worklist: crate::worklist_facts::Worklist,
     pub(super) log: RefCell<&'run mut dyn FnMut(&str)>,
@@ -103,6 +104,7 @@ impl Deps for Runner<'_> {
             let mut sink = |line: &str| route(line, &mut held, &|text| self.log(text));
             let io = Io {
                 providers: self.providers,
+                planners: self.planners,
                 vars: self.vars,
                 worklist: self.worklist,
                 stdout_file: (!self.direct).then_some(file.as_path()),

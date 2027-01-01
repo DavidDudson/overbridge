@@ -10,7 +10,7 @@ use ob_shellview::{invocations, split_command};
 use serde_json::Value;
 
 /// The script each group runs.
-pub(crate) const SCRIPT: &str = include_str!("eslint_changed.mjs");
+pub const SCRIPT: &str = include_str!("eslint_changed.mjs");
 
 const CONFIGS: [&str; 6] = [
     "eslint.config.js",
@@ -23,15 +23,15 @@ const CONFIGS: [&str; 6] = [
 
 /// The changed files under one `ESLint` config.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct LintGroup {
+pub struct LintGroup {
     /// The config's folder from the repo root, `.` at the root.
-    pub(crate) dir: String,
+    pub dir: String,
     /// The files, from `dir`.
-    pub(crate) files: Vec<String>,
+    pub files: Vec<String>,
 }
 
 /// Whether local lint covers only changed files: `check-scope.lint`, which defaults to `changed` from the next major release.
-pub(crate) fn changed_only(config: &Value, next_major: bool) -> bool {
+pub fn changed_only(config: &Value, next_major: bool) -> bool {
     config
         .pointer("/checkScope/lint")
         .and_then(Value::as_str)
@@ -42,13 +42,10 @@ const EXTENSIONS: [&str; 11] = [
     "astro", "js", "jsx", "ts", "tsx", "mjs", "cjs", "mts", "cts", "vue", "svelte",
 ];
 
-/// Without Nx, whether changed-only lint replaces a whole-project `commands.lint`, or fills in for a missing one in a
+/// For a repo whose planner lists no projects, whether changed-only lint replaces a whole-project `commands.lint`, or fills in for a missing one in a
 /// repo with a root `ESLint` config.
-pub(crate) fn replaces_lint(
-    command: Option<&String>,
-    root_config: bool,
-    vocabulary: Vocabulary,
-) -> bool {
+#[must_use]
+pub fn replaces_lint(command: Option<&String>, root_config: bool, vocabulary: Vocabulary) -> bool {
     let Some(command) = command else {
         return root_config;
     };
@@ -58,31 +55,9 @@ pub(crate) fn replaces_lint(
     })
 }
 
-/// Whether an Nx project's `lint` target, from `nx show project --json`, is an `ESLint` run the script stands in for.
-pub(crate) fn runs_eslint(project: &str, vocabulary: Vocabulary) -> bool {
-    let parsed: Option<Value> = project
-        .find('{')
-        .zip(project.rfind('}'))
-        .and_then(|(start, end)| project.get(start..=end))
-        .and_then(|json| serde_json::from_str(json).ok());
-    let Some(target) = parsed
-        .as_ref()
-        .and_then(|json| json.pointer("/targets/lint"))
-    else {
-        return false;
-    };
-
-    match target.get("executor").and_then(Value::as_str) {
-        Some("nx:run-commands") => target
-            .pointer("/options/command")
-            .and_then(Value::as_str)
-            .is_some_and(|command| is_eslint_command(command, vocabulary)),
-        Some(executor) => executor.contains("eslint") || executor == "@nx/linter:lint",
-        None => false,
-    }
-}
-
-fn is_eslint_command(command: &str, vocabulary: Vocabulary) -> bool {
+/// Whether every part of `command` runs `eslint`.
+#[must_use]
+pub fn is_eslint_command(command: &str, vocabulary: Vocabulary) -> bool {
     split_command(command).is_ok_and(|segments| {
         !segments.is_empty()
             && segments.iter().all(|words| {
@@ -94,16 +69,13 @@ fn is_eslint_command(command: &str, vocabulary: Vocabulary) -> bool {
 }
 
 /// Whether the repo root holds a flat `ESLint` config.
-pub(crate) fn root_config(is_file: &dyn Fn(&str) -> bool) -> bool {
+pub fn root_config(is_file: &dyn Fn(&str) -> bool) -> bool {
     CONFIGS.iter().any(|name| is_file(name))
 }
 
 /// Each existing file of `changed` under the nearest folder that holds an `ESLint` config, and the source files
 /// under none.
-pub(crate) fn group(
-    changed: &[String],
-    is_file: &dyn Fn(&str) -> bool,
-) -> (Vec<LintGroup>, Vec<String>) {
+pub fn group(changed: &[String], is_file: &dyn Fn(&str) -> bool) -> (Vec<LintGroup>, Vec<String>) {
     let mut groups: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut orphans = Vec::new();
 
@@ -150,7 +122,7 @@ mod tests {
     use rstest::rstest;
     use serde_json::json;
 
-    use super::{LintGroup, changed_only, group, replaces_lint, runs_eslint};
+    use super::{LintGroup, changed_only, group, replaces_lint};
 
     #[rstest]
     #[case::unset_with_config(None, true, true)]
@@ -169,22 +141,6 @@ mod tests {
         let command = command.map(str::to_owned);
 
         assert_eq!(replaces_lint(command.as_ref(), root_config, WORDS), want);
-    }
-
-    #[rstest]
-    #[case::executor(r#"{"targets":{"lint":{"executor":"@nx/eslint:lint"}}}"#, true)]
-    #[case::inferred(
-        r#"{"targets":{"lint":{"executor":"nx:run-commands","options":{"command":"eslint ."}}}}"#,
-        true
-    )]
-    #[case::paths(
-        r#"{"targets":{"lint":{"executor":"nx:run-commands","options":{"command":"eslint src"}}}}"#,
-        true
-    )]
-    #[case::clippy(r#"{"targets":{"lint":{"executor":"nx:run-commands","options":{"command":"cargo clippy"}}}}"#, false)]
-    #[case::unreadable("boom", false)]
-    fn only_an_eslint_target_is_replaced(#[case] project: &str, #[case] want: bool) {
-        assert_eq!(runs_eslint(project, WORDS), want);
     }
 
     #[test]

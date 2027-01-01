@@ -33,7 +33,7 @@ use ob_checkq::run::{
 use ob_checkq::scope::{find_refusal, refusal_message};
 use ob_provider::{EnvValue, Registry};
 
-use crate::changed::lint;
+use crate::changed::{Planner, lint};
 use ob_checkq::ticket::{Ticket, file_name};
 use ob_checkq::timeout::{self, limit_for};
 use ob_checkq::watch::{KILL_GRACE_ENV, kill_grace_ms, timeout_refusal};
@@ -344,6 +344,8 @@ struct Plan {
     stall_seconds: u64,
     /// `check-queue.sccache`.
     sccache: bool,
+    /// Whether the command builds, so `check-split` runs one per worktree.
+    compiles: bool,
     wait_seconds: u64,
     gate: gate::Settings,
     caps: Caps,
@@ -549,6 +551,10 @@ fn plan(
         wait_seconds: cq_u64(config, "waitSeconds", 900),
         gate: gate_settings(config, &checkq),
         caps: caps_of(config),
+        compiles: io
+            .planners
+            .iter()
+            .any(|planner| (planner.compiles)(&command)),
         command,
         inv,
         heavy,
@@ -876,6 +882,8 @@ struct Outcome {
 #[derive(Clone, Copy)]
 pub struct Sources<'a> {
     pub providers: Registry,
+    /// The build tools, in the order they claim a repo.
+    pub planners: &'static [Planner],
     pub vars: &'a dyn Fn(&str) -> Option<String>,
     pub worklist: fn() -> Option<Value>,
 }
@@ -890,6 +898,7 @@ impl std::fmt::Debug for Sources<'_> {
 #[derive(Clone, Copy)]
 pub(crate) struct Io<'a> {
     pub(crate) providers: Registry,
+    pub(crate) planners: &'static [Planner],
     pub(crate) vars: &'a dyn Fn(&str) -> Option<String>,
     pub(crate) stdout_file: Option<&'a Path>,
     /// Set for a step of a `--changed` run.
@@ -962,7 +971,9 @@ pub fn run(
     if let Some(why) = unacknowledged(env, &parsed, nested) {
         return refused(log, &why);
     }
-    let split = (!nested).then(|| modes::split_of(env, &parsed)).flatten();
+    let split = (!nested)
+        .then(|| modes::split_of(env, sources.planners, &parsed))
+        .flatten();
 
     match split {
         Some(split) => modes::split(env, &parsed, split, sources, log),
@@ -991,6 +1002,7 @@ fn run_plain(
         parsed,
         Io {
             providers: sources.providers,
+            planners: sources.planners,
             vars: sources.vars,
             stdout_file,
             wake: None,

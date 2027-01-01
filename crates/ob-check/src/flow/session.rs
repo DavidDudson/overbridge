@@ -10,7 +10,6 @@ use super::{
     usage_report_path, wait_for_start,
 };
 use crate::args::js_relative;
-use crate::changed::cargo;
 use crate::flow_heavy::uses_cargo;
 use crate::nx_profile::{self, PROFILE_ENV};
 use crate::problems;
@@ -37,8 +36,7 @@ fn lane_of(plan: &Plan) -> Option<String> {
         .get("checkSplit")
         .and_then(serde_json::Value::as_bool);
 
-    (split == Some(true) && cargo::compiles(&plan.command))
-        .then(|| plan.target.dir.display().to_string())
+    (split == Some(true) && plan.compiles).then(|| plan.target.dir.display().to_string())
 }
 
 /// The ticket of a check, queued now.

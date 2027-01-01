@@ -1,4 +1,4 @@
-//! `changed` over the frozen cases in `tests/changed/cases.json`.
+//! `check --changed` with the Nx planner over the engine's frozen cases in `tests/changed/cases.json`.
 
 use rstest::rstest;
 use std::cell::{Cell, RefCell};
@@ -8,15 +8,13 @@ use std::path::Path;
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 
-use super::lint::LintGroup;
-use super::summary::{
-    Cache, Failure, Outcome, Row, SummaryInput, build_summary, failures_by_file, nx_rerun,
-    parse_nx_run,
+use ob_check::changed::lint::LintGroup;
+use ob_check::changed::summary::{
+    Cache, Failure, Outcome, Row, SummaryInput, build_summary, failures_by_file,
 };
-use super::{
-    ChangedLint, ChangedPlan, Deps, StepKind, StepResult, check_changed, nx_step,
-    parse_project_list,
-};
+use ob_check::changed::{ChangedLint, ChangedPlan, Deps, StepKind, StepResult, check_changed};
+
+use super::{PLANNER, nx_rerun, nx_step, parse_nx_run, parse_project_list, runs_eslint};
 
 const WORDS: ob_shellview::Vocabulary = ob_provider_all::PROVIDERS.vocabulary();
 
@@ -36,7 +34,7 @@ enum CaseError {
 }
 
 fn cases() -> Result<Value, CaseError> {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/changed/cases.json");
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../ob-check/tests/changed/cases.json");
 
     Ok(serde_json::from_str(&std::fs::read_to_string(path)?)?)
 }
@@ -215,16 +213,11 @@ fn project_lists_and_steps_match() -> TestResult {
             repo: String::new(),
             base: text(plan_json, "base"),
             targets: Vec::new(),
-            nx: true,
+            planner: Some(PLANNER),
             commands: BTreeMap::new(),
-            split: None,
-            test_args: plan_json
-                .get("testArgs")
-                .and_then(Value::as_array)
-                .map(|_| list(plan_json, "testArgs")),
-            cargo: BTreeMap::new(),
+            templates: BTreeMap::new(),
+            settings: plan_json.clone(),
             changed: None,
-            reach: Vec::new(),
             full_suite: Vec::new(),
             per_package: false,
             lint: None,
@@ -294,10 +287,11 @@ fn a_run_goes_as_typescript_went() -> TestResult {
             repo: text(plan_json, "repo"),
             base: text(plan_json, "base"),
             targets: list(plan_json, "targets"),
-            nx: plan_json
+            planner: plan_json
                 .get("nx")
                 .and_then(Value::as_bool)
-                .unwrap_or(false),
+                .unwrap_or(false)
+                .then_some(PLANNER),
             commands: plan_json
                 .get("commands")
                 .and_then(Value::as_object)
@@ -305,14 +299,9 @@ fn a_run_goes_as_typescript_went() -> TestResult {
                 .flatten()
                 .filter_map(|(key, word)| word.as_str().map(|word| (key.clone(), word.to_owned())))
                 .collect(),
-            split: plan_json.get("split").and_then(Value::as_bool),
-            test_args: plan_json
-                .get("testArgs")
-                .and_then(Value::as_array)
-                .map(|_| list(plan_json, "testArgs")),
-            cargo: BTreeMap::new(),
+            templates: BTreeMap::new(),
+            settings: plan_json.clone(),
             changed: None,
-            reach: Vec::new(),
             full_suite: Vec::new(),
             per_package: false,
             lint: None,
@@ -343,16 +332,14 @@ fn changed_only_lint_runs_one_script_per_config_then_the_other_targets() {
         repo: "app".to_owned(),
         base: "origin/main".to_owned(),
         targets: vec!["lint".to_owned(), "typecheck".to_owned()],
-        nx: false,
+        planner: None,
         commands: BTreeMap::from([
             ("lint".to_owned(), "eslint .".to_owned()),
             ("typecheck".to_owned(), "tsc".to_owned()),
         ]),
-        split: None,
-        test_args: None,
-        cargo: BTreeMap::new(),
+        templates: BTreeMap::new(),
+        settings: Value::Null,
         changed: None,
-        reach: Vec::new(),
         full_suite: Vec::new(),
         per_package: false,
         lint: Some(ChangedLint {
@@ -396,13 +383,11 @@ fn changed_only_lint_alone_sets_the_exit_code(
         repo: "app".to_owned(),
         base: "origin/main".to_owned(),
         targets: vec!["lint".to_owned(), "typecheck".to_owned()],
-        nx: false,
+        planner: None,
         commands: BTreeMap::new(),
-        split: None,
-        test_args: None,
-        cargo: BTreeMap::new(),
+        templates: BTreeMap::new(),
+        settings: Value::Null,
         changed: None,
-        reach: Vec::new(),
         full_suite: Vec::new(),
         per_package: false,
         lint: Some(ChangedLint {
@@ -428,13 +413,11 @@ fn an_nx_lint_target_that_is_not_eslint_still_runs_and_its_time_limit_wins() {
         repo: "app".to_owned(),
         base: "origin/main".to_owned(),
         targets: vec!["lint".to_owned()],
-        nx: true,
+        planner: Some(PLANNER),
         commands: BTreeMap::new(),
-        split: None,
-        test_args: None,
-        cargo: BTreeMap::new(),
+        templates: BTreeMap::new(),
+        settings: Value::Null,
         changed: None,
-        reach: Vec::new(),
         full_suite: Vec::new(),
         per_package: false,
         lint: Some(ChangedLint {
@@ -456,4 +439,23 @@ fn an_nx_lint_target_that_is_not_eslint_still_runs_and_its_time_limit_wins() {
     };
 
     assert_eq!(check_changed(&plan, &script), 124);
+}
+
+#[rstest]
+#[case::executor(r#"{"targets":{"lint":{"executor":"@nx/eslint:lint"}}}"#, true)]
+#[case::inferred(
+    r#"{"targets":{"lint":{"executor":"nx:run-commands","options":{"command":"eslint ."}}}}"#,
+    true
+)]
+#[case::paths(
+    r#"{"targets":{"lint":{"executor":"nx:run-commands","options":{"command":"eslint src"}}}}"#,
+    true
+)]
+#[case::clippy(
+    r#"{"targets":{"lint":{"executor":"nx:run-commands","options":{"command":"cargo clippy"}}}}"#,
+    false
+)]
+#[case::unreadable("boom", false)]
+fn only_an_eslint_target_is_replaced(#[case] project: &str, #[case] want: bool) {
+    assert_eq!(runs_eslint(project, WORDS), want);
 }

@@ -39,7 +39,9 @@ toml.workspace = true
 [dev-dependencies]
 ob-provider-all = { path = "../ob-provider-all" }
 ob-provider-rust = { path = "../ob-provider-rust" }
+ob-provider-rust-run = { path = "../ob-provider-rust-run" }
 ob-provider-nx = { path = "../ob-provider-nx" }
+ob-provider-nx-run = { path = "../ob-provider-nx-run" }
 ob-provider-js-package-managers = { path = "../ob-provider-js-package-managers" }
 ob-provider-typescript = { path = "../ob-provider-typescript" }
 pretty_assertions.workspace = true
