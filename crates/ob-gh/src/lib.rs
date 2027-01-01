@@ -86,7 +86,6 @@ pub use notif::{
     read_notif_state, write_notif_state,
 };
 pub use ob_meter::gh::is_rate_limited;
-pub use ob_prlist::{Author, Check, Comment, Request, Review, ReviewerView, Thread, Unresolved};
 pub use passthrough::{ApiOut, ApiRead, api_endpoint, api_read};
 pub use pending::{
     Graphql, add as add_pending, add_to as add_to_pending, discard as discard_pending,
