@@ -9,7 +9,7 @@ use ob_gui_views::{FetchError, ViewKey};
 use ob_proto::gui::TaskStatus;
 
 use super::{
-    Cover, Overlay, Shell, feedback_host, header_host, inbox_host, panel_host, pending_side,
+    Cover, Overlay, Shell, feedback_host, header_host, inbox_host, panel_glue, pending_side,
     popout_host, proposals_side, requests_side, split_view,
 };
 use crate::chords::{is_toggle_inbox, is_toggle_proposals, is_toggle_requests, is_toggle_tasks};
@@ -41,7 +41,7 @@ fn tasks_wanted(shell: &Shell, ws: &str) -> bool {
 /// The side with `content` on screen and nothing over it, or the diff's while `content` takes its place.
 pub(super) fn on_screen(shell: &Shell, ws: &str, content: Content) -> Option<Side> {
     if pending_side::covering(shell, ws) == Some(content) {
-        let sides = shell.diff_column.sides;
+        let sides = shell.diff.column.sides;
         return Some(sides.side_of(Content::Diff).unwrap_or(Side::Right));
     }
     picked_side(shell, ws, content)
@@ -65,7 +65,7 @@ fn covered_by(shell: &mut Shell, content: Content) -> Option<&mut Option<Content
 
 /// Notes what CI, the requests or the proposals are about to cover, so closing them can put it back.
 pub(super) fn replacing(shell: &mut Shell, side: Side, content: Content) {
-    let before = shell.diff_column.sides.of(side);
+    let before = shell.diff.column.sides.of(side);
     if before != content
         && let Some(covered) = covered_by(shell, content)
     {
@@ -115,7 +115,7 @@ pub(super) fn toggle(shell: &mut Shell, content: Content, cx: &mut Context<'_, S
 /// and closes the gallery, so what was asked for is drawn.
 pub(super) fn show(shell: &mut Shell, content: Content, cx: &mut Context<'_, Shell>) {
     shell.cover = Cover::None;
-    shell.diff_column.enlarged = None;
+    shell.diff.column.enlarged = None;
     let ws = shell.controller.workspaces().focused();
     if ws.is_some_and(|ws| on_screen(shell, ws, content).is_none()) {
         toggle(shell, content, cx);
@@ -124,22 +124,22 @@ pub(super) fn show(shell: &mut Shell, content: Content, cx: &mut Context<'_, She
 
 /// A one-pane window draws what was just picked; giving a side back shows its terminal.
 pub(super) fn picked(shell: &mut Shell, content: Option<Content>) {
-    let narrow = shell.diff_column.width() == Width::Narrow;
-    shell.diff_column.single = content.filter(|_| narrow);
+    let narrow = shell.diff.column.width() == Width::Narrow;
+    shell.diff.column.single = content.filter(|_| narrow);
     // a narrow window moves the keyboard off a covered terminal itself
     shell.contents.return_keys = content.is_none() || !narrow;
 }
 
 /// Clears what would draw over a side about to show.
 pub(super) fn uncover(shell: &mut Shell, ws: &str, cx: &Context<'_, Shell>) {
-    if shell.over.peek.state.open(ws).is_some() {
-        panel_host::close_panel(shell, cx);
+    if shell.diff.over.peek.state.open(ws).is_some() {
+        panel_glue::close_panel(shell, cx);
     }
     shell.focus_turns(false);
     shell.focus_top(false);
     shell.overlay = Overlay::None;
-    shell.diff_column.close_full(ws);
-    shell.diff_column.blur();
+    shell.diff.column.close_full(ws);
+    shell.diff.column.blur();
 }
 
 fn toggle_tasks(shell: &mut Shell, cx: &mut Context<'_, Shell>) {
@@ -147,12 +147,12 @@ fn toggle_tasks(shell: &mut Shell, cx: &mut Context<'_, Shell>) {
         return;
     };
     if on_screen(shell, &ws, Content::Tasks).is_some() {
-        let sides = shell.diff_column.sides.without_tasks();
+        let sides = shell.diff.column.sides.without_tasks();
         split_view::set_sides(shell, sides, cx);
         picked(shell, None);
     } else {
         uncover(shell, &ws, cx);
-        let before = shell.diff_column.sides;
+        let before = shell.diff.column.sides;
         let sides = if split_view::editor_runs(shell, &ws) {
             before.with_tasks_beside_editor()
         } else {
@@ -160,7 +160,7 @@ fn toggle_tasks(shell: &mut Shell, cx: &mut Context<'_, Shell>) {
         };
         let side = sides.side_of(Content::Tasks).unwrap_or(Side::Right);
         split_view::set_sides(shell, sides, cx);
-        shell.diff_column.reveal(side);
+        shell.diff.column.reveal(side);
         picked(shell, Some(Content::Tasks));
     }
     cx.notify();
@@ -171,7 +171,7 @@ fn toggle_over(shell: &mut Shell, content: Content, cx: &mut Context<'_, Shell>)
     let Some(ws) = shell.controller.workspaces().focused().map(str::to_owned) else {
         return false;
     };
-    let sides = shell.diff_column.sides;
+    let sides = shell.diff.column.sides;
     let shown = on_screen(shell, &ws, content);
     if let Some(side) = shown {
         let before = covered_by(shell, content).and_then(Option::take);
@@ -188,7 +188,7 @@ fn toggle_over(shell: &mut Shell, content: Content, cx: &mut Context<'_, Shell>)
         });
         replacing(shell, side, content);
         split_view::set_sides(shell, sides.picked(side, content), cx);
-        shell.diff_column.reveal(side);
+        shell.diff.column.reveal(side);
         picked(shell, Some(content));
     }
     cx.notify();
@@ -289,7 +289,7 @@ fn tasks_read(shell: &mut Shell, ws: &str, body: &Result<String, FetchError>) ->
 /// What a one-pane window draws in its terminal's place.
 pub(super) fn single(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> Option<AnyElement> {
     let side = split_view::single_side(shell, ws)?;
-    Some(match shell.diff_column.sides.of(side) {
+    Some(match shell.diff.column.sides.of(side) {
         Content::Inbox => inbox_host::area(shell, ws, cx),
         Content::Feedback => feedback_host::area(shell, ws, cx),
         Content::Ci => ci(shell, cx),
@@ -317,7 +317,8 @@ pub(super) fn ci(shell: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
         });
     };
     let header = shell
-        .top
+        .tops
+        .shown
         .as_ref()
         .is_some_and(|top| top.host.loaded())
         .then(|| header_host::header(shell));

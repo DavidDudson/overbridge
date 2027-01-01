@@ -119,11 +119,11 @@ fn next(held: Option<(Kind, Hold)>, fresh: &Items) -> Step {
 
 fn place(shell: &Shell, ws: &str) -> Place {
     let busy = shell.overlay != Overlay::None
-        || shell.over.peek.state.open(ws).is_some()
+        || shell.diff.over.peek.state.open(ws).is_some()
         || shell.full_diff().is_some()
-        || shell.over.back.contains_key(ws)
+        || shell.diff.over.back.contains_key(ws)
         || view_mode_host::on(shell, ws).is_some();
-    let drawn = match shell.diff_column.width() {
+    let drawn = match shell.diff.column.width() {
         Width::Wide => split_view::draws(shell, ws, Content::Diff),
         Width::Narrow => shell.placement(ws) == Placement::Full,
     };
@@ -168,7 +168,7 @@ pub(super) fn covers(shell: &Shell, content: Content) -> bool {
 
 /// What `side` draws: its own content, or what covers the diff there.
 pub(super) fn content_of(shell: &Shell, ws: &str, side: Side) -> Content {
-    let own = shell.diff_column.sides.of(side);
+    let own = shell.diff.column.sides.of(side);
 
     covering(shell, ws)
         .filter(|_| own == Content::Diff)
@@ -177,9 +177,9 @@ pub(super) fn content_of(shell: &Shell, ws: &str, side: Side) -> Content {
 
 /// Whether the diff keeps the keyboard from the panes. A pane covering the diff of a one-pane window can take it.
 pub(super) fn diff_has_keys(shell: &Shell, ws: &str) -> bool {
-    let width = shell.diff_column.width();
+    let width = shell.diff.column.width();
 
-    shell.diff_column.has_keyboard(ws, width)
+    shell.diff.column.has_keyboard(ws, width)
         && (width == Width::Wide || covering(shell, ws).is_none())
 }
 
@@ -198,7 +198,7 @@ fn give_back(shell: &mut Shell, ws: &str) {
         && hold(shell, ws, kind) != Hold::Idle
     {
         kind.release(shell);
-        shell.diff_column.focus(ws);
+        shell.diff.column.focus(ws);
     }
     shell.pending.shown = None;
 }
@@ -229,7 +229,7 @@ pub(super) fn uncover(shell: &mut Shell, window: &mut Window, cx: &mut Context<'
     dismiss(shell);
     shell.focus_top(false);
     shell.focus_turns(false);
-    shell.diff_column.focus(&ws);
+    shell.diff.column.focus(&ws);
     window.focus(&shell.focus, cx);
     cx.notify();
 
@@ -243,7 +243,7 @@ pub(super) fn sync(shell: &mut Shell) {
         shell.pending.at = None;
         return;
     };
-    let now = (ws.clone(), shell.diff_column.width());
+    let now = (ws.clone(), shell.diff.column.width());
     let moved = shell.pending.at.as_ref() != Some(&now);
     let every = waiting(shell, &RequestScope::Every);
     let here = waiting_in(shell, &ws);
@@ -281,7 +281,7 @@ pub(super) fn sync(shell: &mut Shell) {
 }
 
 fn settle(shell: &mut Shell, ws: &str, here: &Items) {
-    if shell.diffs.writing(ws) {
+    if shell.diff.diffs.writing(ws) {
         give_back(shell, ws);
         return;
     }

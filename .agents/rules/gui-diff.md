@@ -9,6 +9,8 @@ paths:
   - "crates/ob-gui/src/full_diff.rs"
   - "crates/ob-gui/src/panel.rs"
   - "crates/ob-gui/src/panel_host.rs"
+  - "crates/ob-gui/src/panel_glue.rs"
+  - "crates/ob-gui/src/diff_area.rs"
   - "crates/ob-gui/src/review_diff.rs"
   - "crates/ob-gui/src/review_host.rs"
   - "crates/ob-gui/src/daemon.rs"

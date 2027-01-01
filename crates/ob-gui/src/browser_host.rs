@@ -705,12 +705,12 @@ fn sample(ws: String, pid: u32, cx: &Context<'_, Shell>) {
 }
 
 fn show(shell: &mut Shell, side: Side, cx: &mut Context<'_, Shell>) {
-    let sides = shell.diff_column.sides;
+    let sides = shell.diff.column.sides;
     if sides.of(side) != Content::Browser {
         shell.browser.replaced = Some(sides.of(side));
     }
-    shell.diff_column.sides = sides.picked(side, Content::Browser);
-    shell.diff_column.reveal(side);
+    shell.diff.column.sides = sides.picked(side, Content::Browser);
+    shell.diff.column.reveal(side);
     shell.save_layout(cx);
     cx.notify();
 }
@@ -734,13 +734,13 @@ pub(super) fn toggle(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_
         return;
     };
     if shell.placement(&ws) == Placement::Full {
-        shell.over.full = None;
-        shell.diff_column.close_full(&ws);
+        shell.diff.over.full = None;
+        shell.diff.column.close_full(&ws);
     }
     if let Some(side) = drawn(shell, &ws) {
         let back = popout_host::in_column(shell, shell.browser.replaced);
-        shell.diff_column.sides = sides.picked(side, sides.restored(back));
-        shell.diff_column.reveal(side);
+        shell.diff.column.sides = sides.picked(side, sides.restored(back));
+        shell.diff.column.reveal(side);
         shell.save_layout(cx);
         shell.focus_tab(window, cx);
     } else {
@@ -1345,7 +1345,7 @@ fn presses(mut page: Stateful<Div>, cx: &Context<'_, Shell>) -> Stateful<Div> {
                     }
                     shell.focus_top(false);
                     shell.focus_turns(false);
-                    shell.diff_column.blur();
+                    shell.diff.column.blur();
                     if let Some(focus) = &shell.browser.page {
                         window.focus(focus, cx);
                     }

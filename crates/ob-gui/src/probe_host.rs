@@ -49,7 +49,7 @@ fn facts(shell: &mut Shell, cx: &App) -> Vec<String> {
             .into_iter()
             .map(|row| format!("term {row}")),
     );
-    let wide = shell.diff_column.split.shows == Shows::Right;
+    let wide = shell.diff.column.split.shows == Shows::Right;
     if screen == Screen::Reviews
         && let Some(pane) = shell.reviews.diff.pane()
     {
@@ -72,7 +72,7 @@ fn facts(shell: &mut Shell, cx: &App) -> Vec<String> {
         && let placement = shell.placement(&ws)
         && placement != Placement::Hidden
         && pending_side::covering(shell, &ws).is_none()
-        && let Some(pane) = shell.diffs.get(&ws)
+        && let Some(pane) = shell.diff.diffs.get(&ws)
     {
         facts.push(if wide {
             "diff-pane wide".to_owned()

@@ -409,7 +409,7 @@ pub(super) fn more_action(
             Err(reason) => this.notice = Some(reason.to_owned()),
         },
         More::Recheck => {
-            if let Some(top) = this.top.as_mut() {
+            if let Some(top) = this.tops.shown.as_mut() {
                 top.host.force_refresh();
             }
         }
