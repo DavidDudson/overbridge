@@ -62,6 +62,15 @@ fn next_row(queued: &[String]) -> Option<String> {
     })
 }
 
+/// A refused message goes back above whatever was typed since.
+fn restored(refused: String, newer: &str) -> String {
+    if newer.is_empty() {
+        return refused;
+    }
+
+    format!("{refused}\n{newer}")
+}
+
 /// Sends what `draft` holds; the text comes back if obd does not take it.
 fn submit(
     shell: &mut Shell,
@@ -86,8 +95,9 @@ fn submit(
         let Err(why) = asked.await else { return };
         this.update_in(cx, |shell, window, cx| {
             shell.report(format!("{ws}: {why}"));
-            if sends && draft.read(cx).value().is_empty() {
-                draft.update(cx, |draft, cx| draft.set_value(text, window, cx));
+            if sends {
+                let words = restored(text, &draft.read(cx).value());
+                draft.update(cx, |draft, cx| draft.set_value(words, window, cx));
             }
             cx.notify();
         })
@@ -194,6 +204,14 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
+
+    #[test]
+    fn a_refused_message_comes_back_without_losing_a_newer_draft() {
+        let cases = [("", "sent"), ("typing", "sent\ntyping")];
+        for (newer, want) in cases {
+            assert_eq!(restored("sent".to_owned(), newer), want, "{newer}");
+        }
+    }
 
     #[test]
     fn each_press_asks_its_command_and_a_blank_draft_asks_nothing() {

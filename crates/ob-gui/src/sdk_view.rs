@@ -115,6 +115,7 @@ pub(super) struct SdkViews {
     chosen: BTreeSet<String>,
     panes: BTreeMap<String, Pane>,
     switching: BTreeSet<String>,
+    turns: Turns,
     /// Whose questions this frame draws; only they take number keys.
     drawn: Option<String>,
 }
@@ -210,6 +211,30 @@ impl SdkViews {
     }
 }
 
+/// One workspace's commands reach obd one at a time, in the order they were made.
+#[derive(Default)]
+struct Turns(BTreeMap<String, async_channel::Receiver<()>>);
+
+impl Turns {
+    fn take<T, F: FnOnce() -> T>(
+        &mut self,
+        ws: &str,
+        work: F,
+    ) -> impl Future<Output = T> + use<T, F> {
+        let (done, gone) = async_channel::bounded::<()>(1);
+        let before = self.0.insert(ws.to_owned(), gone);
+
+        async move {
+            if let Some(before) = before {
+                let _closed = before.recv().await;
+            }
+            let out = work();
+            drop(done);
+            out
+        }
+    }
+}
+
 /// Asks obd to hand the workspace's conversation to the other driver.
 fn ask(daemon: &Daemon, token: &str, ws: &str, sdk: bool) -> Result<(), String> {
     let (verb, body) = if sdk {
@@ -248,10 +273,11 @@ fn post_command(
     };
     let (ws, body) = (ws.to_owned(), body.to_string());
 
-    Some(
-        cx.background_executor()
-            .spawn(async move { post(&daemon, &token, &ws, "command", &body) }),
-    )
+    let sent = shell.sdk.turns.take(&ws.clone(), move || {
+        post(&daemon, &token, &ws, "command", &body)
+    });
+
+    Some(cx.background_executor().spawn(sent))
 }
 
 /// [`post_command`] that only reports a refusal.
@@ -262,6 +288,7 @@ pub(super) fn tell(
     cx: &mut Context<'_, Shell>,
 ) {
     let Some(asked) = post_command(shell, ws, body, cx) else {
+        shell.sdk.refused(ws);
         cx.notify();
         return;
     };
@@ -724,6 +751,21 @@ mod tests {
             views.chosen().contains("w1"),
             "kept for when it is offered again"
         );
+    }
+
+    #[gpui::test(iterations = 20)]
+    fn commands_leave_in_the_order_they_were_made(cx: &gpui::TestAppContext) {
+        let mut turns = Turns::default();
+        let left = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+
+        let _sent = [1, 2, 3].map(|order| {
+            let left = std::sync::Arc::clone(&left);
+            cx.background_executor
+                .spawn(turns.take("w1", move || left.lock().expect("unpoisoned").push(order)))
+        });
+        cx.background_executor.run_until_parked();
+
+        assert_eq!(*left.lock().expect("unpoisoned"), [1, 2, 3]);
     }
 
     #[test]
