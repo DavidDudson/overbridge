@@ -783,7 +783,7 @@ mod tests {
     #[case(
         "",
         "state.json",
-        &["apps", "finished", "sidebar", "review", "prs:prs", "prs:reviews", "requests", "agent:@root", "departures", "repos", "settings"]
+        &["apps", "finished", "sidebar", "review", "prs:prs", "prs:reviews", "requests", "agent:@root", "departures", "repos", "settings", "labels"]
     )]
     #[case("", "silenced.json", &["worklist", "prs:prs", "prs:reviews"])]
     #[case("", "mentions.json", &["worklist", "prs:prs", "prs:reviews"])]

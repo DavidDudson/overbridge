@@ -1129,27 +1129,27 @@ mod tests {
     }
 
     #[test]
-    fn new_labels_keep_the_cursor_on_the_selected_check() {
+    fn new_labels_keep_the_selected_check_when_rows_reorder() {
         let mut pane = runs(&[]);
-        pane.handle_key("w");
-        let before: Vec<_> = pane.screen().rows.into_iter().map(|row| row.id).collect();
-        let picked = before.first().cloned().expect("a row");
-        pane.select(&picked);
-        let name = pane.screen().rows[0].cells.join(" ");
+        let (at, id) = pane
+            .screen()
+            .rows
+            .into_iter()
+            .find_map(|row| {
+                let at = row.cells.iter().position(|cell| cell == "fix-login")?;
+
+                Some((at, row.id))
+            })
+            .expect("a row of fix-login");
+        pane.sort_column(at);
+        pane.select(&id);
 
         pane.set_labels(Labels {
             labels: [("fix-login".to_owned(), "zzz".to_owned())].into(),
         });
 
-        let screen = pane.screen();
-        assert_eq!(
-            screen
-                .cursor
-                .and_then(|at| screen.rows.get(at))
-                .map(|row| row.id.clone()),
-            Some(picked),
-            "{name}"
-        );
+        let selected = pane.screen().rows.into_iter().find(|row| row.selected);
+        assert_eq!(selected.map(|row| row.id), Some(id));
     }
 
     #[test]

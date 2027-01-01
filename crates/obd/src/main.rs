@@ -218,21 +218,7 @@ async fn main() -> anyhow::Result<ExitCode> {
     install_lsp(&daemon.core(), &cfg);
     install_diffs(&daemon.core(), &cfg);
     install_gui_chat(&daemon.core(), &cfg);
-    let gui_watch = {
-        let core = daemon.core();
-        let meta = obd::files::meta_dir(&cfg.root);
-
-        core.tops().follow_state(&meta);
-        obd::gui_watch::start(
-            &meta.clone(),
-            std::sync::Arc::new(move |key: &str| {
-                if key == "labels" {
-                    core.tops().follow_state(&meta);
-                }
-                core.events().publish(key);
-            }),
-        )
-    };
+    let gui_watch = watch_gui(daemon.core(), obd::files::meta_dir(&cfg.root));
     let _spawns_watch = obd::spawns_run::start(obd::files::meta_dir(&cfg.root));
     let apps_watch = obd::apps_watch::start(cfg.root.clone(), daemon.core());
     // its own task: retrying a busy port must not delay serving
@@ -332,6 +318,24 @@ fn install_diffs(core: &std::sync::Arc<obd::handler::Core>, cfg: &Config) {
     let handle =
         obd::diff_run::DiffHandle::new(cfg.root.clone()).with_lists(core.prlists().clone());
     core.set_diffs(handle);
+}
+
+/// Follows the GUI's files; a `labels` change first drops the caches of workspaces that left.
+fn watch_gui(
+    core: std::sync::Arc<obd::handler::Core>,
+    meta: std::path::PathBuf,
+) -> obd::gui_watch::GuiWatch {
+    core.tops().follow_state(&meta);
+
+    obd::gui_watch::start(
+        &meta.clone(),
+        std::sync::Arc::new(move |key: &str| {
+            if key == "labels" {
+                core.tops().follow_state(&meta);
+            }
+            core.events().publish(key);
+        }),
+    )
 }
 
 fn install_gui_chat(core: &std::sync::Arc<obd::handler::Core>, cfg: &Config) {
