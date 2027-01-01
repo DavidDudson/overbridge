@@ -247,6 +247,8 @@ mod probe_host;
 mod proposals_side;
 #[path = "reach_host.rs"]
 mod reach_host;
+#[path = "removals_host.rs"]
+mod removals_host;
 #[path = "repos_host.rs"]
 mod repos_host;
 #[path = "requests_side.rs"]
@@ -286,6 +288,7 @@ use diff_header::DiffHeader;
 use header_host::HeaderHost;
 use header_row::HeaderRow;
 use more_host::MoreHost;
+use removals_host::Removals;
 use reviews_host::ReviewsHost;
 use shell_chrome::{Layers, Menus, Reports, Scrolls};
 use shell_window::{Frames, Launched, WindowState};
@@ -425,10 +428,6 @@ enum Cover {
 }
 
 #[derive(Default)]
-struct Removals {
-    reading: Option<String>,
-    leaving: HashMap<String, Option<String>>,
-}
 
 /// What a drag of the main split's divider carries.
 struct SplitDrag;
@@ -5351,18 +5350,18 @@ impl Shell {
             self.report(format!("No server: cannot read local work in {ws}"));
             return;
         };
-        if self.removals.leaving.contains_key(&ws) {
-            self.reports.notice = Some(format!("{ws} is already being removed"));
-            return;
+        match self.removals.ask(&ws) {
+            removals_host::Ask::Read => {}
+            removals_host::Ask::AlreadyLeaving => {
+                self.reports.notice = Some(format!("{ws} is already being removed"));
+                return;
+            }
+            removals_host::Ask::Busy => return,
         }
-        if self.removals.reading.is_some() {
-            return;
-        }
-        self.removals.reading = Some(ws.clone());
         cx.spawn_in(window, async move |this, cx| {
             let read = local_task(daemon, ws.clone(), cx).await;
             this.update_in(cx, |shell, window, cx| {
-                shell.removals.reading = None;
+                shell.removals.read_done();
                 match read {
                     Ok(work) => shell.show_removal(&ws, &work, window, cx),
                     Err(message) => shell.report(message),
@@ -5423,10 +5422,9 @@ impl Shell {
             .iter()
             .find(|card| card.ws == ws)
             .and_then(|card| card.face.remove_error.clone());
-        if self.removals.leaving.contains_key(ws) {
+        if !self.removals.leave(ws, before) {
             return;
         }
-        self.removals.leaving.insert(ws.to_owned(), before);
         let ws = ws.to_owned();
         cx.notify();
         cx.spawn(async move |this, cx| {
@@ -5443,7 +5441,7 @@ impl Shell {
     /// An accepted removal stays marked until its card goes.
     fn removal_sent(&mut self, ws: &str, sent: Result<(), String>, cx: &mut Context<'_, Self>) {
         if let Err(message) = sent {
-            self.removals.leaving.remove(ws);
+            self.removals.refused(ws);
             self.report(message);
         }
         cx.notify();
@@ -6461,7 +6459,7 @@ impl Shell {
             grouped: self.controller.arrangement().grouping.is_some(),
             peek: self.peeked(keyboard),
             scroll: &self.scrolls.list,
-            leaving: &self.removals.leaving,
+            leaving: self.removals.leaving(),
         };
 
         workspace_list::list(
@@ -6674,7 +6672,7 @@ impl Shell {
                         &pointer,
                         rail::Marks {
                             restore: self.controller.restore(),
-                            leaving: &self.removals.leaving,
+                            leaving: self.removals.leaving(),
                         },
                     )
                     .into_any_element()
@@ -6977,9 +6975,7 @@ impl Shell {
         }
         self.prepare_frame(window, cx);
         let listed = self.controller.workspaces().cards();
-        self.removals
-            .leaving
-            .retain(|ws, before| still_leaving(listed, ws, before));
+        self.removals.prune(listed);
         let full = view_mode_host::full(self);
         let main = panel_glue::panel_over_body(self, cx)
             .or_else(|| self.full_diff_area(window, cx))
