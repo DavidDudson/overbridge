@@ -173,6 +173,9 @@ impl TicketReader {
     #[must_use]
     pub fn title(&self) -> String {
         match &self.read {
+            Read::Shown(doc) if doc.kind == "Draft" => {
+                clean(&format!("{} · {}", doc.kind, doc.title))
+            }
             Read::Shown(doc) => clean(&format!("{} · {} · {}", doc.id, doc.kind, doc.title)),
             Read::Loading | Read::Failed(_) => {
                 self.target().map_or_default(|target| clean(&target.id))
