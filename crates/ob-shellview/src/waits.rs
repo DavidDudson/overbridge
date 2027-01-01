@@ -665,7 +665,7 @@ mod tests {
     #[case::last_lines("tail -n 40 app.log", false)]
     #[case::drains_a_pipe("make test 2>&1 | tail -f -n 40", false)]
     #[case::build("make -j8 release", false)]
-    #[case::test_run("overbridge check app -- nx test app", false)]
+    #[case::test_run("overbridge check app -- make check", false)]
     #[case::package_script("pnpm watch", false)]
     #[case::script_file("node scripts/watch.js", false)]
     #[case::apply("kubectl apply -f x.yml", false)]
