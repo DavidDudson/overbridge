@@ -6,7 +6,7 @@
 use tree_sitter::{Language, Node, Parser};
 
 use crate::ast::{children, text, tree_of};
-use crate::invocations::{Invocation, invocations};
+use crate::invocations::{COMMAND_FLAG_PROGRAMS, COMMAND_FLAGS, Invocation, basename, invocations};
 
 /// The longest a counted loop or one sleep may hold a call.
 pub const LONG_WAIT_SECONDS: f64 = 30.0;
@@ -47,6 +47,22 @@ pub fn script_wait(code: &str) -> Option<ScriptWait> {
 /// The longest a command that only watches may hold a call before the user is asked.
 pub const MAX_WATCH_SECONDS: f64 = 60.0;
 
+/// The programs [`follows`] knows.
+const FOLLOWERS: [&str; 12] = [
+    "watch",
+    "tail",
+    "less",
+    "journalctl",
+    "dmesg",
+    "kubectl",
+    "oc",
+    "docker",
+    "podman",
+    "docker-compose",
+    "podman-compose",
+    "inotifywait",
+];
+
 /// Whether `cmd`, or a `bash -c` script in it, follows something that need never end (`tail -f`, `watch`), with no `timeout` of
 /// [`MAX_WATCH_SECONDS`] or less around it.
 #[must_use]
@@ -59,7 +75,7 @@ fn shell_watches(cmd: &str, depth: usize) -> bool {
         return false;
     };
 
-    descendants(tree.root_node())
+    foreground(tree.root_node())
         .into_iter()
         .filter(|node| node.kind() == "command")
         .any(|node| {
@@ -69,24 +85,74 @@ fn shell_watches(cmd: &str, depth: usize) -> bool {
                 .collect();
 
             !timeout_bounds(&words)
-                && inner_script(node, cmd).map_or_else(
-                    || {
-                        invocations(&words, 0)
-                            .iter()
-                            .any(|call| follows(call, &words))
-                    },
-                    |script| {
-                        depth < MAX_SCRIPT_DEPTH && shell_watches(script, depth.saturating_add(1))
-                    },
-                )
+                && !only_looks_up(&words)
+                && inner_script(node, cmd)
+                    .or_else(|| wrapper_script(&words))
+                    .map_or_else(
+                        || {
+                            invocations(&words, 0)
+                                .iter()
+                                .any(|call| follows(call, &words))
+                        },
+                        |script| {
+                            depth < MAX_SCRIPT_DEPTH
+                                && shell_watches(script, depth.saturating_add(1))
+                        },
+                    )
         })
+}
+
+/// Every node the call waits for: a statement ended by `&` runs beside it.
+fn foreground(root: Node<'_>) -> Vec<Node<'_>> {
+    let mut found = vec![root];
+    let mut at = 0;
+    while let Some(node) = found.get(at).copied() {
+        let below = children(node);
+        let next = below.iter().skip(1).map(Some).chain([None]);
+
+        found.extend(
+            below
+                .iter()
+                .zip(next)
+                .filter(|(_, after)| after.is_none_or(|sign| sign.kind() != "&"))
+                .map(|(child, _)| *child),
+        );
+        at = at.saturating_add(1);
+    }
+    found
+}
+
+/// `command -v watch` and `watch --help` run nothing that follows.
+fn only_looks_up(words: &[String]) -> bool {
+    let first = words.first().map(String::as_str);
+    let flag = words.get(1).map(String::as_str);
+
+    first == Some("command") && matches!(flag, Some("-v" | "-V"))
+        || words.iter().any(|word| word == "--help")
+}
+
+/// The command line a dev-shell wrapper takes as one word (`nix develop -c '...'`).
+fn wrapper_script(words: &[String]) -> Option<&str> {
+    words
+        .iter()
+        .any(|word| COMMAND_FLAG_PROGRAMS.contains(&basename(word)))
+        .then_some(())?;
+
+    words
+        .iter()
+        .skip_while(|word| !COMMAND_FLAGS.contains(&word.as_str()))
+        .nth(1)
+        .filter(|script| script.contains(char::is_whitespace))
+        .map(String::as_str)
 }
 
 /// A `timeout` wrapper short enough to end the watch. A duration of 0 sets no limit.
 fn timeout_bounds(words: &[String]) -> bool {
+    // a `timeout` the follower takes as an argument (`watch timeout 3 x`) does not end it
     let mut rest = words
         .iter()
-        .skip_while(|word| word.rsplit('/').next() != Some("timeout"))
+        .take_while(|word| !FOLLOWERS.contains(&basename(word)))
+        .skip_while(|word| basename(word) != "timeout")
         .skip(1);
 
     while let Some(word) = rest.next() {
@@ -108,18 +174,33 @@ fn follows(call: &Invocation, words: &[String]) -> bool {
     let args: Vec<&str> = call.args.iter().map(String::as_str).collect();
 
     match call.program.as_str() {
-        "watch" => words.iter().any(|word| word == "watch"),
+        "watch" => words.iter().any(|word| basename(word) == "watch"),
         "tail" => follow_flag(&args, "fF", "ncs") && names_a_file(&args),
         "less" => args.contains(&"+F"),
-        "journalctl" => follow_flag(&args, "f", "unpogStbDM"),
+        "journalctl" => follow_flag(&args, "f", "cunpogStUbDM"),
         "dmesg" => follow_flag(&args, "wW", "fln") || args.contains(&"--follow-new"),
-        "kubectl" | "oc" | "docker" | "podman" => args
-            .iter()
-            .position(|arg| *arg == "logs")
-            .is_some_and(|at| follow_flag(args.get(at..).unwrap_or_default(), "f", "cln")),
+        "kubectl" | "oc" => {
+            after("logs", &args).is_some_and(|rest| follow_flag(rest, "f", "cln"))
+                || after("get", &args).is_some_and(|rest| {
+                    follow_flag(rest, "w", "lnof")
+                        || rest
+                            .iter()
+                            .any(|arg| matches!(*arg, "--watch" | "--watch-only"))
+                })
+        }
+        "docker" | "podman" | "docker-compose" | "podman-compose" => {
+            after("logs", &args).is_some_and(|rest| follow_flag(rest, "f", "n"))
+        }
         "inotifywait" => !exits_within_limit(&args),
         _ => false,
     }
+}
+
+/// The words from `verb` on.
+fn after<'a, 'b>(verb: &str, args: &'a [&'b str]) -> Option<&'a [&'b str]> {
+    args.iter()
+        .position(|arg| *arg == verb)
+        .and_then(|at| args.get(at..))
 }
 
 /// `--follow`, or one of `letters` in a short flag cluster before a letter that takes the rest of the word as its value.
@@ -162,11 +243,23 @@ fn exits_within_limit(args: &[&str]) -> bool {
         *arg == "--monitor" || arg.starts_with('-') && !arg.starts_with("--") && arg.contains('m')
     });
     let limit = args.iter().enumerate().find_map(|(at, arg)| {
-        if matches!(*arg, "-t" | "--timeout") {
+        let next = || {
             args.get(at.saturating_add(1))
                 .and_then(|next| seconds(next))
+        };
+
+        if *arg == "--timeout" {
+            return next();
+        }
+        if let Some(long) = arg.strip_prefix("--") {
+            return long.strip_prefix("timeout=").and_then(seconds);
+        }
+        // `-t 30`, `-t30` or `-qt 30`
+        let (_, value) = arg.strip_prefix('-')?.split_once('t')?;
+        if value.is_empty() {
+            next()
         } else {
-            arg.strip_prefix("--timeout=").and_then(seconds)
+            seconds(value)
         }
     });
 
@@ -552,6 +645,20 @@ mod tests {
     #[case::pager("less +F app.log", true)]
     #[case::inotify("inotifywait -e modify f", true)]
     #[case::monitor("inotifywait -m -t 5 d", true)]
+    #[case::path_watch("/usr/bin/watch -n 5 ls", true)]
+    #[case::wrapper_watch("nix develop -c 'watch ls'", true)]
+    #[case::inner_timeout("watch -n 5 timeout 3 curl -s localhost", true)]
+    #[case::compose_binary("docker-compose logs -f", true)]
+    #[case::kube_get("kubectl get pods -w", true)]
+    #[case::oc_get("oc get pods --watch", true)]
+    #[case::wrapper_bounded("nix develop -c 'timeout 30 tail -f app.log'", false)]
+    #[case::background("docker logs -f web > w.log 2>&1 & ./smoke.sh", false)]
+    #[case::lookup("command -v inotifywait", false)]
+    #[case::help("inotifywait --help", false)]
+    #[case::clustered_limit("inotifywait -qt 30 -e modify f", false)]
+    #[case::attached_limit("inotifywait -t30 f", false)]
+    #[case::grep_count("grep -c 'tail -f x' notes", false)]
+    #[case::cursor("journalctl -cfoo", false)]
     #[case::bounded("timeout 60 tail -f app.log", false)]
     #[case::bounded_shell("timeout -k 5 30 bash -c 'tail -f app.log'", false)]
     #[case::event_limit("inotifywait -t 30 f", false)]
