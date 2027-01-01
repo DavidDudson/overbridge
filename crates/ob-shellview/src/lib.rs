@@ -47,4 +47,7 @@ pub fn heredoc_bodies(cmd: &str) -> Vec<String> {
         .collect()
 }
 
-pub use waits::{LONG_WAIT_SECONDS, ScriptWait, script_wait, shell_waits_in_loop};
+pub use waits::{
+    LONG_WAIT_SECONDS, MAX_WATCH_SECONDS, ScriptWait, script_wait, shell_only_watches,
+    shell_waits_in_loop,
+};
