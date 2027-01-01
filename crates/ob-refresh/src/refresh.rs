@@ -6,6 +6,8 @@ use serde_json::Value;
 
 use crate::prlist_refresh::Kind;
 use crate::shared_read::Shared;
+use crate::top_port::TopProviders;
+use crate::worklist_port::WorkListProviders;
 use ob_env::env::Env;
 use ob_git::worktree::Git;
 
@@ -19,6 +21,8 @@ pub struct Server<'a> {
     pub top: &'a dyn Fn(&str) -> Result<Option<Value>, String>,
     pub hand_top: &'a dyn Fn(&str, &Value) -> Result<(), String>,
     pub shared: Shared<'a>,
+    pub top_providers: TopProviders,
+    pub work_providers: WorkListProviders,
 }
 
 impl std::fmt::Debug for Server<'_> {
@@ -176,6 +180,8 @@ mod tests {
             hand_list: &|_, _| Err("read here".to_owned()),
             top: &|_| Ok(None),
             hand_top: &|_, _| Ok(()),
+            top_providers: &[],
+            work_providers: &[],
             shared: Shared {
                 get: &|_| None,
                 post: &|path, _| {

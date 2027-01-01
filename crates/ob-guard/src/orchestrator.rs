@@ -14,17 +14,15 @@ use regress::Regex;
 use crate::gh_direct::GhDirect;
 use crate::native::{self, Policy, Who};
 use crate::paths::{expand_in, is_inside, real_path, resolve};
-use crate::tools::{NativeMode, Verdict, root_config};
+use crate::tools::{NativeMode, SOURCE_HINT, Verdict, root_config};
 
 pub const START_HINT: &str = "All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`).";
 
 const PROPOSE_HINT: &str = "Do not edit the root config.yml, and do not ask the user to edit it. Propose each change (a guard rule, a default, any root-only block) with the `guard_propose` tool (`overbridge guard propose --why <reason> --diff <unified diff of config.yml>`). The user applies it, as the reply says.";
 
-const PROPOSE_SOURCE_HINT: &str = "The root config.yml is read-only: do not edit it. Propose each change (a guard rule, a default, any root-only block) with the `guard_propose` tool (`overbridge guard propose --why <reason> --diff <unified diff of config.yml>`). Then ask the user to make that change in the source that generates the file (their OS or dotfiles configuration), and show them the diff.";
-
 fn propose_hint(ctx: &OrchCtx) -> &'static str {
     if is_read_only(&root_config(&ctx.root)) {
-        PROPOSE_SOURCE_HINT
+        SOURCE_HINT
     } else {
         PROPOSE_HINT
     }

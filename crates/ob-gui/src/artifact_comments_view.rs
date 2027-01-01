@@ -37,8 +37,8 @@ pub(in super::super) fn writing(shell: &Shell) -> bool {
 /// Whether nothing covers the sides or holds the keys, so what is beside the agent takes them.
 pub(in super::super) fn beside_agent(shell: &Shell) -> bool {
     shell.controller.screen() == Screen::Fleet
-        && shell.cover == Cover::None
-        && shell.overlay == Overlay::None
+        && shell.layers.cover == Cover::None
+        && shell.layers.overlay == Overlay::None
         && shell.full_diff().is_none()
         && !shell.tops.focused
         && !shell.side_list_focused()

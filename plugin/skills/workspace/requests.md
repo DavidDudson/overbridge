@@ -45,8 +45,9 @@ Then:
 
 - Read the root `config.yml` first with the Read tool (Bash may not name it), so the diff's context lines match.
 - The diff uses `--- a/config.yml` and `+++ b/config.yml`. It is checked against the current file and parsed as a root config.
-- A diff that fails still saves the reason, and the error says why. Re-read `config.yml` and attach a fixed diff to that proposal with the `guard_draft` tool (`proposal`, `diff`). Do not propose again.
+- A diff that fails saves nothing, and the error says why. Re-read `config.yml` and propose a fixed diff.
+- A proposal that stops applying is rejected on its own. Propose it anew if the change is still needed.
 - `mcp__overbridge__guard_ls` and `guard show <id>` read proposals back.
 - Draft only your own workspace's proposals.
-- When the reply says `config.yml` is read-only, do not mention `guard apply`: ask the user to make the change in the source that generates the file, and show them the diff.
+- When `config.yml` is read-only, propose nothing and do not mention `guard apply`: ask the user to make the change in the source that generates the file, and show them the diff.
 - Proposals change `config.yml` only. For a command you need run, use a request (above).

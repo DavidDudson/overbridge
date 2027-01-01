@@ -142,7 +142,7 @@ pub(super) fn toggle(
     };
     let Some(sides) = split_view::split_sides(shell) else {
         let what = content.label().to_lowercase();
-        shell.notice = Some(format!("Widen the window to read the {what}"));
+        shell.reports.notice = Some(format!("Widen the window to read the {what}"));
         cx.notify();
         return;
     };
@@ -486,7 +486,7 @@ fn paste_link(shell: &mut Shell, cx: &mut Context<'_, Shell>) {
         .map(str::trim)
         .filter(|text| text.starts_with("https://claude.ai/"))
     else {
-        shell.notice = Some("Copy an artifact link first".to_owned());
+        shell.reports.notice = Some("Copy an artifact link first".to_owned());
         cx.notify();
         return;
     };
