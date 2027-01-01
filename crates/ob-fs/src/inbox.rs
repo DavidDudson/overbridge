@@ -1153,7 +1153,7 @@ fn just_recorded(meta: &Path, ws: &str, now_ms: u64) -> bool {
         .and_then(|record| record.modified())
         .ok()
         .and_then(|at| at.duration_since(std::time::UNIX_EPOCH).ok())
-        .is_some_and(|at| u128::from(now_ms) < at.as_millis() + u128::from(WAITER_GRACE_MS))
+        .is_some_and(|at| u128::from(now_ms) < at.as_millis().saturating_add(u128::from(WAITER_GRACE_MS)))
 }
 
 /// An event waits for a session no waiter will wake: its waiter was killed, or never started.
