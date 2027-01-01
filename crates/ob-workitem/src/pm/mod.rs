@@ -12,7 +12,7 @@ use ob_tickets::github::{
     Issue, REPO_VIEW, issue_path, issue_url, issue_view, number as issue_number,
 };
 use ob_tickets::jira::{Ticket, lineage, view};
-use ob_tickets::{Kind, Tickets, is_digits, render, trailing_number};
+use ob_tickets::{Kind, SLUG_MAX, Tickets, is_digits, render, slug, trailing_number};
 
 use super::Refusal;
 use serde_json::{Value, json};
@@ -40,7 +40,6 @@ pub(super) use write::{Edit, NewItem};
 const LIMIT: Duration = Duration::from_secs(60);
 
 /// How long a branch name's slug is, at most.
-const SLUG_MAX: usize = 40;
 
 /// What one CLI call said: whether it exited 0, and its stdout and stderr, each trimmed.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -517,10 +516,34 @@ impl<'run> Provider<'run> {
         Ok(stamp.map_or_else(|| name.clone(), |text| format!("{name}-{text}")))
     }
 
-    /// The name of the workspace for an item of repo `repo`: the `project-management.workspace` template, or the tracker's own.
-    pub(crate) fn workspace_name(&self, id: &str, repo: &str) -> String {
+    /// The `project-management.workspace` template, else the next major's `{title}` for Jira, else none.
+    fn workspace_template(&self, next_major: bool) -> Option<String> {
+        self.settings.workspace.clone().or_else(|| {
+            (next_major && matches!(self.settings.kind, Kind::Jira))
+                // built from parts: a whole literal trips clippy's formatting-argument lint
+                .then(|| ["{titl", "e}"].concat())
+        })
+    }
+
+    /// The name of the workspace for an item of repo `repo`. `title` is read from the tracker when the template
+    /// asks for it and the caller has none; the id stands in for one that cannot be read.
+    pub(crate) fn workspace_name(
+        &self,
+        id: &str,
+        repo: &str,
+        title: Option<&str>,
+        next_major: bool,
+    ) -> String {
+        let template = self.workspace_template(next_major);
+        let read = (title.is_none()
+            && template
+                .as_deref()
+                .is_some_and(|template| template.contains("{title}")))
+        .then(|| self.title(id).ok().flatten())
+        .flatten();
+
         self.tickets
-            .workspace_name(id, repo, self.settings.workspace.as_deref())
+            .workspace_name(id, repo, template.as_deref(), title.or(read.as_deref()))
     }
 
     /// Whether this tracker is GitHub.
@@ -614,31 +637,6 @@ fn string_at(row: &Value, key: &str) -> String {
         .and_then(Value::as_str)
         .unwrap_or_default()
         .to_owned()
-}
-
-/// Lowercase, hyphen-separated slug of `text`, at most `max` characters, never ending in a hyphen.
-pub(super) fn slug(text: &str, max: usize) -> String {
-    let mut out = String::new();
-    let mut gap = false;
-
-    for found in text.to_lowercase().chars() {
-        if found.is_ascii_lowercase() || found.is_ascii_digit() {
-            if gap && !out.is_empty() {
-                out.push('-');
-            }
-            gap = false;
-            out.push(found);
-        } else {
-            gap = true;
-        }
-    }
-    let mut cut: String = out.chars().take(max).collect();
-
-    while cut.ends_with('-') {
-        cut.pop();
-    }
-
-    cut
 }
 
 /// The `{type}` for a branch: the `branch-types` entry for the first of `types` that has one (an exact match, then ignoring

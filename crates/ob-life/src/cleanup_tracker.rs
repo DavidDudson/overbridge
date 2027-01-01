@@ -54,7 +54,7 @@ impl Tracker {
     /// The workspace name for an item in `repo`.
     pub(crate) fn workspace_name(&self, id: &str, repo: &str) -> String {
         self.tickets
-            .workspace_name(id, repo, self.workspace_template.as_deref())
+            .workspace_name(id, repo, self.workspace_template.as_deref(), None)
     }
 
     /// The item a workspace name stands for: the id this tracker would name the workspace after.

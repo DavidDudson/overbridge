@@ -623,6 +623,32 @@ fn assigning_adds_only_a_missing_user_to_an_open_issue(
     assert_eq!(cli.calls.into_inner(), ran);
 }
 
+#[rstest]
+#[case::stable(false, None, "ENG-5", false)]
+#[case::next_major(true, None, "fix-the-login", true)]
+#[case::configured(false, Some("{id}-{title}"), "ENG-5-fix-the-login", true)]
+fn a_jira_workspace_is_named_from_the_title_by_default_on_the_next_major(
+    #[case] next_major: bool,
+    #[case] template: Option<&str>,
+    #[case] name: &str,
+    #[case] reads: bool,
+) {
+    let cli = Recorder {
+        replies: vec![(
+            "jira issue view ENG-5",
+            said(r#"{"fields":{"summary":"Fix the login"}}"#),
+        )],
+        calls: RefCell::default(),
+    };
+    let settings = super::Settings::from_json(
+        &serde_json::json!({"name": "jira", "project": "ENG", "workspace": template}),
+    );
+    let provider = super::Provider::new(settings.unwrap(), &cli).unwrap();
+
+    assert_eq!(provider.workspace_name("5", "app", None, next_major), name);
+    assert_eq!(!cli.calls.into_inner().is_empty(), reads);
+}
+
 #[test]
 fn a_status_write_adds_the_issue_to_the_board_first() {
     let board = r#"{"data":{"repository":{"issue":{"id":"I_1","projectItems":{"nodes":[]}}},"repositoryOwner":{"projectV2":{"id":"P_1","field":{"id":"F_1","options":[{"id":"O_1","name":"In Progress"}]}}}}}"#;

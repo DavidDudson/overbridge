@@ -180,12 +180,15 @@ fn stack_name(
     names: &ItemNames<'_>,
     (bottom_id, repo): (&str, &str),
     chosen: Option<&str>,
+    next_major: bool,
 ) -> Result<String, Failure> {
     let name = match chosen {
         Some(chosen) => chosen.to_owned(),
         None => format!(
             "{}{STACK_SUFFIX}",
-            names.workspace_name(bottom_id, repo).map_err(named)?
+            names
+                .workspace_name(bottom_id, repo, None, next_major)
+                .map_err(named)?
         ),
     };
 
@@ -316,7 +319,12 @@ pub(super) fn start_stack(
         .first()
         .zip(branches.first())
         .ok_or_else(|| Failure::say("a stack needs at least two items"))?;
-    let name = stack_name(&names, (bottom_id, repo), flags.name)?;
+    let name = stack_name(
+        &names,
+        (bottom_id, repo),
+        flags.name,
+        crate::next_major(ctx),
+    )?;
     let state = read_state_value(ctx)?.unwrap_or_else(|| serde_json::json!({"workspaces": {}}));
     let id_of = |branch: &str| names.id_from_branch(branch).unwrap_or_default();
 

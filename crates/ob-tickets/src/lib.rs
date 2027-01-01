@@ -5,7 +5,7 @@ pub mod github;
 pub mod jira;
 mod names;
 
-pub use names::{render, trailing_number};
+pub use names::{SLUG_MAX, render, slug, trailing_number};
 
 /// Which tracker a repo uses.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -95,15 +95,25 @@ impl Tickets {
         self.base.is_some()
     }
 
-    /// The name of the workspace for an item of repo `repo`: `template`, or the tracker's own.
+    /// The name of the workspace for an item of repo `repo`: `template`, or the tracker's own. `{title}` is the
+    /// slug of `title`, the id when there is none.
     #[must_use]
-    pub fn workspace_name(&self, id: &str, repo: &str, template: Option<&str>) -> String {
+    pub fn workspace_name(
+        &self,
+        id: &str,
+        repo: &str,
+        template: Option<&str>,
+        title: Option<&str>,
+    ) -> String {
         // built from parts: whole literals trip clippy's formatting-argument lint, and these are templates, not format strings
         let default = match self.kind {
             Kind::Github => ["gh-{repo", "}-{number}"].concat(),
             Kind::Jira => ["{i", "d}"].concat(),
         };
         let id = self.normalize(id);
+        let title = title
+            .map(|title| slug(title, SLUG_MAX))
+            .filter(|title| !title.is_empty());
 
         render(
             template.unwrap_or(&default),
@@ -111,6 +121,7 @@ impl Tickets {
                 ("id", id.as_str()),
                 ("number", trailing_number(&id)),
                 ("repo", repo),
+                ("title", title.as_deref().unwrap_or(&id)),
             ],
         )
     }

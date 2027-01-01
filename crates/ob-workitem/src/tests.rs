@@ -18,7 +18,9 @@ use serde_json::Value;
 use super::Refusal;
 use super::brief::{Claim, Facts};
 use super::brief_run::World as RealWorld;
-use super::pm::{Ran, branch_type, slug};
+use ob_tickets::slug;
+
+use super::pm::{Ran, branch_type};
 use super::{Cli, FLAG_OPTIONS, Proc, Seams, VALUE_OPTIONS, parse, run};
 use ob_cmd::{Exit, Io, NoServer};
 

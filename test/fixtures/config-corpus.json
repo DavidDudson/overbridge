@@ -783,7 +783,15 @@
     "kind": "repo",
     "yaml": "project-management:\n  name: github\n  project: a/b\n  branch: '{type}/{slug}'\n  workspace: '{foo}-{id}'\n",
     "expect": {
-      "err": "f.yml:\n  project-management.branch: needs {id} or {number}, so a branch names its item\n  project-management.workspace: unknown placeholder {foo} (allowed: {id}, {number}, {repo})"
+      "err": "f.yml:\n  project-management.branch: needs {id} or {number}, so a branch names its item\n  project-management.workspace: unknown placeholder {foo} (allowed: {id}, {number}, {repo}, {title})"
+    }
+  },
+  {
+    "name": "pm workspace named by title",
+    "kind": "repo",
+    "yaml": "project-management:\n  name: jira\n  project: ENG\n  branch: 'feat/{title}'\n  workspace: '{title}'\n",
+    "expect": {
+      "err": "f.yml:\n  project-management.branch: unknown placeholder {title} (allowed: {id}, {number}, {slug}, {type})\n  project-management.branch: needs {id} or {number}, so a branch names its item"
     }
   },
   {
@@ -30825,7 +30833,7 @@
     "kind": "repo",
     "yaml": "{\"project-management\":{\"name\":\"jira\",\"project\":\"ENG\",\"workspace\":\"{slug}\"}}",
     "expect": {
-      "err": "f.yml:\n  project-management.workspace: unknown placeholder {slug} (allowed: {id}, {number}, {repo})\n  project-management.workspace: needs {id} or {number}, so a branch names its item"
+      "err": "f.yml:\n  project-management.workspace: unknown placeholder {slug} (allowed: {id}, {number}, {repo}, {title})\n  project-management.workspace: needs {id}, {number} or {title}, so a branch names its item"
     }
   },
   {
@@ -30833,7 +30841,7 @@
     "kind": "repo",
     "yaml": "{\"project-management\":{\"name\":\"jira\",\"project\":\"ENG\",\"workspace\":\"{repo}\"}}",
     "expect": {
-      "err": "f.yml:\n  project-management.workspace: needs {id} or {number}, so a branch names its item"
+      "err": "f.yml:\n  project-management.workspace: needs {id}, {number} or {title}, so a branch names its item"
     }
   },
   {

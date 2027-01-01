@@ -296,7 +296,9 @@ impl Roster for Children<'_, '_> {
         let bare = bare_path(&self.ctx.env.root, self.repo);
         let path = (self.ctx.var)("PATH");
         let names = ItemNames::new(block, &bare, path.as_deref()).ok()?;
-        let name = names.workspace_name(id, self.repo).ok()?;
+        let name = names
+            .workspace_name(id, self.repo, None, crate::next_major(self.ctx))
+            .ok()?;
 
         // a child may have had to take a suffixed name: the one it made carries the item's topic
         let topic = super::item_topic(self.repo, id);
@@ -309,7 +311,19 @@ impl Roster for Children<'_, '_> {
                 .map(|(ws, _record)| ws.to_owned())
         });
 
-        made.or_else(|| valid_name(&name).then_some(name))
+        // items can share a title: a workspace made for another topic is not this one's to remove
+        let others = read_state_value(self.ctx)
+            .ok()
+            .flatten()
+            .is_some_and(|state| {
+                workspaces_in(&state).is_some_and(|all| {
+                    all.records().any(|(ws, record)| {
+                        ws == name && record.text("topic").is_some_and(|held| held != topic)
+                    })
+                })
+            });
+
+        made.or_else(|| (!others && valid_name(&name)).then_some(name))
     }
 
     fn workspaces(&self) -> Result<BTreeSet<String>, WorkspaceFault> {
