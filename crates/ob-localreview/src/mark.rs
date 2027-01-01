@@ -40,10 +40,13 @@ fn read_state(env: &Env<'_>) -> Result<Option<Value>, Failure> {
 }
 
 fn record_of<'state>(state: &'state Value, name: &str) -> Result<Record<'state>, Failure> {
-    Workspaces::of(state)
+    let record = Workspaces::of(state)
         .and_then(|all| all.record(name))
         .map_err(|fault| damaged(&fault))?
-        .ok_or_else(|| no_workspace(name))
+        .ok_or_else(|| no_workspace(name))?;
+    record.check().map_err(|fault| damaged(&fault))?;
+
+    Ok(record)
 }
 
 fn claims_of(record: Record<'_>) -> Result<Vec<Claim<'_>>, Failure> {

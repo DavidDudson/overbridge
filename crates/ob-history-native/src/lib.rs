@@ -132,7 +132,33 @@ fn settings(root: &Path) -> Settings {
 
 /// The state; none without a `state.json`.
 fn read_state(meta: &Path) -> Result<Option<Value>, StateError> {
-    state_view::read(std::fs::read_to_string(meta.join("state.json")))
+    let state = state_view::read(std::fs::read_to_string(meta.join("state.json")))?;
+
+    if let Some(state) = &state {
+        validate(state)?;
+    }
+
+    Ok(state)
+}
+
+/// Refuses every wrong value a report reads, also in a workspace with no history.
+fn validate(state: &Value) -> Result<(), StateError> {
+    Workspaces::of(state)?
+        .all()?
+        .into_iter()
+        .try_for_each(|record| {
+            record.check()?;
+            ["created", "agent"].into_iter().try_for_each(|field| {
+                match record.fields().get(field) {
+                    None | Some(Value::Null | Value::String(_)) => Ok(()),
+                    found => Err(StateError::Shape {
+                        at: format!("workspaces.{}.{field}", record.name()),
+                        found: state_view::describe(found),
+                        wanted: "a string",
+                    }),
+                }
+            })
+        })
 }
 
 /// Every workspace of `state`, in the order written.
@@ -1030,6 +1056,28 @@ mod tests {
             [unlisted, linked],
             [
                 Some("state.json: workspaces.w is a number, not a mapping".to_owned()),
+                Some(
+                    "state.json: workspaces.w.repos.app.pr is a string, not a PR number".to_owned()
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_wrong_shaped_field_fails_the_read() {
+        let meta = tempfile::tempdir().expect("meta");
+        let read = |state: &str| {
+            std::fs::write(meta.path().join("state.json"), state).expect("state");
+            read_state(meta.path()).err().map(|fault| fault.to_string())
+        };
+
+        assert_eq!(
+            [
+                read(r#"{"workspaces":{"w":{"agent":false}}}"#),
+                read(r#"{"workspaces":{"w":{"repos":{"app":{"pr":"7"}}}}}"#),
+            ],
+            [
+                Some("state.json: workspaces.w.agent is a boolean, not a string".to_owned()),
                 Some(
                     "state.json: workspaces.w.repos.app.pr is a string, not a PR number".to_owned()
                 ),

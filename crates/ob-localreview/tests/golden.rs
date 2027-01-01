@@ -309,5 +309,14 @@ fn risk_names_a_damaged_claim_pr() -> Res<()> {
     );
     assert_eq!(fs::read_to_string(meta.join("state.json"))?, state);
 
+    let branch = state.replace(r#""feat/1-x","pr":"7""#, "42");
+    fs::write(meta.join("state.json"), &branch)?;
+
+    assert_eq!(
+        run(&args, &env).stderr,
+        "overbridge: state.json: workspaces.w.repos.app.branch is a number, not a string\n"
+    );
+    assert_eq!(fs::read_to_string(meta.join("state.json"))?, branch);
+
     Ok(())
 }

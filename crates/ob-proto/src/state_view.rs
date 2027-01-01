@@ -139,14 +139,7 @@ impl<'state> Workspaces<'state> {
     /// # Errors
     /// The first wrong value, named.
     pub fn check(self) -> Result<(), StateError> {
-        self.all()?.into_iter().try_for_each(|record| {
-            record.claims()?.into_iter().try_for_each(|claim| {
-                claim.branch()?;
-                claim.pr()?;
-
-                Ok(())
-            })
-        })
+        self.all()?.into_iter().try_for_each(Record::check)
     }
 
     /// Workspace `name`; none when there is no such one.
@@ -233,6 +226,19 @@ impl<'state> Record<'state> {
             .get("repos")
             .map(|repos| mapping(|| format!("workspaces.{name}.repos"), repos))
             .transpose()
+    }
+
+    /// Refuses a claim, branch or PR that has the wrong shape.
+    ///
+    /// # Errors
+    /// The first wrong value, named.
+    pub fn check(self) -> Result<(), StateError> {
+        self.claims()?.into_iter().try_for_each(|claim| {
+            claim.branch()?;
+            claim.pr()?;
+
+            Ok(())
+        })
     }
 
     /// Every claim, in the order written; empty when the record writes no `repos`.
