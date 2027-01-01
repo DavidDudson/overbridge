@@ -131,7 +131,7 @@ pub(super) fn changed(this: &mut Shell, cx: &Context<'_, Shell>) {
 }
 
 fn on_screen(this: &Shell) -> bool {
-    this.overlay == Overlay::Tab(Tab::Prs)
+    this.layers.overlay == Overlay::Tab(Tab::Prs)
 }
 
 /// The review workspace's own tab draws the same pane.
