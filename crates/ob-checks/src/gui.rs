@@ -68,15 +68,39 @@ fn sorts<T>(columns: &[Column<T>], row: &T) -> Vec<Option<ChecksSort>> {
         .collect()
 }
 
+/// Running longer than its own command's past runs took.
+fn past_estimate(row: &CheckRow, now: i64) -> bool {
+    let estimate = row
+        .eta
+        .filter(|eta| !eta.similar)
+        .and_then(|eta| eta.run_ms);
+
+    row.running
+        && row
+            .ticket
+            .running_since_ms
+            .zip(estimate)
+            .is_some_and(|(since, run)| {
+                u64::try_from(now.saturating_sub(since)).is_ok_and(|ran| ran > run)
+            })
+}
+
 fn queue_row(row: &CheckRow, columns: &[Column<CheckRow>], now: i64) -> ChecksRow {
+    let late = past_estimate(row, now);
+    let mut cells: Vec<String> = queue_cells(row, now).into();
+
+    if let Some(state) = cells.get_mut(3).filter(|_| late) {
+        state.push_str(" late");
+    }
+
     ChecksRow {
         key: file_name(&row.ticket),
-        cells: queue_cells(row, now).into(),
+        cells,
         sort: sorts(columns, row),
-        tone: if row.running {
-            ChecksTone::Running
-        } else {
-            ChecksTone::Plain
+        tone: match (row.running, late) {
+            (true, true) => ChecksTone::Warn,
+            (true, false) => ChecksTone::Running,
+            (false, _) => ChecksTone::Plain,
         },
         running: row.running,
         failed: false,
@@ -386,4 +410,60 @@ pub fn model_of(
         ChecksViewName::Tools => calls(source, view, Tool::All, window, now),
         ChecksViewName::Unknown => return None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use ob_checkq::estimate::Eta;
+    use ob_checkq::ticket::Ticket;
+    use rstest::rstest;
+
+    use super::past_estimate;
+    use crate::queue::CheckRow;
+
+    #[rstest]
+    #[case::over(true, false, 11_000, true)]
+    #[case::within(true, false, 10_000, false)]
+    #[case::guessed_from_similar(true, true, 11_000, false)]
+    #[case::waiting(false, false, 11_000, false)]
+    fn a_running_check_is_late_past_its_own_estimate(
+        #[case] running: bool,
+        #[case] similar: bool,
+        #[case] now: i64,
+        #[case] late: bool,
+    ) {
+        let row = CheckRow {
+            ticket: Ticket {
+                pid: 1,
+                ws: String::new(),
+                repo: String::new(),
+                command: String::new(),
+                queued_at_ms: 0,
+                priority: None,
+                rank: None,
+                icon: None,
+                heavy: None,
+                peak_bytes: None,
+                run_pid: None,
+                running_since_ms: Some(0),
+                hold: None,
+                lane: None,
+                requeued_at_ms: None,
+                armada: None,
+                behind: None,
+                kind: None,
+            },
+            key: 0,
+            running,
+            order: 0,
+            eta: Some(Eta {
+                start_ms: None,
+                done_ms: None,
+                run_ms: Some(10_000),
+                similar,
+            }),
+        };
+
+        assert_eq!(past_estimate(&row, now), late);
+    }
 }
