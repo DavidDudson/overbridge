@@ -19,6 +19,7 @@ use crate::checks_screen::{CheckAct, CheckHead, CheckLine, CheckTile, ChecksScre
 use crate::checks_trends::{SplitBy, graphs, legend, spread_graphs, target_graphs};
 use crate::fetch::Fetch;
 use crate::key::{ViewKey, plain};
+use crate::labels::named;
 use crate::lines::step;
 use crate::slot::Slot;
 
@@ -392,7 +393,7 @@ impl ChecksPane {
 
         match way {
             None => {
-                let question = format!("Kill {}?", described(&row));
+                let question = format!("Kill {}?", self.described(&row));
 
                 self.message.clone_from(&question);
                 self.confirm = Some(Kill {
@@ -417,8 +418,21 @@ impl ChecksPane {
 
     fn note_kill(&mut self, ticket: &str) {
         if let Some(row) = self.rows().iter().find(|row| row.key == ticket) {
-            self.done = format!("Killed {}", described(row));
+            self.done = format!("Killed {}", self.described(row));
         }
+    }
+
+    /// The check as a line with no hover says it, its workspace's name beside the title.
+    fn described(&self, row: &ChecksRow) -> String {
+        let name = self.slot.model().and_then(|model| {
+            let at = workspace_column(model)?;
+
+            model.rows.iter().find(|raw| raw.key == row.key)?.cells.get(at)
+        });
+        let cell = |at: usize| row.cells.get(at).map_or("", String::as_str);
+        let ws = name.map_or_else(|| cell(1).to_owned(), |name| named(&self.labels, name));
+
+        plain(&format!("{ws}/{}: {}", cell(2), cell(6)))
     }
 
     fn press(&mut self, key: &str) -> bool {
@@ -829,16 +843,10 @@ fn titled_row(mut row: ChecksRow, at: Option<usize>, labels: &Labels) -> ChecksR
 fn titled_trends(found: &Trends, labels: &Labels) -> Trends {
     let mut found = found.clone();
     for split in &mut found.by_workspace {
-        split.label = labels.of(&split.label).to_owned();
+        split.label = named(labels, &split.label);
     }
 
     found
-}
-
-fn described(row: &ChecksRow) -> String {
-    let cell = |at: usize| row.cells.get(at).map_or("", String::as_str);
-
-    plain(&format!("{}/{}: {}", cell(1), cell(2), cell(6)))
 }
 
 pub(crate) const fn token(tone: ChecksTone) -> Token {

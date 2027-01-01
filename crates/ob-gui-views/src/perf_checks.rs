@@ -8,7 +8,7 @@ use serde_json::Value as Json;
 use crate::call::ActionCall;
 use crate::fetch::Fetch;
 use crate::key::ViewKey;
-use crate::labels::titled;
+use crate::labels::{named, titled};
 use crate::lines::{ViewLine, error_line};
 use crate::perf_narrow::{NO_MATCH, Narrow, PROBLEM};
 use crate::slot::Slot;
@@ -223,7 +223,7 @@ impl PerfChecks {
         };
 
         Some(PickedCheck {
-            title: format!("{} for {}", check.check, self.labels.of(&check.ws)),
+            title: format!("{} for {}", check.check, named(&self.labels, &check.ws)),
             state,
             movable: !check.running && self.in_queue_order(),
             asking: self.asking.is_some(),
