@@ -58723,5 +58723,13 @@
     "expect": {
       "err": "config.yml:\n  editor: expected a non-empty string"
     }
+  },
+  {
+    "name": "editor is a number",
+    "kind": "root",
+    "yaml": "editor: 123\n",
+    "expect": {
+      "err": "config.yml:\n  editor: expected a non-empty string"
+    }
   }
 ]
