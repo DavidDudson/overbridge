@@ -95,6 +95,8 @@ pub enum Action {
     SilenceToggle,
     CheckMove,
     CheckKill,
+    /// Runs an `overbridge check` command a session ran, once more (a human decision).
+    CheckAgain,
     GuessDecide,
     LevelMapping,
     /// Stops an armada starting or thawing items (a human decision).
@@ -130,7 +132,7 @@ pub enum Action {
 }
 
 /// `parse` looks for a name in this order.
-const ALL: [Action; 75] = [
+const ALL: [Action; 76] = [
     Action::Start,
     Action::New,
     Action::Rm,
@@ -189,6 +191,7 @@ const ALL: [Action; 75] = [
     Action::SilenceToggle,
     Action::CheckMove,
     Action::CheckKill,
+    Action::CheckAgain,
     Action::GuessDecide,
     Action::LevelMapping,
     Action::ArmadaPause,
@@ -276,6 +279,7 @@ impl Action {
             Self::SilenceToggle => "silence-toggle",
             Self::CheckMove => "check-move",
             Self::CheckKill => "check-kill",
+            Self::CheckAgain => "check-again",
             Self::GuessDecide => "guess-decide",
             Self::LevelMapping => "level-mapping",
             Self::ArmadaPause => "armada-pause",
@@ -324,6 +328,7 @@ impl Action {
                 | Self::ReviewApprove
                 | Self::CheckMove
                 | Self::CheckKill
+                | Self::CheckAgain
                 | Self::ReviewToggle
                 | Self::ReviewSend
                 | Self::ReviewDismiss
@@ -672,6 +677,7 @@ fn top_args(
         | Action::DiffPatch
         | Action::CheckMove
         | Action::CheckKill
+        | Action::CheckAgain
         | Action::GuessDecide
         | Action::LevelMapping
         | Action::ArmadaPause
@@ -1245,6 +1251,7 @@ fn command_words(action: Action) -> Vec<String> {
         Action::DiffPanelClose | Action::DiffPanelTouch => panel_command(action),
         Action::CheckMove => vec!["check-queue".to_owned(), "move".to_owned()],
         Action::CheckKill => vec!["check-queue".to_owned(), "kill".to_owned()],
+        Action::CheckAgain => vec!["check".to_owned()],
         Action::Start
         | Action::New
         | Action::Rm
@@ -1349,6 +1356,7 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
         Action::Next | Action::FitWidths | Action::LoopStop => only(args, &[])?,
         Action::LoopStart => loop_args(args, &mut line)?,
         Action::CheckMove | Action::CheckKill => check_args(action, args, &mut line)?,
+        Action::CheckAgain => again_args(args, &mut line)?,
         Action::GuessDecide => guess_args(args, &mut line)?,
         Action::LevelMapping => level_args(args, &mut line)?,
         Action::ShipRequest
@@ -1658,6 +1666,47 @@ fn start_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), R
     if args.contains_key("prompt") {
         line.extend(["--prompt".to_owned(), text(args, "prompt")?.to_owned()]);
     }
+
+    Ok(())
+}
+
+/// The words after `overbridge check` of a command that can run again as it is: no shell syntax, and no
+/// workspace of its own.
+#[must_use]
+pub fn check_words(command: &str) -> Option<Vec<&str>> {
+    let plain = |word: &&str| {
+        word.chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || "_@%+=:,./-".contains(ch))
+    };
+    let words: Vec<&str> = command
+        .trim()
+        .split(' ')
+        .filter(|word| !word.is_empty())
+        .collect();
+    let ["overbridge", "check", rest @ ..] = words.as_slice() else {
+        return None;
+    };
+    let own_workspace = rest
+        .iter()
+        .take_while(|word| **word != "--")
+        .any(|word| word.starts_with("--ws"));
+    let repo = rest.first().is_some_and(|repo| !repo.starts_with('-'));
+
+    (repo && !own_workspace && words.iter().all(plain)).then(|| rest.to_vec())
+}
+
+fn again_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
+    only(args, &["ws", "command"])?;
+    let ws = word(args, "ws")?;
+    let words = args
+        .get("command")
+        .and_then(Value::as_str)
+        .and_then(check_words)
+        .ok_or_else(|| refused(400, "args.command must be a plain overbridge check command"))?;
+    let mut words = words.into_iter().map(str::to_owned);
+    line.extend(words.next());
+    line.extend(["--ws".to_owned(), ws.to_owned()]);
+    line.extend(words);
 
     Ok(())
 }
@@ -2009,6 +2058,7 @@ mod tests {
     #[case("fit-widths", json!({}), &["widths"])]
     #[case("check-move", json!({"id": "000000000000001-2.json", "to": "top"}), &["check-queue", "move", "000000000000001-2.json", "top"])]
     #[case("check-kill", json!({"id": "000000000000001-2.json"}), &["check-queue", "kill", "000000000000001-2.json"])]
+    #[case("check-again", json!({"ws": "w1", "command": "overbridge check app --quiet -- make test -p a"}), &["check", "app", "--ws", "w1", "--quiet", "--", "make", "test", "-p", "a"])]
     #[case("proposal-apply", json!({"id": "p1", "digest": "d1"}), &["guard", "apply-shown", "p1", "d1"])]
     #[case("proposal-reject", json!({"id": "p1", "digest": "d1"}), &["guard", "reject-shown", "p1", "d1"])]
     #[case("app-start", json!({"workspace": "w1", "id": "web"}), &["app", "web", "start", "--ws", "w1"])]
@@ -2130,6 +2180,12 @@ mod tests {
     #[case("diff-patch", json!({"workspace": "w1", "repo": "-x", "kind": "stage", "patch": "x"}), 400)]
     #[case("diff-patch", json!({"workspace": "w1", "repo": "app", "kind": "stage"}), 400)]
     #[case("layout-choose", json!({}), 400)]
+    #[case("check-again", json!({"ws": "w1", "command": "make test"}), 400)]
+    #[case("check-again", json!({"ws": "w1", "command": "overbridge check app -- sh -c 'a; b'"}), 400)]
+    #[case("check-again", json!({"ws": "w1", "command": "overbridge check app && rm x"}), 400)]
+    #[case("check-again", json!({"ws": "w1", "command": "overbridge check app --ws w2 -- ls"}), 400)]
+    #[case("check-again", json!({"ws": "w1", "command": "overbridge check --warm"}), 400)]
+    #[case("check-again", json!({"ws": "--all", "command": "overbridge check app -- ls"}), 400)]
     #[case("next", json!({"workspace": "w1"}), 400)]
     #[case("armada-pause", json!({}), 400)]
     #[case("armada-resume", json!({"name": "--all"}), 400)]
