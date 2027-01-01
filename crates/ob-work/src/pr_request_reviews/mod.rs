@@ -4,6 +4,7 @@ use std::time::Duration;
 use jiff::Timestamp;
 use ob_cli::{Env, Git};
 use ob_prlist::{Ask, BotRepo, Bots, Requester, Verdict};
+use ob_proto::state_view::{StateError, Workspaces};
 use serde::{Serialize, Serializer};
 use serde_json::Value;
 
@@ -132,16 +133,18 @@ fn setup_of(env: &Env, bots: Bots, target: &Target) -> Result<Setup, String> {
 const REVIEW_REFUSAL: &str =
     "this is a review environment. Do not post anything on GitHub. The user posts the feedback";
 
-fn held_for_review(state: Option<&str>, ws: &str) -> bool {
-    state
-        .and_then(|text| serde_json::from_str::<Value>(text).ok())
-        .is_none_or(|state| {
-            state
-                .get("workspaces")
-                .and_then(|all| all.get(ws))
-                .and_then(|found| found.get("review"))
-                .is_some_and(|review| !review.is_null())
-        })
+/// Whether `ws` is a review workspace. With no state file it counts as one.
+fn held_for_review(meta: &Path, ws: &str) -> Result<bool, StateError> {
+    let Some(state) = crate::state::load(meta)? else {
+        return Ok(true);
+    };
+
+    Ok(Workspaces::of(&state)?.record(ws)?.is_some_and(|record| {
+        record
+            .fields()
+            .get("review")
+            .is_some_and(|review| !review.is_null())
+    }))
 }
 
 fn answer(
@@ -152,14 +155,13 @@ fn answer(
     now: Timestamp,
 ) -> Result<Report, String> {
     let flags = parse_flags(args, &[]).map_err(|Refusal(message)| message)?;
-    let state = std::fs::read_to_string(env.meta().join("state.json")).ok();
-
-    if [env.name.as_deref(), flags.ws.as_deref()]
+    for ws in [env.name.as_deref(), flags.ws.as_deref()]
         .into_iter()
         .flatten()
-        .any(|ws| held_for_review(state.as_deref(), ws))
     {
-        return Err(REVIEW_REFUSAL.to_owned());
+        if held_for_review(&env.meta(), ws).map_err(|why| why.to_string())? {
+            return Err(REVIEW_REFUSAL.to_owned());
+        }
     }
     let target = resolve(env, git, &flags).map_err(|Refusal(message)| message)?;
     let setup = setup_of(env, bots, &target)?;

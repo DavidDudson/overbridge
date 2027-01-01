@@ -8,7 +8,6 @@ use ob_cli::Env;
 use self::html::Media;
 use self::manifest::Plan;
 use crate::audited::{bound_workspace, fail};
-use crate::gh::claims;
 use crate::pr_receipts::evidence::Folder;
 use crate::pr_receipts::html::data_uri;
 use crate::pr_target::Refusal;
@@ -76,8 +75,11 @@ fn execute(env: &Env, ws: &str, args: &[&str]) -> Result<String, Refusal> {
 
 pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     let ws = match bound_workspace(env) {
-        Ok(ws) if claims(env, ws).is_some() => ws,
-        Ok(ws) => return fail(io, &format!("no workspace '{ws}'")),
+        Ok(ws) => match crate::state::exists(&env.meta(), ws) {
+            Ok(true) => ws,
+            Ok(false) => return fail(io, &format!("no workspace '{ws}'")),
+            Err(why) => return fail(io, &why.to_string()),
+        },
         Err(Failed(why)) => return fail(io, &why),
     };
 

@@ -576,7 +576,7 @@ fn a_state_file_that_is_not_json_fails_naming_the_file() {
 
     assert_eq!(code, Exit::Code(1));
     assert!(
-        err.starts_with("overbridge: state.json: invalid JSON ("),
+        err.starts_with("overbridge: state.json: EOF while parsing"),
         "{err}"
     );
 }

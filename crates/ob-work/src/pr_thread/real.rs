@@ -2,13 +2,13 @@
 
 use ob_gh::CiRuns;
 use ob_prlist::Bots;
+use ob_proto::state_view::StateError;
 use ob_workitem::{Cli as _, Proc};
 use std::collections::BTreeSet;
 use std::time::Duration;
 
 use ob_cli::stack::{cover, read_stacks};
 use ob_cli::{Env, Git};
-use serde_json::Value;
 
 use super::Host;
 use super::facts::Held;
@@ -91,7 +91,9 @@ impl Host for Real<'_> {
     fn held(&self, ws: &str) -> Result<Vec<Held>, Refusal> {
         let mut held = Vec::new();
 
-        for (repo, branch, pr) in claims(self.env, ws).unwrap_or_default() {
+        let claimed = claims(self.env, ws).map_err(|why| Refusal::new(why.to_string()))?;
+
+        for (repo, branch, pr) in claimed.unwrap_or_default() {
             let Some(slug) = registered_slug(self.env, &repo) else {
                 continue;
             };
@@ -111,12 +113,8 @@ impl Host for Real<'_> {
         Ok(held)
     }
 
-    fn is_review(&self, ws: &str) -> bool {
-        std::fs::read_to_string(self.env.meta().join("state.json"))
-            .ok()
-            .and_then(|text| serde_json::from_str::<Value>(&text).ok())
-            .and_then(|state| state.get("workspaces")?.get(ws)?.get("review").cloned())
-            .is_some_and(|review| !review.is_null())
+    fn is_review(&self, ws: &str) -> Result<bool, StateError> {
+        crate::state::is_review(&self.env.meta(), ws)
     }
 
     fn refresh(&self, slug: &str, pr: u64) -> String {

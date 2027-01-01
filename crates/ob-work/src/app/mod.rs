@@ -6,6 +6,7 @@
 use ob_argv::{Opt, parse};
 use ob_cli::Env;
 use ob_config::{load_config_file, load_root_layers};
+use ob_proto::state_view::{StateError, Workspaces};
 use serde_json::Value;
 
 use crate::ahead::default_branch;
@@ -250,38 +251,21 @@ const OPTIONS: [Opt; 3] = [
 
 /// `state.json`: a file that is missing holds no workspaces.
 fn read_state(env: &Env) -> Done<Value> {
-    let odd = |what: &str| Fail(format!("state.json: {what}"));
-
-    match std::fs::read_to_string(env.meta().join("state.json")) {
-        Ok(text) => serde_json::from_str::<Value>(&text)
-            .map_err(|err| odd(&format!("invalid JSON ({err})")))
-            .and_then(|state| {
-                if state.get("workspaces").is_some_and(Value::is_object) {
-                    Ok(state)
-                } else {
-                    Err(odd("workspaces is not a mapping"))
-                }
-            }),
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
-            Ok(serde_json::json!({"version": 1, "workspaces": {}}))
-        }
-        Err(err) => Err(odd(&err.to_string())),
-    }
+    crate::state::load(&env.meta())
+        .map(|state| state.unwrap_or_else(|| serde_json::json!({"version": 1, "workspaces": {}})))
+        .map_err(|why| Fail(why.to_string()))
 }
 
 /// The read-only checkouts of the default branch: `state.json` holds no record of them.
-fn explore_world(env: &Env) -> Value {
-    let repos: serde_json::Map<String, Value> = std::fs::read_dir(env.root.join(EXPLORE_TAB))
+fn explore_repos(env: &Env) -> Vec<String> {
+    std::fs::read_dir(env.root.join(EXPLORE_TAB))
         .into_iter()
         .flatten()
         .flatten()
         .filter(|entry| entry.path().is_dir())
         .filter_map(|entry| entry.file_name().into_string().ok())
         .filter(|name| !name.starts_with('.'))
-        .map(|repo| (repo, Value::Null))
-        .collect();
-
-    serde_json::json!({ "repos": repos })
+        .collect()
 }
 
 /// Whether the repo's worktree is on a branch other than the repo's default: a detached HEAD or a missing worktree is not.
@@ -359,13 +343,14 @@ fn run_words(
         return fail("not inside a workspace. Either cd into one or pass --ws <name>");
     };
     let state = read_state(env)?;
-    let all = state
-        .get("workspaces")
-        .and_then(Value::as_object)
-        .map_or_default(Clone::clone);
+    let damaged = |why: StateError| Fail(why.to_string());
+    let all = Workspaces::of(&state).map_err(damaged)?;
     let only = parsed.value("--repo").filter(|name| !name.is_empty());
-    let explore = (ws == EXPLORE_TAB).then(|| explore_world(env));
-    let Some(world) = all.get(&ws).or(explore.as_ref()) else {
+    let claimed = match all.record(&ws).map_err(damaged)? {
+        Some(record) => Some(crate::state::names_of(record).map_err(damaged)?),
+        None => (ws == EXPLORE_TAB).then(|| explore_repos(env)),
+    };
+    let Some(claimed) = claimed else {
         let stopped = match (parsed.positionals(), only) {
             ([id, action], Some(repo)) if action == "stop" => {
                 stop_gone(env, host, [&ws, repo, id], io)
@@ -379,15 +364,12 @@ fn run_words(
             fail(format!("no workspace '{ws}'"))
         };
     };
-    let repos: Vec<&String> = world
-        .get("repos")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flat_map(serde_json::Map::keys)
+    let repos: Vec<&String> = claimed
+        .iter()
         .filter(|rec| only.is_none_or(|obj| obj == rec.as_str()))
         .collect();
     let found = discover(env, &ws, &repos)?;
-    let workspaces: Vec<String> = all.keys().cloned().collect();
+    let workspaces: Vec<String> = all.fields().keys().cloned().collect();
     let available = |func: &Found| on_feature_branch(env, func);
     let ch = Ctx {
         env,
