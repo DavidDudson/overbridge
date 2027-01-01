@@ -458,8 +458,9 @@ fn workspace_rows(
     let agent = member(work, "agent", Value::as_str)
         .map_err(|Malformed| shape("agent"))?
         .unwrap_or("claude");
-    let (iceboxed, reason) = icebox(work.get("iceboxed")).ok_or_else(|| shape("iceboxed"))?;
     let meta = env.root.join(".overbridge");
+    let (iceboxed, reason) =
+        icebox(&meta, work.get("iceboxed")).ok_or_else(|| shape("iceboxed"))?;
     let logged_out = ob_fs::login::waiting(&meta).iter().any(|name| name == ws);
     let header = Header {
         ws,
@@ -568,12 +569,12 @@ fn held_note(standing: &str, reason: &str, stranded: &str) -> String {
 }
 
 /// Whether the workspace is iceboxed and the label shown for it; None when the record is not a mapping.
-fn icebox(record: Option<&Value>) -> Option<(bool, Option<String>)> {
+fn icebox(meta: &Path, record: Option<&Value>) -> Option<(bool, Option<String>)> {
     let Some(record) = record.filter(|row| !row.is_null()) else {
         return Some((false, None));
     };
 
-    Some((true, Some(status_facts::icebox_label(record.as_object()?))))
+    Some((true, Some(status_facts::icebox_label(meta, record.as_object()?))))
 }
 
 /// The keys after `reason`: the stack, where it was rebound from, the cleanup line, then `removing` and `proposals`.

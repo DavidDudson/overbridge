@@ -246,7 +246,7 @@ pub(crate) fn waits_line(waits: &Value) -> String {
 }
 
 /// The reason of an icebox record, or the block it names.
-pub(crate) fn icebox_label(record: &Map<String, Value>) -> String {
+pub(crate) fn icebox_label(meta: &Path, record: &Map<String, Value>) -> String {
     let blocked = record.get("blocked").filter(|blocked| truthy(blocked));
     let reason = match record.get("reason") {
         None | Some(Value::Null) => if blocked.is_some() {
@@ -259,7 +259,9 @@ pub(crate) fn icebox_label(record: &Map<String, Value>) -> String {
     };
 
     match blocked {
-        Some(blocked) if reason == "blocked" => blocked_label(blocked),
+        Some(blocked) if reason == "blocked" => {
+            armada_label(meta, blocked).unwrap_or_else(|| blocked_label(blocked))
+        }
         _ => reason,
     }
 }
@@ -290,6 +292,56 @@ fn at_rest(meta: &Path, ws: &str) -> bool {
     let now = Duration::from_millis(now_ms()).as_secs_f64() * 1000.0;
 
     ob_fs::liveness::turn_over(meta, ws, now, &ob_fs::liveness::pid_alive)
+}
+
+/// The armada item a block waits on, or that it has landed and only a slot is missing. None for another block.
+fn armada_label(meta: &Path, blocked: &Value) -> Option<String> {
+    let name = text(blocked, "armada")?;
+    let on = text(blocked, "onItem")?;
+    let freed = text(blocked, "item").is_some_and(|item| freed(meta, name, item));
+
+    Some(if freed {
+        format!("{on} landed, waiting for a free slot")
+    } else {
+        format!("blocked on {on} in armada {name}")
+    })
+}
+
+/// Whether the armada `name` would thaw `item` (`repo#id`) now, slots aside: it is not paused, the item is pending
+/// and everything it comes after has landed. An armada that cannot be read says no.
+fn freed(meta: &Path, name: &str, item: &str) -> bool {
+    let path = meta.join("armada").join(format!("{name}.json"));
+    let Some(armada) = std::fs::read(path)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+    else {
+        return false;
+    };
+    let items = armada
+        .get("items")
+        .and_then(Value::as_array)
+        .map_or_default(Vec::as_slice);
+    let find = |key: &str| {
+        items.iter().find(|row| {
+            text(row, "repo")
+                .zip(text(row, "id"))
+                .is_some_and(|(repo, id)| key.split_once('#') == Some((repo, id)))
+        })
+    };
+    let landed = |after: &Value| {
+        let status = after.as_str().and_then(find).and_then(|row| text(row, "status"));
+
+        matches!(status, Some("merged" | "dropped"))
+    };
+
+    !armada.get("paused").is_some_and(truthy)
+        && find(item).is_some_and(|row| {
+            text(row, "status").is_none_or(|status| status == "pending")
+                && row
+                    .get("after")
+                    .and_then(Value::as_array)
+                    .is_some_and(|after| after.iter().all(landed))
+        })
 }
 
 /// What a blocked workspace waits on, or that its blocker went without merging.
@@ -415,6 +467,30 @@ mod tests {
             [&bare, &added].map(|work| cleanup(dir.path(), "w", record(work))),
             [Some("filed".to_owned()), None]
         );
+    }
+
+    #[rstest]
+    #[case::still_open("running", "pending", false, "blocked on app#7 in armada night")]
+    #[case::landed("merged", "pending", false, "app#7 landed, waiting for a free slot")]
+    #[case::closed_with_no_pr("dropped", "pending", false, "app#7 landed, waiting for a free slot")]
+    #[case::paused_armada("merged", "pending", true, "blocked on app#7 in armada night")]
+    #[case::stalled_itself("merged", "stalled", false, "blocked on app#7 in armada night")]
+    fn an_armada_block_names_the_item_until_only_a_slot_is_missing(
+        #[case] blocker: &str,
+        #[case] status: &str,
+        #[case] paused: bool,
+        #[case] want: &str,
+    ) {
+        let meta = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(meta.path().join("armada")).unwrap();
+        let armada = json!({"paused": paused, "items": [
+            {"repo": "app", "id": "7", "status": blocker},
+            {"repo": "app", "id": "8", "status": status, "after": ["app#7"]}
+        ]});
+        std::fs::write(meta.path().join("armada/night.json"), armada.to_string()).unwrap();
+        let work = json!({"reason": "blocked", "blocked": {"armada": "night", "item": "app#8", "onItem": "app#7"}});
+
+        assert_eq!(icebox_label(meta.path(), record(&work)), want);
     }
 
     #[rstest]
