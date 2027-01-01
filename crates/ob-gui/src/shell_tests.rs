@@ -2631,7 +2631,7 @@ fn the_armada_screen_shows_the_panel_picked_by_toggle_or_key_and_keeps_it(cx: &m
     let opened = seen(cx);
     let switch = cx.debug_bounds("armada-view").expect("a toggle");
     let second = gpui::point(
-        switch.right() - px(f32::from(switch.size.width) / 4.0),
+        px(f32::from(switch.size.width).mul_add(0.75, f32::from(switch.left()))),
         switch.center().y,
     );
     cx.simulate_click(second, gpui::Modifiers::default());
