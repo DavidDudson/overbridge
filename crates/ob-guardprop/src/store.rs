@@ -57,6 +57,8 @@ pub(crate) struct Proposal {
     pub(crate) patch: Option<String>,
     pub(crate) drafted_by: Option<String>,
     pub(crate) decided_at: Option<f64>,
+    /// Why overbridge rejected it on its own.
+    pub(crate) reason: Option<String>,
 }
 
 fn is_id(text: &str) -> bool {
@@ -89,6 +91,7 @@ fn parse(raw: &Value) -> Option<Proposal> {
         patch: text_of(raw, "patch"),
         drafted_by: text_of(raw, "draftedBy"),
         decided_at: object.get("decidedAt").and_then(Value::as_f64),
+        reason: text_of(raw, "reason"),
     })
 }
 
@@ -180,6 +183,8 @@ struct Stored<'item> {
     drafted_by: Option<&'item str>,
     #[serde(rename = "decidedAt", skip_serializing_if = "Option::is_none")]
     decided_at: Option<Number>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reason: Option<&'item str>,
 }
 
 fn failed(err: impl std::fmt::Display) -> Failure {
@@ -199,6 +204,7 @@ pub(crate) fn write(meta: &Path, found: &Proposal) -> Result<(), Failure> {
         patch: found.patch.as_deref(),
         drafted_by: found.drafted_by.as_deref(),
         decided_at: found.decided_at.map(number),
+        reason: found.reason.as_deref(),
     };
     let text = format!(
         "{}\n",
@@ -219,10 +225,16 @@ pub(crate) fn trimmed(text: &str) -> &str {
     text.trim_matches(|ch: char| ch.is_whitespace() || ch == '\u{feff}')
 }
 
+/// What a workspace asks for.
+pub(crate) struct Ask<'a> {
+    pub why: &'a str,
+    pub patch: Option<&'a str>,
+}
+
 pub(crate) fn create(
     meta: &Path,
     ws: &str,
-    why: &str,
+    Ask { why, patch }: Ask<'_>,
     now_ms: i64,
     new_id: fn() -> String,
 ) -> Result<Proposal, Failure> {
@@ -248,11 +260,12 @@ pub(crate) fn create(
         id: new_id(),
         ws: ws.to_owned(),
         why: why.to_owned(),
-        status: Status::Proposed,
+        status: patch.map_or(Status::Proposed, |_| Status::Drafted),
         created_at: ob_fs::f64_from_i64(now_ms),
-        patch: None,
-        drafted_by: None,
+        patch: patch.map(str::to_owned),
+        drafted_by: patch.map(|_| ws.to_owned()),
         decided_at: None,
+        reason: None,
     };
 
     write(meta, &made)?;

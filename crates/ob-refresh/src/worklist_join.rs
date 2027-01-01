@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 use serde_json::{Map, Value, json};
 
 use crate::worklist_board::key_of;
-use ob_tickets::jira::is_key;
+use ob_tickets::is_project_key;
 
 /// Set on a row whose repo has `project-management.worklist-join: false`.
 pub(crate) const UNJOINED: &str = "unjoined";
@@ -47,7 +47,7 @@ fn lists(word: &str) -> bool {
     matches!(word, "and" | "or")
         || word.starts_with('#')
         || word.contains("://")
-        || is_key(&word.to_ascii_uppercase())
+        || is_project_key(&word.to_ascii_uppercase())
 }
 
 /// A blank line ends a list.
@@ -104,7 +104,7 @@ fn targets(rest: &str) -> Vec<(usize, &str)> {
         let (token, after) = tail.split_at(end);
         let token = token.trim_end_matches(['-', '_']);
 
-        if !(token.starts_with('#') || is_key(&token.to_ascii_uppercase())) {
+        if !(token.starts_with('#') || is_project_key(&token.to_ascii_uppercase())) {
             return found;
         }
         found.push((rest.len().saturating_sub(after.len()), token));
@@ -316,7 +316,7 @@ pub(crate) fn carry_joined(
     for row in rows {
         let Some(held) = previous
             .iter()
-            .find(|held| is_key(text(held, "id")) && text(held, "id") == text(row, "id"))
+            .find(|held| is_project_key(text(held, "id")) && text(held, "id") == text(row, "id"))
         else {
             continue;
         };
@@ -353,7 +353,7 @@ pub(crate) fn join_rows(rows: Vec<Value>, pulls: &[Value]) -> Vec<Value> {
     let tickets: Vec<String> = rows
         .iter()
         .map(|row| text(row, "id").to_owned())
-        .filter(|id| is_key(id))
+        .filter(|id| is_project_key(id))
         .collect();
     let tickets: Vec<&str> = tickets.iter().map(String::as_str).collect();
     let mut joined: HashMap<String, Joined> = HashMap::new();
@@ -362,7 +362,7 @@ pub(crate) fn join_rows(rows: Vec<Value>, pulls: &[Value]) -> Vec<Value> {
 
     for row in rows {
         let (repo, id) = (text(&row, "repo"), text(&row, "id"));
-        let ticket = (!is_key(id) && row.get(UNJOINED).is_none())
+        let ticket = (!is_project_key(id) && row.get(UNJOINED).is_none())
             .then(|| ticket_of_row(&row, &tickets))
             .flatten();
         let Some(ticket) = ticket else {

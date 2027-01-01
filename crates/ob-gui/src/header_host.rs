@@ -26,7 +26,7 @@ use std::time::Instant;
 
 use super::{APP_LIMIT, Cover, REMOVAL_LIMIT, Shell, key_of, merge_actions, more_host};
 use super::{
-    artifacts_host, browser_host, content_host, popover_host, proposals_side, requests_side,
+    artifacts_host, browser_host, content_host, popover_glue, proposals_side, requests_side,
 };
 
 /// What the PR header keeps in the window.
@@ -66,11 +66,11 @@ pub(super) fn header_entries(this: &Shell) -> Vec<HeaderEntry> {
 pub(super) fn header_action(this: &mut Shell, action: HeaderAction, cx: &Context<'_, Shell>) {
     let header = header(this);
     if let Some(reason) = header_refusal(this, action, &header) {
-        this.notice = Some(reason.to_owned());
+        this.reports.notice = Some(reason.to_owned());
         return;
     }
     let url = pr_header::lead(&header).map(|pr| pr.url.clone());
-    popover_host::feed(this, Input::Dismiss, cx);
+    popover_glue::feed(this, Input::Dismiss, cx);
     if matches!(
         action,
         HeaderAction::Details | HeaderAction::Merge | HeaderAction::FailedLog
@@ -100,7 +100,7 @@ pub(super) fn header_action(this: &mut Shell, action: HeaderAction, cx: &Context
         HeaderAction::Apps => toggle_apps(this, cx),
         HeaderAction::Checks => {
             close_panels(this);
-            popover_host::feed(this, Input::Press(Target::LocalChecks), cx);
+            popover_glue::feed(this, Input::Press(Target::LocalChecks), cx);
         }
     }
 }
@@ -183,7 +183,7 @@ fn app_pressed(
     if let Err(refusal) = done {
         match row.filter(|_| this.open_tab() == Some(Tab::Running)) {
             Some((verb, row)) => this.running.model.failed(verb, row, &refusal),
-            None => this.notice = Some(refusal),
+            None => this.reports.notice = Some(refusal),
         }
     }
     this.read_view(ViewKey::Apps, cx);
@@ -282,7 +282,7 @@ fn row_merge(this: &mut Shell, url: &str, cx: &Context<'_, Shell>) {
         .and_then(|pr| merge_refusal(this).map_or_else(|| pr_merge::target_of(pr), Err));
     match target {
         Ok(target) => arm_or_merge(this, target, cx),
-        Err(reason) => this.notice = Some(reason.to_owned()),
+        Err(reason) => this.reports.notice = Some(reason.to_owned()),
     }
 }
 
@@ -293,8 +293,8 @@ fn row_draft(this: &mut Shell, url: &str, cx: &Context<'_, Shell>) {
     };
     match row_pr(&header, url).map(pr_merge::draft_call_of) {
         Some(Ok(call)) => send_pr(this, &ws, &call, cx),
-        Some(Err(reason)) => this.notice = Some(reason.to_owned()),
-        None => this.notice = Some("the PR changed; not done".to_owned()),
+        Some(Err(reason)) => this.reports.notice = Some(reason.to_owned()),
+        None => this.reports.notice = Some("the PR changed; not done".to_owned()),
     }
 }
 
@@ -348,7 +348,7 @@ fn merge_done(
 ) {
     this.header.merges.finished(target, done.is_ok());
     if let Err(refusal) = done {
-        this.notice = Some(refusal);
+        this.reports.notice = Some(refusal);
     }
     cx.notify();
 }
@@ -369,20 +369,20 @@ pub(super) fn header_press(this: &mut Shell, press: Press, cx: &mut Context<'_, 
             }
         }
         Press::OverChecks(over) => {
-            popover_host::feed(this, Input::Over(Target::Checks, over), cx);
+            popover_glue::feed(this, Input::Over(Target::Checks, over), cx);
         }
         Press::PinChecks => {
             close_panels(this);
-            popover_host::feed(this, Input::Press(Target::Checks), cx);
+            popover_glue::feed(this, Input::Press(Target::Checks), cx);
         }
         Press::OverChecksPanel(over) => {
-            popover_host::feed(this, Input::OverPanel(over), cx);
+            popover_glue::feed(this, Input::OverPanel(over), cx);
         }
         Press::CloseChecks => {
-            popover_host::feed(this, Input::PressedOutside, cx);
+            popover_glue::feed(this, Input::PressedOutside, cx);
         }
         Press::CiPanel => {
-            popover_host::feed(this, Input::PressedOutside, cx);
+            popover_glue::feed(this, Input::PressedOutside, cx);
             content_host::show(this, Content::Ci, cx);
         }
         Press::OverDetails(over) => {
@@ -413,7 +413,7 @@ pub(super) fn header_press(this: &mut Shell, press: Press, cx: &mut Context<'_, 
 
 /// The view the open indicator popover lists.
 pub(super) fn peeked_view(this: &Shell) -> Option<ViewKey> {
-    let Some(Target::Indicator(kind)) = this.popover.open() else {
+    let Some(Target::Indicator(kind)) = this.menus.popover.open() else {
         return None;
     };
 
@@ -452,8 +452,8 @@ pub(super) fn close_menus(this: &mut Shell) {
         top.details_open = false;
         top.log = None;
     }
-    this.needed.open = false;
-    this.milestones.open = false;
+    this.menus.needed.open = false;
+    this.menus.milestones.open = false;
     this.more.menu.open = None;
     this.more.picker.open = None;
 }
@@ -477,7 +477,7 @@ fn peek_checks(this: &mut Shell, act: local_checks_view::Act, cx: &Context<'_, S
         local_checks_view::Act::OverPanel(over) => Input::OverPanel(over),
         local_checks_view::Act::PressedOutside => Input::PressedOutside,
     };
-    popover_host::feed(this, input, cx);
+    popover_glue::feed(this, input, cx);
 }
 
 pub(super) fn peek_indicator(
@@ -501,7 +501,7 @@ pub(super) fn peek_indicator(
         indicators_view::Act::OverPanel(over) => Input::OverPanel(over),
         indicators_view::Act::PressedOutside => Input::PressedOutside,
     };
-    popover_host::feed(this, input, cx);
+    popover_glue::feed(this, input, cx);
 }
 
 pub(super) fn header_bar(this: &Shell, cx: &Context<'_, Shell>) -> Option<AnyElement> {
@@ -563,12 +563,12 @@ pub(super) fn header_bar(this: &Shell, cx: &Context<'_, Shell>) -> Option<AnyEle
         .iter()
         .find(|card| card.ws == workspace)
         .map_or_default(|card| card.face.clone());
-    let peek = match this.popover.open() {
+    let peek = match this.menus.popover.open() {
         Some(Target::Indicator(kind)) => top.indicators.shown(workspace, *kind),
         _ => None,
     };
     let strip = top.checks.strip(&header, status_bar::epoch_ms());
-    let table = (this.popover.open() == Some(&Target::LocalChecks))
+    let table = (this.menus.popover.open() == Some(&Target::LocalChecks))
         .then(|| top.checks.table(status_bar::epoch_ms()));
     let bar = Bar {
         checks: strip.as_ref().map(|strip| (strip, table.as_ref())),
@@ -579,7 +579,7 @@ pub(super) fn header_bar(this: &Shell, cx: &Context<'_, Shell>) -> Option<AnyEle
         requests: requests_side::waiting_in(this, workspace),
         proposals: proposals_side::waiting_in(this, workspace),
         open: top.details_open,
-        failures: if this.popover.open() == Some(&Target::Checks) {
+        failures: if this.menus.popover.open() == Some(&Target::Checks) {
             Failures::Shown(status_bar::epoch_ms())
         } else {
             Failures::Hidden
@@ -614,12 +614,12 @@ pub(super) fn on_log_escape(
     window: &Window,
     cx: &Context<'_, Shell>,
 ) -> bool {
-    !this.overlay.covers()
+    !this.layers.overlay.covers()
         && !this.panel_wants_escape()
-        && this.cover == Cover::None
+        && this.layers.cover == Cover::None
         && this.full_diff().is_none()
         && key_of(&event.keystroke).name == "escape"
-        && (popover_host::feed(this, Input::Dismiss, cx)
+        && (popover_glue::feed(this, Input::Dismiss, cx)
             || close_cursor_card(this, window)
             || this
                 .header

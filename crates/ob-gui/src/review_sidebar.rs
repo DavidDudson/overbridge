@@ -14,7 +14,7 @@ use ob_gui_api::{Card, CiMark, HeaderChecks, Row, Theme, Token};
 use ob_gui_views::{PrCard, ReviewBucket, ReviewSection, RowChoice, Stage, Standing, ViewLine};
 use ob_state::REVIEWS;
 
-use super::popover_host::feed;
+use super::popover_glue::feed;
 use super::{Shell, header_row, reviews_host};
 use crate::ci_view;
 use crate::click_log::Press as _;
@@ -68,7 +68,8 @@ pub(super) fn reveal(this: &Shell) {
     let prs = this.tabs.prs();
     if let Some(at) = cursor_at(&prs.cards()) {
         let noticed = !prs.notices().is_empty();
-        this.pane_scrolls
+        this.scrolls
+            .panes
             .reviews
             .scroll_to_item(at.saturating_add(usize::from(noticed)));
     }
@@ -102,7 +103,8 @@ pub(super) fn reveal_workspace(this: &Shell) {
         });
     if let Some(at) = at {
         let noticed = !prs.notices().is_empty();
-        this.pane_scrolls
+        this.scrolls
+            .panes
             .reviews
             .scroll_to_item(at.saturating_add(usize::from(noticed)));
     }
@@ -403,7 +405,7 @@ fn ci(
 ) -> AnyElement {
     let theme = &this.theme;
     let target = Target::PrChecks(url.to_owned());
-    let open = this.popover.open() == Some(&target);
+    let open = this.menus.popover.open() == Some(&target);
     let hovered = target.clone();
     let pressed = target;
     let mark = div()
@@ -577,7 +579,7 @@ pub(super) fn body(
                 .flex_1()
                 .min_h_0()
                 .overflow_y_scroll()
-                .track_scroll(&this.pane_scrolls.reviews)
+                .track_scroll(&this.scrolls.panes.reviews)
                 .children(rows),
         )
         .children(reviews_host::row_buttons(this, cx))

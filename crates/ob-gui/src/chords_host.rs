@@ -79,7 +79,7 @@ fn post(shell: &Shell, call: ActionCall, cx: &Context<'_, Shell>) {
             .await;
         this.update(cx, |shell, cx| {
             match result {
-                Ok(said) => shell.notice = Some(said),
+                Ok(said) => shell.reports.notice = Some(said),
                 Err(why) => shell.report(why),
             }
             // A refusal can mean the config changed since the chords were read.

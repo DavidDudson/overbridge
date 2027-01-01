@@ -71,6 +71,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
         err: &mut *ctx.err,
         var: ctx.var,
         obd: ctx.obd.map(|api| -> &dyn crate::SessionApi { api }),
+        tops: ctx.tops,
     };
     if parsed.value("backup").is_some() && parsed.flag("force") {
         return Err(Failure::say(USAGE));

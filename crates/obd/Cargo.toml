@@ -41,6 +41,8 @@ ob-provider-github-issues = { path = "../ob-provider-github-issues" }
 ob-provider-github-actions = { path = "../ob-provider-github-actions" }
 ob-provider-github-actions-run = { path = "../ob-provider-github-actions-run" }
 ob-provider-jira = { path = "../ob-provider-jira" }
+ob-provider-jira-run = { path = "../ob-provider-jira-run" }
+ob-provider-github-issues-run = { path = "../ob-provider-github-issues-run" }
 ob-provider-copilot = { path = "../ob-provider-copilot" }
 ob-provider-coderabbit = { path = "../ob-provider-coderabbit" }
 ob-provider-coderabbit-run = { path = "../ob-provider-coderabbit-run" }
