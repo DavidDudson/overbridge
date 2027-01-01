@@ -2240,6 +2240,7 @@ mod tests {
             ]
         );
 
+        pane.select(0);
         let at = |pane: &WorklistPane| pane.detail().map(|detail| detail.key);
         let mut walked = Vec::new();
         for key in ["l", "j", "l", "h"] {
@@ -2412,6 +2413,8 @@ mod tests {
         assert_eq!(pane.table().groups, []);
         assert_eq!(pane.selected_key(), picked);
 
+        press(&mut pane, &["v"]);
+        assert_eq!(pane.work_view(), WorkView::Kanban);
         press(&mut pane, &["v"]);
         assert_eq!(pane.work_view(), WorkView::Held);
         press(&mut pane, &["v"]);

@@ -1265,7 +1265,7 @@ mod tests {
         assert_eq!(
             rows,
             vec![
-                json!({"repo":"app","id":"3","title":"Three","url":"u3","status":"todo","labels":["x","P1"],"blockedBy":[],"updatedAt":""})
+                json!({"repo":"app","id":"3","title":"Three","url":"u3","status":"todo","labels":["x","P1"],"blockedBy":[],"updatedAt":"","state":"Todo"})
             ]
         );
     }

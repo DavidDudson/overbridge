@@ -35,6 +35,7 @@
       "blockedBy": [],
       "updatedAt": "2026-01-03T00:00:00Z",
       "level": "task",
+      "state": "QA",
       "owner": "tester",
       "pr": {
         "number": 30,
@@ -58,7 +59,8 @@
       "labels": [],
       "blockedBy": [],
       "updatedAt": "2026-01-04T00:00:00Z",
-      "level": "task"
+      "level": "task",
+      "state": "Done"
     },
     {
       "repo": "app",
@@ -82,7 +84,8 @@
       "labels": [],
       "blockedBy": [],
       "updatedAt": "2026-01-02T00:00:00Z",
-      "level": "task"
+      "level": "task",
+      "state": "Todo"
     },
     {
       "repo": "lib",
@@ -106,7 +109,8 @@
         "P1"
       ],
       "blockedBy": [],
-      "updatedAt": ""
+      "updatedAt": "",
+      "state": "Todo"
     },
     {
       "repo": "board",
@@ -116,7 +120,8 @@
       "status": "in-progress",
       "labels": [],
       "blockedBy": [],
-      "updatedAt": ""
+      "updatedAt": "",
+      "state": "In progress"
     },
     {
       "repo": "ENG",
@@ -141,6 +146,7 @@
       "epicTitle": "The epic \"E\"",
       "priority": 1,
       "type": "Sub-task",
+      "state": "In Progress",
       "finishedBlockers": [
         {
           "id": "ENG-8",
@@ -168,7 +174,8 @@
       "level": "task",
       "epic": "ENG-0",
       "epicTitle": "The epic \"E\"",
-      "type": "Task"
+      "type": "Task",
+      "state": "In Progress"
     },
     {
       "repo": "ENG",
@@ -186,7 +193,8 @@
       "parent": "ENG-99",
       "level": "task",
       "priority": 1,
-      "type": "Task"
+      "type": "Task",
+      "state": "To Do"
     },
     {
       "repo": "flaky",
