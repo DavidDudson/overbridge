@@ -641,6 +641,7 @@ fn handled_events_write_what_typescript_wrote() {
             "post-tool-use-edit",
             "post-tool-use-failure",
             "pre-compact-manual",
+            "pre-tool-use-ask-held",
             "pre-tool-use-bash",
             "pre-tool-use-read",
             "session-end",

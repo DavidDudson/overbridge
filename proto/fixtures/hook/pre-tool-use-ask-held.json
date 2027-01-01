@@ -1,0 +1,36 @@
+{
+  "name": "pre-tool-use-ask-held",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "tool_name": "AskUserQuestion",
+    "tool_input": {
+      "questions": [
+        {
+          "question": "Red or blue?",
+          "header": "Colour",
+          "options": [
+            {
+              "label": "Red",
+              "description": "r"
+            }
+          ]
+        }
+      ]
+    },
+    "tool_use_id": "toolu_plugin_1",
+    "cwd": "/w/ws1/app",
+    "session_id": "s1"
+  },
+  "expect": {
+    "files": {
+      "agent/ws1.calls/toolu_plugin_1": "{\"agent\":\"\",\"tool\":\"AskUserQuestion\",\"action\":\"AskUserQuestion\",\"since\":<ms>}",
+      "agent/ws1.held": "",
+      "agent/ws1.json": "{\"state\":\"busy\",\"at\":<ms>,\"since\":<ms>,\"action\":\"AskUserQuestion\",\"actionSince\":<ms>}",
+      "agent/ws1.unanswered": "",
+      "asks/ws1.jsonl": "{\"at\":<ms>,\"event\":\"asked\",\"id\":\"toolu_plugin_1\",\"count\":1,\"questions\":[{\"header\":\"Colour\",\"question\":\"Red or blue?\",\"options\":[{\"label\":\"Red\",\"description\":\"r\"}]}]}\n",
+      "history/ws1.jsonl": "{\"kind\":\"claude\",\"at\":<ms>,\"event\":\"PreToolUse\",\"tool\":\"AskUserQuestion\",\"id\":\"toolu_plugin_1\"}\n",
+      "server.start": "",
+      "top-refresh/ws1": ""
+    }
+  }
+}
