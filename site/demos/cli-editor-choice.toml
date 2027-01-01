@@ -1,0 +1,7 @@
+description = "In a terminal, the root config.yml names the editor for simple edits and the IDE, overbridge config check accepts it and refuses an editor that is not a command."
+width = 1280
+height = 720
+video = "cli-editor-choice-b61e9b48.mp4"
+video_sha256 = "b61e9b48b65fe4ed835aade9914289a601b99ce2cae2c4bae39f76e5434403e3"
+poster = "cli-editor-choice-7104c398.png"
+poster_sha256 = "7104c398a103a53aa843002b48c281fb980e57826993baacc923fdc0fa511cd2"
