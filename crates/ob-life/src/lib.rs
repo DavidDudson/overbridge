@@ -86,6 +86,7 @@ mod rm_stop;
 mod rm_types;
 mod rm_unsaved;
 mod run_read;
+mod schedule_tick;
 mod send;
 mod session_agent;
 mod spawn_spec;
@@ -162,6 +163,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["top", "sweep"],
     &["agent-spawn-spec"],
     &["keep", "tick"],
+    &["schedule", "tick"],
     &["watch", "effect"],
     &["watch", "wake"],
 ];
@@ -278,6 +280,11 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
     }
     if let ["keep", rest @ ..] = words.as_slice() {
         let done = keep::run(&mut ctx, rest);
+
+        return finish(&mut ctx, done);
+    }
+    if let ["schedule", rest @ ..] = words.as_slice() {
+        let done = schedule_tick::run(&ctx, rest);
 
         return finish(&mut ctx, done);
     }

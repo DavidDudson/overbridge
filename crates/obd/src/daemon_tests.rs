@@ -70,6 +70,30 @@ async fn a_daemon_whose_clients_have_all_gone_exits_when_idle() {
 }
 
 #[tokio::test]
+async fn a_declared_schedule_keeps_an_idle_daemon_up() {
+    let dir = short_tmp();
+    let declared =
+        "schedules:\n  jobs:\n    nightly: { cron: '0 3 * * *', repo: app, task: audit }\n";
+    fs::write(dir.path().join("config.yml"), declared).unwrap();
+    let item = cfg(dir.path(), 100, "v1", None);
+    let entry = start(&item, true)
+        .unwrap()
+        .with_idle(Duration::from_millis(10), Duration::from_millis(50));
+    entry
+        .core()
+        .set_schedules(ScheduleHandle::new(dir.path(), "true".into()));
+    let mut task = tokio::spawn(entry.run(std::future::pending()));
+
+    let early = tokio::time::timeout(Duration::from_millis(600), &mut task).await;
+
+    assert!(
+        early.is_err(),
+        "nothing would start the daemon again when the schedule is due"
+    );
+    task.abort();
+}
+
+#[tokio::test]
 async fn a_running_session_keeps_an_idle_daemon_up_until_it_ends() {
     let dir = short_tmp();
     let item = cfg(dir.path(), 100, "v1", None);

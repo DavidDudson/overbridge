@@ -71,6 +71,7 @@ pub mod providers;
 mod providers_run;
 mod registered;
 mod releases;
+mod schedule_run;
 mod self_run;
 mod self_stats;
 pub mod session_route;
