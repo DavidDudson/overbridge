@@ -1,10 +1,11 @@
-use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::Write as _;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
+#[cfg(test)]
+use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime};
 
 use crate::checks_view::{self, ChecksPick};
@@ -48,7 +49,7 @@ use ob_gui_views::{
     ActionCall, FetchError, Goto, GuiViewsSection, PerfView, PerfWindow, TableSort, TopView,
     TurnsIntent, ViewLine, armada_pause_call, silence_on_call, start_call, std_duration, thaw_call,
 };
-use ob_proto::gui::{AgentSettings, Components, LocalWork, WorkRow};
+use ob_proto::gui::{AgentSettings, LocalWork, WorkRow};
 use ob_terminal_gpui::{PaneKind, session_id};
 
 use crate::actions::{self, Actions, DOWN};
@@ -79,6 +80,7 @@ use crate::diffs::{Diffs, Loaded, Loader, Patched};
 use crate::disconnected_banner::{Banner, banner};
 use crate::empty_state;
 use crate::error_log::ErrorLog;
+use crate::finished_release;
 use crate::finished_view;
 use crate::fonts::{self, Typeset as _};
 use crate::frame_stats::FrameStats;
@@ -119,6 +121,7 @@ use crate::requests_view;
 use crate::running::{self, Destination};
 use crate::running_view::{self, RunningScreen};
 use crate::screens::{self, SCREENS, Screen};
+#[cfg(test)]
 use crate::server_link::ServerLink;
 use crate::server_log;
 use crate::sidebar::view_caption;
@@ -135,7 +138,9 @@ use crate::top_keys::{self, Pressed};
 use crate::top_state::{TopState, TurnsKeys};
 use crate::top_view;
 use crate::turns_host::TurnsHost;
-use crate::worker::{self, Event, Link, Settings, Signal, open_link};
+#[cfg(test)]
+use crate::worker::Link;
+use crate::worker::{self, Event, Settings, open_link};
 use crate::workspace_list::{self, ListState, Shown};
 use crate::{component_gallery, gallery, kit, stub};
 use ob_gui_views::{PrKind, ViewKey};
@@ -204,6 +209,10 @@ mod header_row;
 mod inbox_host;
 #[path = "layout_switch.rs"]
 mod layout_switch;
+#[path = "link_glue.rs"]
+mod link_glue;
+#[path = "link_host.rs"]
+mod link_host;
 #[path = "list_search.rs"]
 mod list_search;
 #[path = "more_host.rs"]
@@ -222,6 +231,8 @@ mod popover_host;
 mod probe_host;
 #[path = "proposals_side.rs"]
 mod proposals_side;
+#[path = "reach_host.rs"]
+mod reach_host;
 #[path = "repos_host.rs"]
 mod repos_host;
 #[path = "requests_side.rs"]
@@ -405,8 +416,6 @@ pub(crate) struct Shell {
     theme: Theme,
     controller: Controller,
     settings: Settings,
-    /// Dropping it removes its socket.
-    stub: Option<ob_gui_fixture::Server>,
     cover: Cover,
     gallery_scroll: ScrollHandle,
     list_scroll: ScrollHandle,
@@ -421,7 +430,6 @@ pub(crate) struct Shell {
     _theme_task: Option<Task<()>>,
     /// The `gui-views` section as served at start.
     section: GuiViewsSection,
-    actions: Actions,
     removals: Removals,
     /// A prompt for the next key, or why an action failed.
     notice: Option<String>,
@@ -442,16 +450,9 @@ pub(crate) struct Shell {
     parked: Option<TopState>,
     /// The workspace whose terminal the last frame attached.
     attached: Option<String>,
-    /// Why the workspace list cannot be filled: the server is away, replied badly or was never named.
-    list_state: ListState,
-    /// How the list's change stream stands, and when it last sent a frame.
-    link: ServerLink,
-    heard: Rc<Cell<Option<Instant>>>,
-    running_apps: Option<u32>,
-    components: Option<Rc<Components>>,
+    link: link_host::LinkHost,
     running: RunningScreen,
     repos: ReposScreen,
-    list: Option<(Link, Task<()>)>,
     top_focused: bool,
     terminals: Terminals,
     /// The focus of an agent pane just replaced, which the next frame hands on.
@@ -483,7 +484,7 @@ pub(crate) struct Shell {
     chat: ChatSection,
     sdk: sdk_view::SdkViews,
     root: PathBuf,
-    daemon: Option<Daemon>,
+    reach: reach_host::Reach,
     tabs: Tabs,
     changelog: changelog_host::State,
     settings_screen: settings_host::State,
@@ -492,8 +493,6 @@ pub(crate) struct Shell {
     search: list_search::ListSearch,
     finished: finished_host::FinishedFind,
     agent_starts: agent_start::AgentStarts,
-    focus_channel: focus_host::FocusChannel,
-    tab_actions: Arc<Mutex<Actions>>,
     composers: HashMap<String, ComposerHost>,
     diff_column: DiffColumn,
     contents: content_host::ContentReads,
@@ -512,22 +511,6 @@ pub(crate) struct Shell {
     follows: HashMap<String, Task<()>>,
 }
 
-fn first_link(sock: Option<&Path>) -> ServerLink {
-    ServerLink::new(sock.map_or(Server::Disconnected, |_| Server::Connecting))
-}
-
-fn first_list_state(sock: Option<&Path>) -> ListState {
-    sock.map_or_else(
-        || {
-            ListState::Failed(
-                "No server: OB_GUI_SOCKET is unset, start the window with `overbridge gui`"
-                    .to_owned(),
-            )
-        },
-        |_| ListState::Loading,
-    )
-}
-
 /// A stub window shows the same layout on every machine, and a test never reads the real one.
 fn kept_layout(stub: bool, root: &Path) -> Saved {
     if stub || cfg!(test) {
@@ -537,23 +520,14 @@ fn kept_layout(stub: bool, root: &Path) -> Saved {
     }
 }
 
-fn listening_link(settings: &Settings, cx: &Context<'_, Shell>) -> Option<(Link, Task<()>)> {
-    start_link(None, settings).map(|link| {
-        let listening = listen(link.events.clone(), cx);
-        (link, listening)
-    })
-}
-
 fn chat_section(sock: Option<&Path>) -> ChatSection {
     sock.map_or_else(ChatSection::default, worker::load_chat)
 }
 
-/// The server the window asks, and the actions its tabs post through it.
-fn reaching(root: &Path, launch: &Launch) -> (Option<Daemon>, Arc<Mutex<Actions>>) {
+/// A stub server is added once everything that borrows it is built.
+fn reaching(root: &Path, launch: &Launch) -> reach_host::Reach {
     let daemon = request_daemon(&launch.settings);
-    let actions = window_actions(root, daemon.clone(), launch.stub.is_some());
-
-    (daemon, actions)
+    reach_host::Reach::new(root, daemon, launch.stub.is_some())
 }
 
 fn opened_layout(root: &Path, launch: &Launch) -> (Saved, ChatSection, sdk_view::SdkViews) {
@@ -592,7 +566,7 @@ impl Shell {
         let (entries, changelog) = changelog_host::load(&root, keep);
         let focus_channel = focus_host::FocusChannel::new(launch.stub.is_some(), &root);
         let section = animated_section(&launch, window, cx);
-        let (daemon, tab_actions) = reaching(&root, &launch);
+        let reach = reaching(&root, &launch);
         let (saved, chat, sdk) = opened_layout(&root, &launch);
         Self {
             terminals: sdk.hold_all(window_terminals(root.clone(), &launch, &section)),
@@ -603,19 +577,16 @@ impl Shell {
             finished: finished_host::FinishedFind::new(window, cx),
             palette: None,
             recents: Vec::new(),
-            list_state: first_list_state(launch.settings.sock.as_deref()),
-            link: first_link(launch.settings.sock.as_deref()),
-            heard: Rc::default(),
-            running_apps: None,
-            components: None,
+            link: link_host::LinkHost::new(
+                launch.settings.sock.as_deref(),
+                link_glue::listening(&launch.settings, cx),
+                focus_channel,
+            ),
             running: RunningScreen::default(),
             repos: ReposScreen::default(),
-            list: listening_link(&launch.settings, cx),
             started: launch.started,
-            requests: requests_host(&root, daemon.clone(), launch.stub.as_ref()),
-            proposals: proposals_host(&root, daemon.clone(), launch.stub.as_ref()),
-            tab_actions,
-            stub: launch.stub,
+            requests: requests_host(&root, reach.daemon.clone(), launch.stub.as_ref()),
+            proposals: proposals_host(&root, reach.daemon.clone(), launch.stub.as_ref()),
             asks: requests_side::RequestsSide::default(),
             cover: Cover::None,
             gallery_scroll: ScrollHandle::new(),
@@ -628,7 +599,11 @@ impl Shell {
             _theme_task: theme_task(launch.theme_changes, cx),
             changes: proposals_side::ProposalsSide::default(),
             pending: pending_side::PendingSide::default(),
-            reviews: ReviewsHost::new(root.clone(), daemon.clone(), keep.then(|| root.clone())),
+            reviews: ReviewsHost::new(
+                root.clone(),
+                reach.daemon.clone(),
+                keep.then(|| root.clone()),
+            ),
             overlay: Overlay::None,
             header: HeaderHost::default(),
             artifacts: artifacts_host::ArtifactsHost::default(),
@@ -644,12 +619,10 @@ impl Shell {
             chat,
             sdk,
             composers: HashMap::new(),
-            diffs: capped_diffs(&root, &launch.theme, daemon.clone(), section.pane_cap),
-            actions: Actions::new(root.clone(), daemon.clone()),
+            diffs: capped_diffs(&root, &launch.theme, reach.daemon.clone(), section.pane_cap),
             diff_column: DiffColumn::new(&saved),
             welcome: welcome_host::State::load(&root, keep),
             root,
-            daemon,
             tabs: Tabs::opened(entries, saved.armada),
             changelog,
             settings_screen: settings_host::State::new(window, cx),
@@ -662,7 +635,6 @@ impl Shell {
             edit_request: None,
             diff_error: None,
             agent_starts: agent_start::AgentStarts::default(),
-            focus_channel,
             switch_error: None,
             title: String::new(),
             follows: HashMap::new(),
@@ -686,6 +658,7 @@ impl Shell {
             editors: HashMap::new(),
             replaced: None,
             reviving: None,
+            reach: reach.with_stub(launch.stub),
         }
     }
 
@@ -1297,7 +1270,8 @@ impl Shell {
         match self.overlay {
             Overlay::Tab(Tab::Orchestrator) => {
                 if !self.terminals.has(&Terminals::orchestrator_id()) {
-                    self.terminals.ensure_orchestrator(self.daemon.as_ref(), cx);
+                    self.terminals
+                        .ensure_orchestrator(self.reach.daemon.as_ref(), cx);
                 }
                 return;
             }
@@ -2106,6 +2080,9 @@ impl Shell {
             return;
         }
         self.overlay = target;
+        if tab.lists_prs() {
+            self.tabs.prs_mut().show_yours(tab == Tab::Mine);
+        }
         self.repos.picked = None;
         self.running.model.opened();
         window.focus(&self.focus, cx);
@@ -2113,7 +2090,8 @@ impl Shell {
             self.thread.show_terminal(false);
             self.uncover_root();
             self.controller.release();
-            self.terminals.ensure_orchestrator(self.daemon.as_ref(), cx);
+            self.terminals
+                .ensure_orchestrator(self.reach.daemon.as_ref(), cx);
             self.focus_overlay(window, cx);
         } else {
             if tab == Tab::Changelog {
@@ -2158,7 +2136,7 @@ impl Shell {
                     &self.chat,
                     ORCHESTRATOR,
                     self.root.clone(),
-                    self.daemon.clone(),
+                    self.reach.daemon.clone(),
                 )
             })
     }
@@ -2222,6 +2200,14 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> bool {
+        if self.cover == Cover::None
+            && !keystroke.modifiers.modified()
+            && self.overlay == Overlay::None
+            && !self.turns_focused()
+            && sdk_view::ask_key(self, key, cx)
+        {
+            return true;
+        }
         if !self.root_prompted()
             || self.cover != Cover::None
             || keystroke.modifiers.modified()
@@ -2276,7 +2262,7 @@ impl Shell {
         if !self.tabs.gates.begin(&view) {
             return;
         }
-        let reader = Reader::new(view, self.daemon.clone());
+        let reader = Reader::new(view, self.reach.daemon.clone());
         cx.spawn(async move |this, cx| {
             let (key, body) = cx
                 .background_executor()
@@ -2312,7 +2298,7 @@ impl Shell {
             .ok()
             .and_then(|text| status_bar::running_apps(text));
 
-        std::mem::replace(&mut self.running_apps, running) != running
+        std::mem::replace(&mut self.link.apps, running) != running
     }
 
     fn apps_read(
@@ -2357,7 +2343,7 @@ impl Shell {
                 })
                 .unwrap_or_default();
         });
-        let down = self.daemon.as_ref().is_none_or(Daemon::is_down);
+        let down = self.reach.down();
 
         let viewport = window.viewport_size();
         let sizes = layout(
@@ -2463,25 +2449,25 @@ impl Shell {
             && (*key != ViewKey::Procs || self.open_tab() == Some(Tab::Perf));
         changelog_host::read(self, key);
         if *key == ViewKey::Finished {
-            self.read_picked_summary(cx);
+            self.read_picked_unread(cx);
         }
         if changed || suggested || apps || heads || repos || artifacts || findings {
             cx.notify();
         }
     }
 
-    /// A newly picked finished workspace has no summary yet.
-    fn read_picked_summary(&self, cx: &Context<'_, Self>) {
-        if self.open_tab() == Some(Tab::Finished)
-            && let Some(view) = self.tabs.finished_shown().unread()
-        {
-            self.read_view(view, cx);
+    /// Fetches what the picked finished workspace has not read yet.
+    fn read_picked_unread(&self, cx: &Context<'_, Self>) {
+        if self.open_tab() == Some(Tab::Finished) {
+            for view in self.tabs.finished_shown().unread() {
+                self.read_view(view, cx);
+            }
         }
     }
 
     fn pick_finished(&mut self, ws: &str, cx: &mut Context<'_, Self>) {
         if self.tabs.finished_pane().select(ws) {
-            self.read_picked_summary(cx);
+            self.read_picked_unread(cx);
             cx.notify();
         }
     }
@@ -2554,6 +2540,24 @@ impl Shell {
         });
 
         let shell = cx.entity().downgrade();
+        let on_restart: finished_view::OnRestart = Rc::new(move |ws, at, window, cx| {
+            shell
+                .update(cx, |shell, cx| {
+                    finished_glue::restart(shell, ws, at, window, cx);
+                })
+                .unwrap_or_default();
+        });
+
+        let shell = cx.entity().downgrade();
+        let on_repo: finished_release::OnRepo = Rc::new(move |repo, window, cx| {
+            shell
+                .update(cx, |shell, cx| {
+                    shell.go_to_repo(repo.to_owned(), window, cx);
+                })
+                .unwrap_or_default();
+        });
+
+        let shell = cx.entity().downgrade();
         let back = IconButton::new(
             "finished-back",
             Lucide::ArrowLeft,
@@ -2562,6 +2566,13 @@ impl Shell {
         )
         .on_press(FINISHED_BACK, move |_, window, cx| {
             let _gone = shell.update(cx, |shell, cx| shell.show(Screen::Fleet, window, cx));
+        });
+
+        let shell = cx.entity().downgrade();
+        let on_turn: finished_view::OnTurn = Rc::new(move |act, _, cx| {
+            shell
+                .update(cx, |shell, cx| finished_glue::turn(shell, act, cx))
+                .unwrap_or_default();
         });
 
         finished_view::screen(
@@ -2575,6 +2586,9 @@ impl Shell {
             &finished_view::Handlers {
                 select: on_select,
                 fold: on_fold,
+                restart: on_restart,
+                repo: on_repo,
+                turn: on_turn,
             },
         )
         .into_any_element()
@@ -2597,7 +2611,8 @@ impl Shell {
             Some(tab) if self.open_tab() != Some(tab) => self.toggle_tab(tab, window, cx),
             Some(tab) => {
                 if tab == Tab::Orchestrator {
-                    self.terminals.ensure_orchestrator(self.daemon.as_ref(), cx);
+                    self.terminals
+                        .ensure_orchestrator(self.reach.daemon.as_ref(), cx);
                 }
                 self.focus_overlay(window, cx);
             }
@@ -2831,6 +2846,7 @@ impl Shell {
             Screen::Checks => self.tabs.check_total(),
             Screen::Armada => self.tabs.armada_shown().needs_you(),
             Screen::Orchestrator
+            | Screen::Prs
             | Screen::Repos
             | Screen::Perf
             | Screen::Finished
@@ -2940,7 +2956,12 @@ impl Shell {
         };
         if self.overlay == Overlay::Composer {
             self.composers.entry(ws.clone()).or_insert_with(|| {
-                ComposerHost::new(&self.chat, &ws, self.root.clone(), self.daemon.clone())
+                ComposerHost::new(
+                    &self.chat,
+                    &ws,
+                    self.root.clone(),
+                    self.reach.daemon.clone(),
+                )
             });
             window.focus(&self.focus, cx);
         } else {
@@ -3019,7 +3040,7 @@ impl Shell {
     }
 
     fn post_reply(&self, reply: Reply, call: ActionCall, cx: &Context<'_, Self>) {
-        let actions = Arc::clone(&self.tab_actions);
+        let actions = Arc::clone(&self.reach.tab_actions);
         let saved_levels = call.action == Action::LevelMapping;
         cx.spawn(async move |this, cx| {
             let result = cx
@@ -3050,6 +3071,12 @@ impl Shell {
                 self.tabs.posted(Tab::Armada, result);
             }
             Reply::Looped => self.tabs.work().looped(result),
+            // a refusal, a claim's included, is shown as the command said it
+            Reply::Restarted => {
+                if let Err(why) = &result {
+                    self.report(why);
+                }
+            }
             // the Repos screen draws what worked from its own read
             Reply::FixPressed(started) => {
                 if let Some(repo) = started {
@@ -3072,7 +3099,7 @@ impl Shell {
     }
 
     fn follow_list(&mut self, tab: Tab, outcome: KeyOutcome, cx: &Context<'_, Self>) {
-        if tab == Tab::Prs && outcome != KeyOutcome::Ignored {
+        if tab.lists_prs() && outcome != KeyOutcome::Ignored {
             reviews_host::follow_list(self, cx);
         }
         if tab == Tab::Checks {
@@ -3082,7 +3109,7 @@ impl Shell {
             armada_host::reread(self, cx);
         }
         if tab == Tab::Finished && outcome != KeyOutcome::Ignored {
-            self.read_picked_summary(cx);
+            self.read_picked_unread(cx);
             self.reveal_finished();
         }
     }
@@ -3192,6 +3219,9 @@ impl Shell {
     ) -> KeyOutcome {
         requests_side::settle(self);
         let (outcome, job) = self.requests.key(key, typed);
+        if let Some(url) = self.requests.take_link() {
+            cx.open_url(&url);
+        }
         if let Some(job) = job {
             Self::run_job(job, cx);
         }
@@ -3335,7 +3365,7 @@ impl Shell {
     }
 
     fn reload_perf(&mut self, cx: &Context<'_, Self>) {
-        let Some(daemon) = self.daemon.clone().filter(|daemon| !daemon.is_down()) else {
+        let Some(daemon) = self.reach.daemon.clone().filter(|daemon| !daemon.is_down()) else {
             self.report(DOWN);
             return;
         };
@@ -3362,6 +3392,16 @@ impl Shell {
         self.read_tab(Tab::Perf, cx);
     }
 
+    /// The requests view holds what waits for a decision: config changes, requests and plans.
+    fn requests_read(&mut self, body: Result<String, FetchError>) -> bool {
+        let rules = self.proposals.apply_rules(body.clone());
+        let plans = body
+            .as_deref()
+            .is_ok_and(|body| artifacts_host::plan_view::requests_read(self, body));
+
+        self.requests.apply(body) || rules || plans
+    }
+
     /// None when it took the read, else gives the event back.
     fn on_overlay_read(&mut self, event: Event, cx: &mut Context<'_, Self>) -> Option<Event> {
         let changed = match event {
@@ -3377,17 +3417,14 @@ impl Shell {
             Event::Read(ViewKey::Review, body) => self.reviews.pane.apply(body),
             Event::Read(ViewKey::Proposals, body) => self.proposals.apply(body),
             Event::Read(ViewKey::Milestones, body) => self.milestones.apply(body.ok()),
-            Event::Read(ViewKey::Requests, body) => {
-                let rules = self.proposals.apply_rules(body.clone());
-                self.requests.apply(body) || rules
-            }
+            Event::Read(ViewKey::Requests, body) => self.requests_read(body),
             Event::Read(ViewKey::Thread, body) => self.thread_read(body),
             Event::Read(ViewKey::Components, body) => {
                 let found = body
                     .ok()
                     .and_then(|text| serde_json::from_str(&text).ok())
                     .map(Rc::new);
-                std::mem::replace(&mut self.components, found) != self.components
+                std::mem::replace(&mut self.link.components, found) != self.link.components
             }
             Event::ChecksStale { queue } => self.checks_stale(queue, cx),
             Event::Read(key @ (ViewKey::Apps | ViewKey::Procs), body) => {
@@ -3437,7 +3474,7 @@ impl Shell {
                 repos_host::stale(self, &key, cx)
             }
             Event::Stale(ViewKey::Finished) => self.reread_open(Tab::Finished, cx),
-            Event::Stale(key @ ViewKey::FinishedSummary(_)) => {
+            Event::Stale(key) if key.of_a_finished_pick() => {
                 if self.open_tab() == Some(Tab::Finished)
                     && self.tabs.finished_shown().view_keys().contains(&key)
                 {
@@ -3458,7 +3495,7 @@ impl Shell {
                 false
             }
             Event::ServerOlder(older) => lines_view::set_server_older(older),
-            Event::Focus => self.focus_channel.read(),
+            Event::Focus => self.link.focus.read(),
             other @ (Event::Read(..) | Event::Note(_) | Event::Stream(_)) => return Some(other),
         };
         if changed {
@@ -3559,7 +3596,7 @@ impl Shell {
             return;
         };
         if let Event::Stream(signal) = event {
-            self.on_stream(signal, cx);
+            link_glue::on_stream(self, signal, cx);
             return;
         }
         let Some(event) = self.on_column_read(event, cx) else {
@@ -3608,7 +3645,7 @@ impl Shell {
 
     /// Reads the work list while the list is empty and nothing is suggested; later changes arrive on their own.
     fn suggest_when_empty(&self, cx: &Context<'_, Self>) {
-        if self.list_state == ListState::Ready
+        if self.link.list == ListState::Ready
             && self.controller.workspaces().cards().is_empty()
             && self.controller.suggested().is_empty()
         {
@@ -3616,35 +3653,8 @@ impl Shell {
         }
     }
 
-    /// A frame alone redraws nothing, since only a tooltip shows its time.
-    fn on_stream(&mut self, signal: Signal, cx: &mut Context<'_, Self>) {
-        if signal == Signal::Frame {
-            self.heard.set(Some(Instant::now()));
-        }
-        if signal == Signal::Opened {
-            self.components = None;
-        }
-        if signal == Signal::Closed {
-            lines_view::set_server_older(false);
-        }
-        if self.link.apply(signal, SystemTime::now()) {
-            self.sync_down();
-            cx.notify();
-        }
-    }
-
-    fn sync_down(&mut self) {
-        let down = self.link.down();
-        if let Some(daemon) = &self.daemon {
-            daemon.set_down(down);
-        }
-        if let Some(top) = self.top.as_mut().or(self.parked.as_mut()) {
-            top.host.set_down(down);
-        }
-    }
-
     fn disconnected_banner(&self, cx: &Context<'_, Self>) -> Option<impl IntoElement + use<>> {
-        if !self.link.down() || self.list.is_none() {
+        if !self.link.down() || self.link.stream.is_none() {
             return None;
         }
         Some(banner(
@@ -3656,7 +3666,7 @@ impl Shell {
                     cx.notify();
                 })),
                 reconnect: Box::new(cx.listener(|this, _: &ClickEvent, _, _| {
-                    let list = this.list.as_ref().map(|(link, _)| link);
+                    let list = this.link.stream.as_ref().map(|(link, _)| link);
                     let top = this.top.as_ref().and_then(|top| top.link.as_ref());
                     for link in list.into_iter().chain(top) {
                         link.retry.send(()).unwrap_or_default();
@@ -3693,11 +3703,11 @@ impl Shell {
         StatusBar::new(
             StatusFacts {
                 server: self.link.state(),
-                heard: Rc::clone(&self.heard),
-                components: self.components.clone(),
+                heard: Rc::clone(&self.link.heard),
+                components: self.link.components.clone(),
                 build: daemon::own_build(),
                 mains,
-                apps: self.running_apps,
+                apps: self.link.apps,
                 limits,
                 errors: self.errors.newest().cloned().collect(),
                 unseen: changelog_host::unseen(self),
@@ -3940,7 +3950,7 @@ impl Shell {
                 self.tabs.finished_pane().want(&ws);
                 self.finished.clear(window, cx);
                 self.show(Screen::Finished, window, cx);
-                self.read_picked_summary(cx);
+                self.read_picked_unread(cx);
             }
             Goto::WorkspaceOr(ws, url) => {
                 let goto = if self.controller.open_workspace(&ws) {
@@ -3998,9 +4008,11 @@ impl Shell {
         self.controller.open_own(wanted, closed);
     }
 
-    /// Picks only with nothing shown, so a list read never moves the selection, and never behind the Reviews screen.
+    /// Picks only with nothing shown, so a list read never moves the selection, and never behind a screen that lists PRs.
     fn keep_picked(&mut self, closed: Option<&str>) {
-        if self.controller.workspaces().focused().is_none() && self.open_tab() != Some(Tab::Prs) {
+        if self.controller.workspaces().focused().is_none()
+            && !self.open_tab().is_some_and(Tab::lists_prs)
+        {
             self.pick_fleet(closed);
         }
     }
@@ -4028,10 +4040,10 @@ impl Shell {
     }
 
     fn set_list_state(&mut self, state: ListState, cx: &mut Context<'_, Self>) {
-        if self.list_state == state {
+        if self.link.list == state {
             return;
         }
-        self.list_state = state;
+        self.link.list = state;
         cx.notify();
     }
 
@@ -4262,7 +4274,7 @@ impl Shell {
         (self.cover == Cover::Gallery).then(|| {
             let rows = gallery::rows(
                 &self.theme,
-                self.stub.is_some(),
+                self.reach.stub.is_some(),
                 self.stats.renders(),
                 self.stats.p95_micros(),
             );
@@ -4309,7 +4321,7 @@ impl Shell {
             return;
         }
         if let Some(scenario) = stub::scenario_of(button) {
-            self.notice = self.stub.as_ref().map(|server| {
+            self.notice = self.reach.stub.as_ref().map(|server| {
                 server.switch(scenario);
                 self.terminals.use_host(server.session_sock());
                 self.editors.clear();
@@ -4389,6 +4401,8 @@ impl Shell {
             Overlay::Tab(Tab::Settings) => return Some(settings_host::area(self, window, cx)),
             Overlay::Tab(Tab::Welcome) => return Some(welcome_host::area(self, cx)),
             Overlay::Tab(Tab::Repos) => return Some(repos_host::area(self, cx)),
+            // the list draws no header of its own here, so it takes no width
+            Overlay::Tab(Tab::Mine) => return Some(self.review_list(0.0, window, cx)),
             Overlay::Tab(tab) => self.tabs.lines(tab),
             Overlay::None | Overlay::Composer => return None,
         };
@@ -4502,7 +4516,7 @@ impl Shell {
 
     fn vacant_area(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
         let empty = self.controller.workspaces().cards().is_empty();
-        match workspace_list::shown(&self.list_state, empty, self.controller.restore())? {
+        match workspace_list::shown(&self.link.list, empty, self.controller.restore())? {
             Shown::Loading => Some(empty_state::loading(&self.theme).into_any_element()),
             Shown::Restoring(restore) => {
                 Some(empty_state::restoring(&self.theme, restore).into_any_element())
@@ -5126,7 +5140,7 @@ impl Shell {
 
     /// A stub window never writes the real layout. Each save waits for the one before it, so the newest wins.
     fn save_layout(&mut self, cx: &Context<'_, Self>) {
-        if self.stub.is_some() {
+        if self.reach.stub.is_some() {
             return;
         }
         let saved = Saved {
@@ -5204,7 +5218,7 @@ impl Shell {
 
     /// An agent pane with a server to ask offers to start its agent.
     fn no_terminal(&self, ws: &str, id: &str, cx: &Context<'_, Self>) -> AnyElement {
-        if self.daemon.is_some() && id == session_id(ws, PaneKind::Claude) {
+        if self.reach.daemon.is_some() && id == session_id(ws, PaneKind::Claude) {
             agent_start::empty_pane(self, ws, cx)
         } else {
             self.unavailable("Terminal unavailable")
@@ -5315,7 +5329,7 @@ impl Shell {
     }
 
     fn ask_removal(&mut self, ws: String, window: &Window, cx: &Context<'_, Self>) {
-        let Some(daemon) = self.daemon.clone() else {
+        let Some(daemon) = self.reach.daemon.clone() else {
             self.report(format!("No server: cannot read local work in {ws}"));
             return;
         };
@@ -5376,7 +5390,7 @@ impl Shell {
     }
 
     fn send_removal(&mut self, ws: &str, call: &ActionCall, cx: &mut Context<'_, Self>) {
-        let pending = match self.actions.prepare(call) {
+        let pending = match self.reach.actions.prepare(call) {
             Ok(pending) => pending.within(REMOVAL_LIMIT),
             Err(message) => {
                 self.report(message);
@@ -5437,7 +5451,7 @@ impl Shell {
             Outcome::Browser => browser_host::toggle(self, window, cx),
             Outcome::Press(button) => self.press_button(&button, cx),
             Outcome::Act(call) => {
-                if let Err(message) = self.actions.post(&call) {
+                if let Err(message) = self.reach.actions.post(&call) {
                     self.report(message);
                 }
             }
@@ -5503,7 +5517,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let Some(daemon) = self.daemon.clone().filter(|daemon| !daemon.is_down()) else {
+        let Some(daemon) = self.reach.daemon.clone().filter(|daemon| !daemon.is_down()) else {
             let pressed = top_keys::resolve(Err(DOWN.to_owned()), &key);
             self.top_key_read(&ws, pressed, window, cx);
             return;
@@ -5904,7 +5918,7 @@ impl Shell {
         self.notice = None;
         if self.overlay == Overlay::None
             && self.cover == Cover::None
-            && let Some(outcome) = self.controller.start_suggested(key, &self.list_state)
+            && let Some(outcome) = self.controller.start_suggested(key, &self.link.list)
         {
             self.carry_out(outcome, window, cx);
             cx.notify();
@@ -6066,6 +6080,7 @@ impl Shell {
         let bench = this
             .update(cx, |shell, _| {
                 shell
+                    .reach
                     .stub
                     .as_ref()
                     .is_some_and(|stub| stub.scenario() == Scenario::Bench)
@@ -6179,7 +6194,11 @@ impl Shell {
     }
 
     fn open_stub_screen(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        let scenario = self.stub.as_ref().map(ob_gui_fixture::Server::scenario);
+        let scenario = self
+            .reach
+            .stub
+            .as_ref()
+            .map(ob_gui_fixture::Server::scenario);
         if scenario == Some(Scenario::Screensaver) {
             screensaver_host::open(self, window, cx);
         }
@@ -6305,8 +6324,7 @@ impl Shell {
 
     fn list_status(&self) -> Option<impl IntoElement + use<'_>> {
         let empty = self.controller.workspaces().cards().is_empty();
-        let text = match workspace_list::shown(&self.list_state, empty, self.controller.restore())?
-        {
+        let text = match workspace_list::shown(&self.link.list, empty, self.controller.restore())? {
             Shown::Failed(_) => "Workspaces unavailable",
             Shown::NoWorkspaces => empty_state::LIST_HINT,
             Shown::Loading | Shown::Restoring(_) => return None,
@@ -6345,6 +6363,10 @@ impl Shell {
     }
 
     fn scroll_to_cursor(&self) {
+        if self.open_tab() == Some(Tab::Mine) {
+            review_sidebar::reveal(self);
+            return;
+        }
         if self.controller.screen() == Screen::Reviews && self.open_tab() != Some(Tab::Prs) {
             review_sidebar::reveal_workspace(self);
             return;
@@ -6427,6 +6449,16 @@ impl Shell {
         self.notice = None;
         self.focus_top(false);
         self.focus_turns(false);
+        if self.open_tab() == Some(Tab::Mine) {
+            self.show(Screen::Fleet, window, cx);
+            self.sync_screen();
+            list_search::clear(self, window, cx);
+            self.go_to(ws, window, cx);
+            if self.controller.collapsed() {
+                self.controller.toggle_sidebar();
+            }
+            self.controller.reveal(ws);
+        }
         let outcome = self.controller.run_on(ws, action);
         // A removal waits for its second key, which the list must hear, not an overlay.
         let confirms = self.controller.awaiting_confirm();
@@ -6653,6 +6685,7 @@ impl Shell {
                     Screen::Fleet
                     | Screen::Orchestrator
                     | Screen::Work
+                    | Screen::Prs
                     | Screen::Repos
                     | Screen::Running
                     | Screen::Checks
@@ -6857,7 +6890,7 @@ impl Shell {
 
     /// Drawn panes hand over their failures as they are built, so this comes after them.
     fn log_standing_failures(&mut self) {
-        if let ListState::Failed(message) = &self.list_state {
+        if let ListState::Failed(message) = &self.link.list {
             lines_view::fault(message);
         }
         if let Some(message) = lines_view::older_notice() {
@@ -6954,6 +6987,8 @@ struct PaneScrolls {
 enum Reply {
     Posted(Tab),
     Armada,
+    /// A finished workspace started again.
+    Restarted,
     Review(String),
     Bound(Tab),
     Looped,
@@ -7062,7 +7097,7 @@ enum Field {
 const fn tab_place(tab: Tab) -> Place {
     match tab {
         Tab::Work => Place::Work,
-        Tab::Prs => Place::Reviews,
+        Tab::Prs | Tab::Mine => Place::Reviews,
         Tab::Perf => Place::Perf,
         Tab::Checks => Place::Checks,
         Tab::Running => Place::Running,
@@ -7273,6 +7308,7 @@ impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         let begun = Instant::now();
         click_log::on_screen(self.controller.screen(), cx);
+        sdk_view::prepare(self, window, cx);
         if std::mem::take(&mut self.more.menu.stale) {
             self.more.menu.open = None;
             cx.defer_in(window, more_host::open_more);
@@ -7295,19 +7331,19 @@ impl Render for Shell {
         if !popout_host::out(self, popout_host::Panel::Browser) {
             browser_host::sync(self, window, cx);
         }
+        review_sidebar::sync_yours(self);
         popover_host::prune(self, cx);
         pending_side::sync(self);
         requests_side::sync(self);
         proposals_side::sync(self, cx);
-        if let Some(ws) = self.focus_channel.take() {
+        if let Some(ws) = self.link.focus.take() {
             cx.defer_in(window, move |shell, window, cx| {
                 screensaver_host::close(shell, window, cx);
                 shell.go_to(&ws, window, cx);
                 window.activate_window();
             });
         }
-        self.focus_channel
-            .show(self.controller.workspaces().focused());
+        self.link.focus.show(self.controller.workspaces().focused());
         let element = self.build(window, cx);
         self.stats.record(begun.elapsed());
         if self.options.report_frames {
@@ -7317,15 +7353,6 @@ impl Render for Shell {
 
         element
     }
-}
-
-fn window_actions(root: &Path, daemon: Option<Daemon>, stub: bool) -> Arc<Mutex<Actions>> {
-    let mut actions = Actions::new(root.to_owned(), daemon);
-    if stub {
-        actions.use_stub();
-    }
-
-    Arc::new(Mutex::new(actions))
 }
 
 fn animated_section(

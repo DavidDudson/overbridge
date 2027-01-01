@@ -12,16 +12,6 @@ use crate::error::DiffError;
 
 #[derive(Debug)]
 pub(crate) struct Patterns {
-    pub(crate) js_imports: Regex,
-    pub(crate) js_opener: Regex,
-    pub(crate) py_imports: Regex,
-    pub(crate) py_opener: Regex,
-    pub(crate) rust_imports: Regex,
-    pub(crate) rust_opener: Regex,
-    pub(crate) go_imports: Regex,
-    pub(crate) go_opener: Regex,
-    pub(crate) jvm_imports: Regex,
-    pub(crate) c_imports: Regex,
     pub(crate) lockfiles: Paths,
     pub(crate) generated: Paths,
     pub(crate) generated_stem: Paths,
@@ -54,40 +44,6 @@ fn compile(name: &'static str, pattern: &str) -> Result<Regex, DiffError> {
 impl Patterns {
     fn compile() -> Result<Self, DiffError> {
         Ok(Self {
-            js_imports: compile(
-                "js_imports",
-                r#"(?m)^\s*(?:import\s+(?:type\s+)?(?:[^;'"]*?\sfrom\s*)?['"][^'"]+['"]|export\s+(?:type\s+)?(?:\*|\{[^}]*\})(?:\s+as\s+[A-Za-z0-9_]+)?\s+from\s*['"][^'"]+['"]|(?:const|let|var)\s+[^=;]+=\s*require\(\s*['"][^'"]+['"]\s*\))\s*;?\s*$"#,
-            )?,
-            js_opener: compile(
-                "js_opener",
-                r"^(?:import|export)\s+(?:type\s+)?(?:[A-Za-z0-9_$]+\s*,\s*)?\{$",
-            )?,
-            py_imports: compile(
-                "py_imports",
-                r"(?m)^\s*(?:from\s+[A-Za-z0-9_.]+\s+import\s+(?:\([^)]*\)|[^\n(;#]+)|import\s+[^\n;#]+)\s*;?\s*(?:#[^\n]*)?$",
-            )?,
-            py_opener: compile("py_opener", r"^from\s+\S+\s+import\s*\($")?,
-            rust_imports: compile(
-                "rust_imports",
-                r"(?m)^\s*(?:pub(?:\([^)]*\))?\s+)?(?:use\s+[^;]+;|extern\s+crate\s+[^;]+;)\s*$",
-            )?,
-            rust_opener: compile(
-                "rust_opener",
-                r"^(?:pub(?:\([^)]*\))?\s+)?use\s+[A-Za-z0-9_:]*\{$",
-            )?,
-            go_imports: compile(
-                "go_imports",
-                r#"(?m)^\s*import\s*(?:\([^)]*\)|(?:[A-Za-z0-9_.]+\s+)?"[^"]+")\s*$"#,
-            )?,
-            go_opener: compile("go_opener", r"^import\s*\($")?,
-            jvm_imports: compile(
-                "jvm_imports",
-                r"(?m)^\s*(?:(?:import|package)[ \t]+[^\n;(=]+;?|(?:global[ \t]+)?using[ \t]+(?:(?:static[ \t]+)?[A-Za-z_][A-Za-z0-9_.:]*|[A-Za-z_][A-Za-z0-9_]*[ \t]*=[ \t]*[A-Za-z0-9_.:<>,?\[\] \t]+);)\s*$",
-            )?,
-            c_imports: compile(
-                "c_imports",
-                r#"(?m)^\s*#\s*(?:include|import)\s+[<"][^>"]+[>"]\s*$"#,
-            )?,
             lockfiles: Paths::any_case(&[
                 "**/?*.lock",
                 "**/{package-lock.json,npm-shrinkwrap.json,pnpm-lock.yaml,bun.lockb,go.sum}",

@@ -38,7 +38,8 @@ paths:
 - Keep `ob-guard` rule changes and their fixtures in one PR: a rule or reason change edits its case in `proto/fixtures/guard` by hand. `crates/ob-guard/tests/fixtures.rs` replays every case.
 - Do not add imports to files the hook loads without reading the hook's load list.
 - Keep `guard.lone-poll` (`lone_poll.rs`) fail-open: a `Poll` it cannot place in the transcript, or an unreadable config, is never refused by it.
-- A refused wait names its replacement (`overbridge wait`, a notification, `Monitor` or a background command). Refuse a sleep in a loop only where `ob_shellview::shell_waits_in_loop` or `script_wait` says the loop waits, never for short pauses or pacing.
+- After a Claude Code upgrade, run `just harness-poll-check` on Linux. Keep `guard.lone-poll` off unless it passes: exit 1 means a hook ran on the harness's own delivery `Poll`, exit 2 that the probe showed nothing.
+- A refused wait names its replacement (`overbridge wait`, a notification, `Monitor` or a background command), and a refused CI wait or long sleep prescribes the `Waiting` question (`ask_about_wait!`, and the same options in the mod's `poll-gate.mjs`). Refuse a sleep in a loop only where `ob_shellview::shell_waits_in_loop` or `script_wait` says the loop waits, never for short pauses or pacing.
 - Answer a per-item `gh` read (`gh_nudge.rs`) with advice, never a refusal: it costs time, not safety.
 - A rule that must see quoted scripts (`bash -c '...'`) reads `shellView`, never `pathView`.
 - `backtickedData` refuses a message flag whose double-quoted value holds a backtick pair. Steer to `--body-file`, `-F` or single quotes.
@@ -46,7 +47,7 @@ paths:
 - Read a relative `ln -s` target from the link's folder (`ln.rs`), every other word from the working directory. After any command but `cd` or `mkdir`, check the target from both.
 - Refuse `git rebase` and rebasing `git pull` against a shared checkout (any path under the root outside the workspace and its scratch folder). `read-paths` never relaxes this. `crates/ob-guard/tests/no_shared_rebase.rs` fails when overbridge's own sources add a `git rebase` other than `sync-main --rebase`.
 - Keep the guard's Bash rules in `BASH_RULES` and advice in `native.rs` over `proto/native-tools.json`. A dropped advice must still yield when a later rule blocks.
-- Keep `guard apply|reject` and `admin` user-only in `BASH_RULES`.
+- Keep `guard apply|reject`, `admin` and `restart` user-only in `BASH_RULES`.
 - Each workspace's scratch folder (`wsTmpPath`) is readable and writable by that workspace only. `removeWorkspace` deletes it.
 - Any new path that removes or lists workspaces must skip admin workspaces (`isAdmin`).
 

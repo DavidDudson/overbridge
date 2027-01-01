@@ -8,7 +8,7 @@ use std::io::Write as _;
 use std::time::Instant;
 
 use ob_diff::{FileDiff, parse_diff};
-use ob_diffview::{Folds, HunkId, Layout, Mode, Row, SpanCache, line_of};
+use ob_diffview::{Folds, Highlight, HunkId, Layout, Mode, Row, SpanCache, line_of};
 
 const RUNS: usize = 50;
 const FILES: usize = 400;
@@ -78,7 +78,12 @@ fn draw(layout: &Layout, files: &[FileDiff], start: usize, cache: &mut SpanCache
                 return None;
             };
             let (old, new) = (line_of(files, id, old)?, line_of(files, id, new)?);
-            Some(cache.pair(&old.text, &new.text).0.len())
+            Some(
+                cache
+                    .pair(&old.text, &new.text, Highlight::default())
+                    .0
+                    .len(),
+            )
         })
         .sum()
 }

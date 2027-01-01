@@ -2,176 +2,88 @@
 //! imports, comments, moved lines). When in doubt a block is signal.
 
 use ob_glob::{Paths, before_word_ext};
+use ob_lang::{Comments, Languages, LineRules};
 use regex::Regex;
-use std::collections::BTreeSet;
+use std::collections::hash_map::Entry;
+use std::collections::{BTreeSet, HashMap};
+use std::sync::{LazyLock, Mutex, PoisonError};
 
+use crate::error::DiffError;
 use crate::js::trim;
 use crate::patterns::Patterns;
 
-pub(crate) type Re = fn(&Patterns) -> &Regex;
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Comments {
-    Line,
-    Block,
+/// A language's rules with their patterns compiled.
+pub(crate) struct Lang {
+    pub(crate) rules: &'static LineRules,
+    pub(crate) imports: Option<&'static Regex>,
+    pub(crate) opener: Option<&'static Regex>,
 }
 
-pub(crate) struct Lang {
-    /// A trimmed line that is only a comment.
-    pub(crate) comment: fn(&str) -> bool,
-    /// Import statements; the lines of a change that match nothing else are not imports.
-    pub(crate) imports: Option<Re>,
-    /// The line before a member list inside a multi-line import.
-    pub(crate) opener: Option<Re>,
-    /// Leading indentation is meaning here, so it stays in the comparison.
-    pub(crate) indent: bool,
-    /// 'x' and "x" are the same string.
-    pub(crate) quotes: bool,
-    /// A trailing `;` is optional.
-    pub(crate) semicolons: bool,
-    pub(crate) comments: Comments,
+/// Unknown files: whitespace at the start of a line may matter, nothing is a comment.
+static UNKNOWN: LineRules = LineRules {
+    indent: true,
+    ..LineRules::PLAIN
+};
+
+/// Each pattern is compiled once and shared: a regex takes long enough to show in a diff's read, and a
+/// clone starts with a cold match cache.
+static COMPILED: LazyLock<Mutex<HashMap<&str, &Regex>>> = LazyLock::new(Mutex::default);
+
+fn compiled(pattern: &'static str) -> Result<&'static Regex, DiffError> {
+    let mut known = COMPILED.lock().unwrap_or_else(PoisonError::into_inner);
+
+    match known.entry(pattern) {
+        Entry::Occupied(entry) => Ok(entry.get()),
+        Entry::Vacant(entry) => Regex::new(pattern)
+            .map(|regex| *entry.insert(Box::leak(Box::new(regex))))
+            .map_err(|source| DiffError::Pattern {
+                name: "a language's imports",
+                source,
+            }),
+    }
+}
+
+/// # Errors
+///
+/// [`DiffError::Pattern`] when a registered language has a pattern that does not compile.
+pub(crate) fn check(languages: Languages) -> Result<(), DiffError> {
+    languages
+        .iter()
+        .flat_map(|language| [language.lines.imports, language.lines.opener])
+        .flatten()
+        .try_for_each(|pattern| compiled(pattern).map(drop))
 }
 
 impl Lang {
-    pub(crate) const fn block(&self) -> bool {
-        matches!(self.comments, Comments::Block)
+    /// A pattern that does not compile matches nothing; [`check`] refuses it first.
+    pub(crate) fn of(rules: &'static LineRules) -> Self {
+        let regex = |pattern: Option<&'static str>| pattern.and_then(|found| compiled(found).ok());
+
+        Self {
+            rules,
+            imports: regex(rules.imports),
+            opener: regex(rules.opener),
+        }
     }
 
-    pub(crate) fn imports<'p>(&self, pred: &'p Patterns) -> Option<&'p Regex> {
-        self.imports.map(|func| func(pred))
+    pub(crate) fn block(&self) -> bool {
+        self.rules.comments == Comments::Block
     }
 
-    pub(crate) fn opener<'p>(&self, pred: &'p Patterns) -> Option<&'p Regex> {
-        self.opener.map(|func| func(pred))
+    pub(crate) fn is_comment(&self, line: &str) -> bool {
+        self.rules.comment.iter().any(|mark| line.starts_with(mark))
     }
 }
 
-fn slash_comment(line: &str) -> bool {
-    ["//", "/*", "*/"].iter().any(|mark| line.starts_with(mark))
-}
-
-fn hash_comment(line: &str) -> bool {
-    line.starts_with('#')
-}
-
-fn double_slash(line: &str) -> bool {
-    line.starts_with("//")
-}
-
-const fn no_comment(_line: &str) -> bool {
-    false
-}
-
-static JS: Lang = Lang {
-    comment: slash_comment,
-    imports: Some(|pred| &pred.js_imports),
-    opener: Some(|pred| &pred.js_opener),
-    indent: false,
-    quotes: true,
-    semicolons: true,
-    comments: Comments::Block,
-};
-static PY: Lang = Lang {
-    comment: hash_comment,
-    imports: Some(|pred| &pred.py_imports),
-    opener: Some(|pred| &pred.py_opener),
-    indent: true,
-    quotes: true,
-    semicolons: false,
-    comments: Comments::Line,
-};
-static RUST: Lang = Lang {
-    comment: double_slash,
-    imports: Some(|pred| &pred.rust_imports),
-    opener: Some(|pred| &pred.rust_opener),
-    indent: false,
-    quotes: false,
-    semicolons: false,
-    comments: Comments::Line,
-};
-static GO: Lang = Lang {
-    comment: double_slash,
-    imports: Some(|pred| &pred.go_imports),
-    opener: Some(|pred| &pred.go_opener),
-    indent: false,
-    quotes: false,
-    semicolons: false,
-    comments: Comments::Line,
-};
-static JVM: Lang = Lang {
-    comment: slash_comment,
-    imports: Some(|pred| &pred.jvm_imports),
-    opener: None,
-    indent: false,
-    quotes: false,
-    semicolons: false,
-    comments: Comments::Block,
-};
-static CONFIG: Lang = Lang {
-    comment: slash_comment,
-    imports: Some(|pred| &pred.c_imports),
-    opener: None,
-    indent: false,
-    quotes: false,
-    semicolons: false,
-    comments: Comments::Block,
-};
-static HASH: Lang = Lang {
-    comment: hash_comment,
-    imports: None,
-    opener: None,
-    indent: false,
-    quotes: false,
-    semicolons: false,
-    comments: Comments::Line,
-};
-static HASH_INDENT: Lang = Lang {
-    comment: hash_comment,
-    imports: None,
-    opener: None,
-    indent: true,
-    quotes: false,
-    semicolons: false,
-    comments: Comments::Line,
-};
-static PLAIN: Lang = Lang {
-    comment: no_comment,
-    imports: None,
-    opener: None,
-    indent: false,
-    quotes: false,
-    semicolons: false,
-    comments: Comments::Line,
-};
-/// Unknown files: whitespace at the start of a line may matter, nothing is a comment.
-static UNKNOWN: Lang = Lang {
-    comment: no_comment,
-    imports: None,
-    opener: None,
-    indent: true,
-    quotes: false,
-    semicolons: false,
-    comments: Comments::Line,
-};
-
-pub(crate) fn lang_of(path: &str) -> &'static Lang {
+pub(crate) fn rules_of(languages: Languages, path: &str) -> &'static LineRules {
     let ext = path
         .rfind('.')
         .map_or(path, |idx| path.get(idx.saturating_add(1)..).unwrap_or(""))
         .to_lowercase();
 
-    match ext.as_str() {
-        "ts" | "tsx" | "js" | "jsx" | "mjs" | "cjs" | "mts" | "cts" => &JS,
-        "py" => &PY,
-        "rs" => &RUST,
-        "go" => &GO,
-        "java" | "kt" | "kts" | "scala" | "swift" | "dart" | "cs" => &JVM,
-        "c" | "h" | "cc" | "cpp" | "hpp" => &CONFIG,
-        "sh" | "bash" | "rb" | "nix" | "toml" => &HASH,
-        "yml" | "yaml" => &HASH_INDENT,
-        "json" | "css" | "scss" => &PLAIN,
-        _ => &UNKNOWN,
-    }
+    languages
+        .for_extension(&ext)
+        .map_or(&UNKNOWN, |language| language.lines)
 }
 
 const HEADER_LINES: usize = 10;
@@ -218,9 +130,9 @@ pub(crate) struct Style {
 
 pub(crate) const fn style_of(lang: &Lang, semicolons: bool) -> Style {
     Style {
-        indent: lang.indent,
-        quotes: lang.quotes,
-        semicolons: semicolons && lang.semicolons,
+        indent: lang.rules.indent,
+        quotes: lang.rules.quotes,
+        semicolons: semicolons && lang.rules.semicolons,
     }
 }
 
@@ -320,7 +232,7 @@ pub(crate) fn only_imports(
     lang: &Lang,
 ) -> bool {
     let real = non_blank(lines);
-    let Some(imports) = lang.imports(pred) else {
+    let Some(imports) = lang.imports.as_ref() else {
         return false;
     };
 
@@ -344,7 +256,7 @@ pub(crate) fn only_imports(
 
 /// Members run back to an opener.
 fn inside_import_braces(pred: &Patterns, before: &[String], lang: &Lang) -> bool {
-    let Some(opener) = lang.opener(pred) else {
+    let Some(opener) = lang.opener.as_ref() else {
         return false;
     };
 
@@ -385,7 +297,7 @@ pub(crate) fn import_lines(
     lang: &Lang,
 ) -> BTreeSet<usize> {
     let mut found = BTreeSet::new();
-    let Some(imports) = lang.imports(pred) else {
+    let Some(imports) = lang.imports.as_ref() else {
         return found;
     };
     let starts = line_starts(lines);
@@ -427,9 +339,9 @@ pub(crate) fn import_lines(
 }
 
 /// Rows covered by import statements, for `outline`: every row of each match, counted from the row the match starts in.
-pub(crate) fn import_rows(pred: &Patterns, lines: &[String], lang: &Lang) -> BTreeSet<usize> {
+pub(crate) fn import_rows(lines: &[String], lang: &Lang) -> BTreeSet<usize> {
     let mut imported = BTreeSet::new();
-    let Some(imports) = lang.imports(pred) else {
+    let Some(imports) = lang.imports.as_ref() else {
         return imported;
     };
     let starts = line_starts(lines);
@@ -482,7 +394,7 @@ fn comment_only(pred: &Patterns, line: &str, lang: &Lang) -> bool {
     }
 
     ticket.is_empty()
-        || ((lang.comment)(&ticket) && !ticket.starts_with("/*") && !ticket.starts_with("*/"))
+        || (lang.is_comment(&ticket) && !ticket.starts_with("/*") && !ticket.starts_with("*/"))
 }
 
 fn in_block_comment(before: &[String]) -> bool {
@@ -554,7 +466,7 @@ pub(crate) fn only_comments(
         let ticket = trim(left);
 
         (star_ok && is_star_line(ticket) && !pred.directive.is_match(ticket))
-            || ((lang.comment)(ticket) && comment_only(pred, left, lang))
+            || (lang.is_comment(ticket) && comment_only(pred, left, lang))
     })
 }
 

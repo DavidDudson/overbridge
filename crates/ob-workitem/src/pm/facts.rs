@@ -6,7 +6,7 @@ use ob_ids::RepoSlug;
 use serde_json::Value;
 use url::Url;
 
-use super::{Kind, Provider, Refusal, is_digits};
+use super::{Kind, Provider, Refusal, is_digits, issue_number, issue_path};
 
 /// How many items above one are climbed at most: a guard against a runaway chain, well above any real hierarchy.
 const MAX_ANCESTORS: usize = 10;
@@ -125,13 +125,11 @@ fn rest_issue(provider: &Provider<'_>, path: &str) -> Option<Value> {
 }
 
 fn issue_facts(provider: &Provider<'_>, id: &str) -> Result<Option<ItemFacts>, Refusal> {
-    let number = id.strip_prefix('#').unwrap_or(id);
-
-    if !is_digits(number) {
+    let Some(number) = issue_number(id) else {
         return Ok(None);
-    }
+    };
     let repo = provider.repo()?;
-    let Some(issue) = rest_issue(provider, &format!("repos/{repo}/issues/{number}")) else {
+    let Some(issue) = rest_issue(provider, &issue_path(&repo, number)) else {
         return Ok(None);
     };
     let labels = issue
@@ -143,8 +141,7 @@ fn issue_facts(provider: &Provider<'_>, id: &str) -> Result<Option<ItemFacts>, R
         .collect();
     let own = format!("{repo}#{number}").to_lowercase();
 
-    let (fields, all_fields) =
-        issue_fields(provider, &format!("repos/{repo}/issues/{number}"), &issue);
+    let (fields, all_fields) = issue_fields(provider, &issue_path(&repo, number), &issue);
     let (ancestors, all_above) = issue_ancestors(provider, &issue, &[own]);
 
     Ok(Some(ItemFacts {

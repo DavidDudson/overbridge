@@ -1440,6 +1440,37 @@
     },
     {
       "positionals": [],
+      "flags": [],
+      "readOnly": true,
+      "scope": "workspace",
+      "tool": "diff_blocks",
+      "cli": [
+        "diff",
+        "blocks"
+      ],
+      "description": "The change blocks of this workspace's branch diff that no rule, mark or earlier verdict decided, as JSON: key, repo, path, item and the removed and added lines. Judge each with diff_judge."
+    },
+    {
+      "positionals": [],
+      "flags": [
+        {
+          "name": "verdicts",
+          "description": "A JSON array, one per block: {\"key\",\"matters\",\"why\",\"rule\"}. why is one line. rule is security, errors, concurrency, performance or core, and only a block that matters has one",
+          "type": "string",
+          "example": "[{\"key\":\"0f3a9c2b1d4e5f60\",\"matters\":false,\"why\":\"renames a local\"}]"
+        }
+      ],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "diff_judge",
+      "cli": [
+        "diff",
+        "judge"
+      ],
+      "description": "Record whether change blocks from diff_blocks matter to a reviewer. A verdict holds until its block changes. All are recorded or none."
+    },
+    {
+      "positionals": [],
       "flags": [
         {
           "name": "ws",
@@ -3088,7 +3119,7 @@
       "flags": [
         {
           "name": "by",
-          "description": "Grouping: repo, commands, total, type, prs, skills, queue, usage, machine, denials, errors, reviews, patterns, output, retries, repl, chains, failures, scripts, gates, asks, flaky, cache, blocked, hooks, jobs, gh, calls, context, capacity, ci (CI runs, minutes and estimated list-price USD), cost (CI estimate plus token cost and agent plus CI time per workspace)",
+          "description": "Grouping: repo, commands, total, type, prs, skills, queue, usage, machine, denials, errors, reviews, patterns, output, retries, repl, chains, failures, scripts, gates, asks, recommended, flaky, cache, blocked, hooks, jobs, gh, calls, context, capacity, ci (CI runs, minutes and estimated list-price USD), cost (CI estimate plus token cost and agent plus CI time per workspace)",
           "type": "string",
           "example": "commands"
         },
@@ -4282,6 +4313,51 @@
         "close"
       ],
       "description": "Close the repo's browser panel and everything it started."
+    },
+    {
+      "positionals": [
+        {
+          "name": "command",
+          "description": "The program and each argument, one word each, with no shell",
+          "required": true,
+          "rest": true,
+          "text": true,
+          "example": [
+            "vault",
+            "login",
+            "-method=oidc"
+          ]
+        }
+      ],
+      "flags": [
+        {
+          "name": "why",
+          "description": "What the command is for",
+          "type": "string",
+          "example": "The session expired, and the key rotation needs a new one"
+        },
+        {
+          "name": "why-you",
+          "description": "Required. Why the user has to run it, not you",
+          "type": "string",
+          "example": "It opens a browser to sign in"
+        },
+        {
+          "name": "cwd",
+          "description": "Folder to run in, inside this workspace (default: the current one)",
+          "type": "string",
+          "example": "app"
+        }
+      ],
+      "readOnly": false,
+      "scope": "workspace",
+      "cancellable": true,
+      "tool": "request_for_you",
+      "cli": [
+        "request",
+        "for-you"
+      ],
+      "description": "Hand the user a command you cannot run yourself, such as a sign-in. They see it in the request panel, run it there and you get what it prints, never what they type. You are paused until they run or deny it, or it expires. Use it instead of asking them to type a ! command."
     }
   ],
   "hints": [

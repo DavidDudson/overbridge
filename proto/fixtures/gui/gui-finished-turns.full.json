@@ -1,0 +1,37 @@
+{
+  "ws": "gh-ledger-4120",
+  "turns": [
+    {
+      "at": 1000,
+      "endedAt": 61000,
+      "prompt": "Plan chunked exports.",
+      "contextAdded": 8200,
+      "tools": [
+        {
+          "tool": "Read",
+          "calls": 1
+        }
+      ],
+      "checks": {
+        "run": 1,
+        "failed": 0
+      },
+      "ending": "The plan has 6 steps.",
+      "readable": true
+    },
+    {
+      "at": 100000,
+      "endedAt": 200000,
+      "tools": [],
+      "files": [
+        {
+          "repo": "ledger",
+          "path": "src/lib.rs",
+          "added": 12,
+          "deleted": 3
+        }
+      ],
+      "readable": false
+    }
+  ]
+}

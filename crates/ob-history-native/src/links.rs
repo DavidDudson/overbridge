@@ -260,37 +260,6 @@ fn key_of(slug: &str, number: f64) -> String {
     format!("{slug}#{}", js_str(number))
 }
 
-fn provider_of(id: &str) -> &'static str {
-    let digits = |text: &str| !text.is_empty() && text.bytes().all(|right| right.is_ascii_digit());
-    let jira = id.split_once('-').is_some_and(|(key, number)| {
-        let mut chars = key.chars();
-
-        chars.next().is_some_and(|ch| ch.is_ascii_uppercase())
-            && key.len() >= 2
-            && key
-                .chars()
-                .all(|ch| ch.is_ascii_uppercase() || ch.is_ascii_digit() || ch == '_')
-            && digits(number)
-    });
-    let plain =
-        |text: &str| !text.is_empty() && !text.chars().any(|ch| ch == '#' || ch.is_whitespace());
-    let github = id.split_once('#').is_some_and(|(repo, number)| {
-        digits(number)
-            && (repo.is_empty()
-                || repo
-                    .split_once('/')
-                    .is_some_and(|(obj, rule)| plain(obj) && plain(rule)))
-    }) || digits(id);
-
-    if jira {
-        "jira"
-    } else if github {
-        "github"
-    } else {
-        "unknown"
-    }
-}
-
 fn put<Item>(entries: &mut Vec<(String, Item)>, name: &str, value: Item) {
     match entries.iter_mut().find(|(number, _)| number == name) {
         Some((_, slot)) => *slot = value,
@@ -697,7 +666,10 @@ fn items_of(old: Option<&Value>, cache: &Obj) -> Vec<Obj> {
         let mut next = Obj::new();
 
         next.insert("id".to_owned(), Value::from(id));
-        next.insert("provider".to_owned(), Value::from(provider_of(id)));
+        next.insert(
+            "provider".to_owned(),
+            Value::from(ob_tickets::history_provider(id)),
+        );
 
         // an item link with no url takes the old url away
         if let Some(url) = link.get("url") {
@@ -931,7 +903,7 @@ mod tests {
     #[case("o/r", "unknown")]
     #[case("ENG-x", "unknown")]
     fn the_provider_of_an_item(#[case] id: &str, #[case] want: &str) {
-        assert_eq!(provider_of(id), want);
+        assert_eq!(ob_tickets::history_provider(id), want);
     }
 
     #[rstest]

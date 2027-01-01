@@ -87,7 +87,12 @@ pub(super) fn empty_pane(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> An
 }
 
 pub(super) fn start(shell: &mut Shell, ws: &str, cx: &mut Context<'_, Shell>) {
-    let Some(daemon) = shell.daemon.as_ref().map(|daemon| daemon.within(LIMIT)) else {
+    let Some(daemon) = shell
+        .reach
+        .daemon
+        .as_ref()
+        .map(|daemon| daemon.within(LIMIT))
+    else {
         return;
     };
     if shell.agent_starts.0.get(ws) == Some(&Start::Starting) {

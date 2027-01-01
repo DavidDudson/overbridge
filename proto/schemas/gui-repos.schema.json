@@ -331,6 +331,10 @@
     "Unreleased": {
       "description": "A merged PR in a release, or waiting for one.",
       "properties": {
+        "afterSteps": {
+          "description": "Merged after the commit the repo's release steps describe.",
+          "type": "boolean"
+        },
         "at": {
           "description": "When it merged, in epoch milliseconds.",
           "format": "uint64",

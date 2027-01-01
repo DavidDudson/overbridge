@@ -62,6 +62,7 @@ mod pr_record;
 mod progress_facts;
 mod relaunch;
 mod release;
+mod restart;
 mod review_approve;
 mod review_dismiss;
 mod rm;
@@ -136,6 +137,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["go"],
     &["tab"],
     &["thaw"],
+    &["restart"],
     &["next"],
     &["icebox"],
     &["pause"],
@@ -321,6 +323,7 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
         ["go", rest @ ..] => go::run(&mut ctx, rest),
         ["tab", rest @ ..] => tab::run(&mut ctx, rest),
         ["thaw", rest @ ..] => thaw::run(&mut ctx, rest),
+        ["restart", rest @ ..] => restart::run(&mut ctx, rest),
         ["next", ..] => next::run(&mut ctx),
         ["icebox", rest @ ..] => icebox::run(&mut ctx, rest),
         ["pause", rest @ ..] => icebox::pause(&mut ctx, rest),

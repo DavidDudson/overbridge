@@ -62,7 +62,7 @@ fn settings_of(root: &Path, slug: &str) -> Settings {
     settings_for(&env_of(root), layers.as_ref(), &dir, &name)
 }
 
-fn view_of(repo: &str, read: Result<Option<String>, GhError>, settings: Settings) -> DiffView {
+fn view_of(repo: &str, read: Result<Option<String>, GhError>, settings: &Settings) -> DiffView {
     let (diff, error) = match read {
         Ok(None) => return DiffView::default(),
         Ok(Some(diff)) => (diff, None),
@@ -83,7 +83,7 @@ fn view_of(repo: &str, read: Result<Option<String>, GhError>, settings: Settings
 }
 
 fn view_in(root: &Path, repo: &str, read: Result<Option<String>, GhError>) -> DiffView {
-    view_of(repo, read, settings_of(root, repo))
+    view_of(repo, read, &settings_of(root, repo))
 }
 
 fn flagged(query: Option<&str>, name: &str) -> bool {
@@ -201,7 +201,7 @@ mod tests {
         let failed = view_of(
             "acme/app",
             Err(GhError::Transport("down".to_owned())),
-            Settings::defaults(),
+            &Settings::defaults(),
         );
         let said: Vec<(&str, Option<&str>)> = failed
             .repos
@@ -211,7 +211,7 @@ mod tests {
 
         assert_eq!(said, [("acme/app", Some("GitHub request failed: down"))]);
         assert_eq!(
-            view_of("acme/app", Ok(None), Settings::defaults()),
+            view_of("acme/app", Ok(None), &Settings::defaults()),
             DiffView::default()
         );
     }

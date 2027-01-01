@@ -3,7 +3,6 @@ use rstest::rstest;
 use serde_json::json;
 
 use super::*;
-use crate::command::PermissionMode;
 
 fn heard(stream: &mut LiveStream, line: &Value) -> Vec<ChatEvent> {
     stream.hear(&line.to_string()).events
@@ -99,11 +98,15 @@ fn a_result_ends_the_turn(#[case] line: Value, #[case] want: Vec<ChatEvent>) {
 
 #[rstest]
 #[case::allow(
-    ChatCommand::PermissionReply { request: "r1".to_owned(), verdict: Verdict::Allow, message: None, command: None },
+    ChatCommand::PermissionReply { request: "r1".to_owned(), verdict: Verdict::Allow, mode: None, message: None, command: None },
     json!({"behavior":"allow","updatedInput":{"command":"ls"}})
 )]
+#[case::allow_into_a_mode(
+    ChatCommand::PermissionReply { request: "r1".to_owned(), verdict: Verdict::Allow, mode: Some(PermissionMode::AcceptEdits), message: None, command: None },
+    json!({"behavior":"allow","updatedInput":{"command":"ls"},"updatedPermissions":[{"type":"setMode","mode":"acceptEdits","destination":"session"}]})
+)]
 #[case::deny(
-    ChatCommand::PermissionReply { request: "r1".to_owned(), verdict: Verdict::Deny, message: Some("not that".to_owned()), command: None },
+    ChatCommand::PermissionReply { request: "r1".to_owned(), verdict: Verdict::Deny, mode: None, message: Some("not that".to_owned()), command: None },
     json!({"behavior":"deny","message":"not that"})
 )]
 fn a_permission_reply_answers_the_waiting_call(#[case] command: ChatCommand, #[case] want: Value) {
@@ -118,6 +121,7 @@ fn an_edited_command_runs_in_place_of_the_asked_one() {
     let command = ChatCommand::PermissionReply {
         request: "r1".to_owned(),
         verdict: Verdict::Allow,
+        mode: None,
         message: None,
         command: Some("git push --dry-run".to_owned()),
     };
@@ -134,6 +138,7 @@ fn a_command_cannot_be_added_to_a_tool_that_runs_none() {
     let command = ChatCommand::PermissionReply {
         request: "r1".to_owned(),
         verdict: Verdict::Allow,
+        mode: None,
         message: None,
         command: Some("ls".to_owned()),
     };
@@ -154,11 +159,27 @@ fn a_question_reply_adds_the_answers_to_the_input() {
     let command = ChatCommand::QuestionReply {
         request: "r1".to_owned(),
         answers: [("Which?".to_owned(), "A".to_owned())].into(),
+        response: None,
     };
 
     assert_eq!(
         written(&mut stream, command)["response"]["response"]["updatedInput"],
         json!({"questions":[{"question":"Which?"}],"answers":{"Which?":"A"}})
+    );
+}
+
+#[test]
+fn a_reply_in_words_is_sent_as_the_response() {
+    let mut stream = asked("AskUserQuestion", &json!({"questions":[]}));
+    let command = ChatCommand::QuestionReply {
+        request: "r1".to_owned(),
+        answers: BTreeMap::new(),
+        response: Some("neither".to_owned()),
+    };
+
+    assert_eq!(
+        written(&mut stream, command)["response"]["response"]["updatedInput"],
+        json!({"questions":[],"answers":{},"response":"neither"})
     );
 }
 
@@ -170,6 +191,7 @@ fn a_reply_to_nothing_waiting_is_refused(#[case] tool: &str, #[case] request: &s
     let command = ChatCommand::PermissionReply {
         request: request.to_owned(),
         verdict: Verdict::Allow,
+        mode: None,
         message: None,
         command: None,
     };

@@ -5,11 +5,12 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::rc::Rc;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, LazyLock, Mutex, OnceLock, PoisonError};
 
-use ob_diff::{FileDiff, Grammar, LineKind, MAX_WHOLE_BYTES};
+use ob_diff::{FileDiff, LineKind, MAX_WHOLE_BYTES};
 use ob_diffview::HunkId;
 use ob_gui_api::{Colour, Token};
+use ob_syntax::{Highlight, Highlights};
 use tree_sitter_highlight::{HighlightConfiguration, HighlightEvent, Highlighter};
 
 /// Capture names the grammar queries are matched against, each with its colour slot.
@@ -29,132 +30,45 @@ const CLASSES: [(&str, Token); 13] = [
     ("text.uri", Token::SyntaxString),
 ];
 
-/// The grammar's own query leaves out an inline node's punctuation children, which breaks every span they delimit.
-const MARKDOWN_INLINE: &str = r#"((inline) @injection.content
-  (#set! injection.language "markdown_inline")
-  (#set! injection.include-children))"#;
-
-/// The grammar and queries of one language; `None` for the inline half of Markdown.
-struct Spec {
-    language: tree_sitter::Language,
-    highlights: String,
-    injections: &'static str,
-}
-
-fn spec(grammar: Option<Grammar>) -> Spec {
-    let plain = |language: tree_sitter::Language, highlights: &str| Spec {
-        language,
-        highlights: highlights.to_owned(),
-        injections: "",
-    };
-    // A TypeScript query adds to the JavaScript one; the later pattern of a node wins.
-    let typed = |language: tree_sitter::Language, jsx: &str| Spec {
-        language,
-        highlights: [
-            tree_sitter_javascript::HIGHLIGHT_QUERY,
-            jsx,
-            tree_sitter_typescript::HIGHLIGHTS_QUERY,
-        ]
-        .join("\n"),
-        injections: "",
-    };
-    let Some(grammar) = grammar else {
-        return plain(
-            tree_sitter_md::INLINE_LANGUAGE.into(),
-            tree_sitter_md::HIGHLIGHT_QUERY_INLINE,
-        );
-    };
-    match grammar {
-        Grammar::Rust => plain(
-            tree_sitter_rust::LANGUAGE.into(),
-            tree_sitter_rust::HIGHLIGHTS_QUERY,
-        ),
-        Grammar::TypeScript => typed(tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into(), ""),
-        Grammar::Tsx => typed(
-            tree_sitter_typescript::LANGUAGE_TSX.into(),
-            tree_sitter_javascript::JSX_HIGHLIGHT_QUERY,
-        ),
-        Grammar::JavaScript => plain(
-            tree_sitter_javascript::LANGUAGE.into(),
-            &[
-                tree_sitter_javascript::HIGHLIGHT_QUERY,
-                tree_sitter_javascript::JSX_HIGHLIGHT_QUERY,
-            ]
-            .join("\n"),
-        ),
-        Grammar::Json => plain(
-            tree_sitter_json::LANGUAGE.into(),
-            tree_sitter_json::HIGHLIGHTS_QUERY,
-        ),
-        Grammar::Toml => plain(
-            tree_sitter_toml_ng::LANGUAGE.into(),
-            tree_sitter_toml_ng::HIGHLIGHTS_QUERY,
-        ),
-        Grammar::Yaml => plain(
-            tree_sitter_yaml::LANGUAGE.into(),
-            tree_sitter_yaml::HIGHLIGHTS_QUERY,
-        ),
-        Grammar::Markdown => Spec {
-            language: tree_sitter_md::LANGUAGE.into(),
-            highlights: tree_sitter_md::HIGHLIGHT_QUERY_BLOCK.to_owned(),
-            injections: MARKDOWN_INLINE,
-        },
-        Grammar::Shell => plain(
-            tree_sitter_bash::LANGUAGE.into(),
-            tree_sitter_bash::HIGHLIGHT_QUERY,
-        ),
-        Grammar::Nix => plain(
-            tree_sitter_nix::LANGUAGE.into(),
-            tree_sitter_nix::HIGHLIGHTS_QUERY,
-        ),
-    }
-}
-
-fn config(grammar: Option<Grammar>) -> Option<HighlightConfiguration> {
-    let spec = spec(grammar);
-    let mut config =
-        HighlightConfiguration::new(spec.language, "diff", &spec.highlights, spec.injections, "")
-            .ok()?;
+fn build(highlight: &Highlight) -> Option<HighlightConfiguration> {
+    let mut config = HighlightConfiguration::new(
+        (highlight.grammar)(),
+        "diff",
+        &highlight.queries.join("\n"),
+        highlight.injections,
+        "",
+    )
+    .ok()?;
     let names: Vec<&str> = CLASSES.iter().map(|(name, _)| *name).collect();
     config.configure(&names);
     Some(config)
 }
 
+type Built = Arc<OnceLock<Option<HighlightConfiguration>>>;
+
 /// Each built at its first use and shared by every pane: compiling a query takes milliseconds, which a frame that opens
 /// a new pane cannot spend again.
-struct Configs {
-    by_grammar: [OnceLock<Option<HighlightConfiguration>>; Grammar::ALL.len()],
-    inline: OnceLock<Option<HighlightConfiguration>>,
-}
+type Configs = LazyLock<Mutex<HashMap<&'static str, Built>>>;
 
-static CONFIGS: Configs = Configs {
-    by_grammar: [const { OnceLock::new() }; Grammar::ALL.len()],
-    inline: OnceLock::new(),
-};
+static CONFIGS: Configs = LazyLock::new(Mutex::default);
 
-impl Configs {
-    fn get(&self, grammar: Grammar) -> Option<&HighlightConfiguration> {
-        let at = Grammar::ALL.iter().position(|known| *known == grammar)?;
-        self.by_grammar
-            .get(at)?
-            .get_or_init(|| config(Some(grammar)))
-            .as_ref()
-    }
+fn built(highlight: &Highlight) -> Built {
+    let mut configs = CONFIGS.lock().unwrap_or_else(PoisonError::into_inner);
 
-    fn inline(&self) -> Option<&HighlightConfiguration> {
-        self.inline.get_or_init(|| config(None)).as_ref()
-    }
+    Arc::clone(configs.entry(highlight.name).or_default())
 }
 
 struct Engine {
     highlighter: Highlighter,
+    highlights: Highlights,
     max_bytes: usize,
 }
 
 impl Engine {
-    fn new(max_bytes: usize) -> Self {
+    fn new(max_bytes: usize, highlights: Highlights) -> Self {
         Self {
             highlighter: Highlighter::new(),
+            highlights,
             max_bytes,
         }
     }
@@ -163,10 +77,12 @@ impl Engine {
     fn lines(&mut self, path: &str, lines: &[&str]) -> Vec<Vec<Colour>> {
         let mut found: Vec<Vec<Colour>> = vec![Vec::new(); lines.len()];
         let size: usize = lines.iter().map(|line| line.len().saturating_add(1)).sum();
-        let Some(grammar) = Grammar::for_path(path).filter(|_| size <= self.max_bytes) else {
+        let highlights = self.highlights;
+        let Some(highlight) = highlights.for_path(path).filter(|_| size <= self.max_bytes) else {
             return found;
         };
-        let Some(config) = CONFIGS.get(grammar) else {
+        let slot = built(highlight);
+        let Some(config) = slot.get_or_init(|| build(highlight)) else {
             return found;
         };
         let mut text = String::with_capacity(size);
@@ -179,7 +95,7 @@ impl Engine {
                 start
             })
             .collect();
-        for (range, token) in colours(&mut self.highlighter, config, &CONFIGS, &text) {
+        for (range, token) in colours(&mut self.highlighter, config, highlight.injected, &text) {
             spread(&mut found, &starts, lines, range, token);
         }
         found
@@ -191,13 +107,14 @@ pub(crate) struct Job {
     path: String,
     text: Arc<[String]>,
     max_bytes: usize,
+    highlights: Highlights,
 }
 
 impl Job {
     pub(crate) fn run(self) -> Parsed {
         let lines: Vec<&str> = self.text.iter().map(String::as_str).collect();
         Parsed {
-            colours: Engine::new(self.max_bytes).lines(&self.path, &lines),
+            colours: Engine::new(self.max_bytes, self.highlights).lines(&self.path, &lines),
             path: self.path,
             text: self.text,
         }
@@ -261,9 +178,9 @@ impl std::fmt::Debug for Syntax {
 impl Syntax {
     /// Skips a text over `max_bytes`; zero turns highlighting off.
     #[must_use]
-    pub fn new(max_bytes: usize) -> Self {
+    pub fn new(max_bytes: usize, highlights: Highlights) -> Self {
         Self {
-            engine: Engine::new(max_bytes),
+            engine: Engine::new(max_bytes, highlights),
             texts: Vec::new(),
             whole: HashMap::new(),
             mail: Mail::default(),
@@ -359,7 +276,7 @@ impl Syntax {
         let Some(text) = self.texts.get(file).and_then(Option::as_ref) else {
             return;
         };
-        if Grammar::for_path(path).is_none() {
+        if self.engine.highlights.for_path(path).is_none() {
             return;
         }
         self.whole.insert(
@@ -374,6 +291,7 @@ impl Syntax {
             path: path.to_owned(),
             text: Arc::clone(text),
             max_bytes: self.engine.max_bytes,
+            highlights: self.engine.highlights,
         });
     }
 
@@ -433,10 +351,14 @@ fn side(
 fn colours(
     highlighter: &mut Highlighter,
     config: &HighlightConfiguration,
-    configs: &Configs,
+    injected: Option<&Highlight>,
     text: &str,
 ) -> Vec<(Range<usize>, Token)> {
-    let inject = |name: &str| configs.inline().filter(|_| name == "markdown_inline");
+    let slot = injected.map(|highlight| (highlight, built(highlight)));
+    let inject = |name: &str| {
+        let (highlight, slot) = slot.as_ref().filter(|(known, _)| known.name == name)?;
+        slot.get_or_init(|| build(highlight)).as_ref()
+    };
     let Ok(events) = highlighter.highlight(config, text.as_bytes(), None, None, inject) else {
         return Vec::new();
     };
@@ -496,6 +418,12 @@ mod tests {
 
     use super::*;
 
+    const HIGHLIGHTS: Highlights = Highlights::new(&[
+        ob_provider_rust_syntax::HIGHLIGHTS,
+        ob_provider_typescript_highlight::HIGHLIGHTS,
+        ob_provider_languages_highlight::HIGHLIGHTS,
+    ]);
+
     fn files(path: &str) -> Vec<FileDiff> {
         parse_diff(&format!(
             "diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n@@ -1,2 +1,2 @@\n fn one() {{}}\n-let a = 1;\n+let b = \"x\"; // note\n"
@@ -521,7 +449,7 @@ mod tests {
     #[test]
     fn rust_lines_get_keyword_string_and_comment_slots_per_side() {
         let files = files("a.rs");
-        let mut syntax = Syntax::new(10_000);
+        let mut syntax = Syntax::new(10_000, HIGHLIGHTS);
         let context = syntax.line(&files, id(), 0).to_vec();
         let removed = syntax.line(&files, id(), 1).to_vec();
         let added = syntax.line(&files, id(), 2).to_vec();
@@ -551,7 +479,7 @@ mod tests {
     #[test]
     fn every_grammar_colours_its_own_text() {
         use Token::{SyntaxComment as Comment, SyntaxKeyword as Keyword, SyntaxString as Text};
-        let mut engine = Engine::new(10_000);
+        let mut engine = Engine::new(10_000, HIGHLIGHTS);
         let cases = [
             ("a.rs", "let a = 1;", Keyword),
             ("a.ts", "const a: string = 'x';", Keyword),
@@ -589,7 +517,7 @@ mod tests {
         .unwrap_or_default();
         let text = ["/*", "let inside = 1;", "*/"].map(str::to_owned).to_vec();
         let stale = ["/*", "something else", "*/"].map(str::to_owned).to_vec();
-        let mut syntax = Syntax::new(10_000);
+        let mut syntax = Syntax::new(10_000, HIGHLIGHTS);
         let mut first = |texts| {
             syntax.reset(texts);
             syntax.line(&files, id(), 0);
@@ -624,7 +552,7 @@ mod tests {
                     .to_vec(),
             )]
         };
-        let mut syntax = Syntax::new(10_000);
+        let mut syntax = Syntax::new(10_000, HIGHLIGHTS);
         let coloured = |syntax: &mut Syntax| !syntax.line(&files, id(), 2).is_empty();
 
         syntax.reset(text("fn one() {}"));
@@ -652,7 +580,7 @@ mod tests {
     #[test]
     fn a_file_that_moves_in_the_diff_keeps_its_parse_done_or_pending() {
         let text = || Some(vec!["fn one() {}".to_owned()]);
-        let mut syntax = Syntax::new(10_000);
+        let mut syntax = Syntax::new(10_000, HIGHLIGHTS);
         syntax.reset(vec![text()]);
         syntax.whole(0, "a.rs", 0);
         syntax.reset(vec![None, text()]);
@@ -671,7 +599,7 @@ mod tests {
             "diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -1,601 +1,601 @@\n /*\n{body}"
         ))
         .unwrap_or_default();
-        let mut syntax = Syntax::new(100_000);
+        let mut syntax = Syntax::new(100_000, HIGHLIGHTS);
         let mut at = |index| {
             syntax
                 .line(&files, id(), index)
@@ -687,10 +615,10 @@ mod tests {
 
     #[test]
     fn unknown_languages_and_oversized_hunks_stay_plain() {
-        let mut syntax = Syntax::new(10_000);
+        let mut syntax = Syntax::new(10_000, HIGHLIGHTS);
         let text = files("a.txt");
         let big = files("a.rs");
-        let mut tiny = Syntax::new(4);
+        let mut tiny = Syntax::new(4, HIGHLIGHTS);
         assert_eq!(
             (
                 syntax.line(&text, id(), 0).is_empty(),

@@ -4,7 +4,6 @@
 
 use std::collections::HashMap;
 
-use ob_ids::is_jira_key;
 use ob_proto::gui::LevelNames;
 use serde_json::{Map, Value, json};
 
@@ -96,14 +95,7 @@ pub fn status_from_column(column: Option<&str>, columns: &Columns) -> &'static s
     }
 }
 
-#[must_use]
-pub fn key_of(repo: &str, id: &str) -> String {
-    if is_jira_key(id) {
-        id.to_owned()
-    } else {
-        format!("{repo}#{id}")
-    }
-}
+pub use ob_tickets::item_key as key_of;
 
 /// `String(n)` of a JSON integer JavaScript holds exactly.
 ///

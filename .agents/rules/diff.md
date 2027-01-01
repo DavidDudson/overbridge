@@ -3,6 +3,10 @@ paths:
   - "crates/ob-diff/**"
   - "crates/ob-diffview/**"
   - "crates/ob-syntax/**"
+  - "crates/ob-lang/**"
+  - "crates/ob-provider-rust/**"
+  - "crates/ob-provider-typescript/**"
+  - "crates/ob-provider-languages/**"
   - "crates/ob-provider-*-syntax/**"
   - "crates/ob-worktree/**"
   - "crates/ob-diff-panel/**"
@@ -22,7 +26,7 @@ paths:
 - Keep `ob-diff` pure and deterministic: no I/O, no async. Match paths through `ob_glob::Paths`, never a regex or a hand-written matcher. It is the one diff crate; GUI diff views take `AnalyzedFile`/`SideRow` from it.
 - Exempt agent instruction files (`rules::is_instruction_file`) from every noise rule: add a new tool's file name or folder to the patterns there.
 - Send a GUI what `ob-diff` hides as `DiffNotes` beside the diff text it was read from (`obd::diff_notes`); a frontend never classifies noise itself.
-- Derive token facts inside `analyze` (`syntax`, `facts`), never from a caller. A new language is a `Syntax` row. A hunk the scanner cannot lex to a clean end is judged by the line patterns alone; layout verdicts stay with `lexer::format_only`.
+- Derive token facts inside `analyze` (`syntax`, `facts`), never from a caller. A new language is an `ob_lang::Language` (its `LineRules` and `Syntax`) in its provider's `DIFF`, listed in the `DIFF` of `ob` and `obd`; `ob-diff` names no language. A hunk the scanner cannot lex to a clean end is judged by the line patterns alone; layout verdicts stay with `lexer::format_only`.
 - Match JS semantics where the goldens do: ASCII `\w`/`\d`, JS `trim` (BOM included), insertion-ordered maps (`js::OrdMap`), `Math.round`. The `regex` crate has no lookaround; use class differences or hand-written checks.
 - `tests/golden.rs` must reproduce `tests/golden/cases.json` byte for byte. A new rule needs a new case there.
 - Keep parse and analysis of a 5,046-line diff under 20 ms p50.
@@ -43,7 +47,9 @@ paths:
 - Add a noise rule in `ob-diff` (`rules`, `analyze`) with a case in `crates/ob-diff/tests/golden/cases.json`. Show what you cannot prove is noise, never trust a marker the diff itself adds, and keep `Noise` in step with the README.
 - Keep both paths working in `ob-diff`: token facts and the line-pattern fallback.
 - Decide what the Local review tab lists only in `ob_localreview::review_row`: the GUI list and `local_review_status` share it, and a new drop is an `Unlisted` variant.
-- `diff.context`, `diff.relaxed-context` and `diff.generated` are root-only config.
+- `diff.context`, `diff.relaxed-context`, `diff.generated` and `diff.matters` are root-only config.
+- A syntax rule of `diff.matters` (`obd::diff_matters`) only ever marks a block as mattering; routine is an agent's verdict. A block with no verdict is shown.
+- Key a stored verdict by its block's content (`obd::diff_verdicts`) and apply it after the notes cache. A mark (key change, held finding) only ever says a block matters, and outranks a stored verdict.
 - Keep the terminal row modules (`term`, `words`, `rows`) free of I/O.
 - Read `review-held` files only through `ob_findings::held`, which `ob-work` and obd share. obd puts them on every diff view but a turn, naming the repo of their PR.
 - A new `RingTurn` field goes in `ob_turn::ring` and the turns panel. A new turn `Category` goes in `Category` and `classify` in `ob_turn::category`.

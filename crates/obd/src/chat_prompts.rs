@@ -6,6 +6,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use ob_proto::gui::{PromptRef, RequestRow, RequestShown, RequestStatus};
 use ob_request::shown::{ascii, prompt_text};
+use ob_view::artifacts::drawable;
 use serde_json::{Map, Value};
 
 use crate::chat_run::Waiting;
@@ -73,6 +74,11 @@ fn row(waiting: Waiting) -> RequestRow {
         .get("description")
         .and_then(Value::as_str)
         .map(ascii);
+    // as a document view draws it, so the two can be compared
+    let plan = (permission.tool == "ExitPlanMode")
+        .then(|| permission.input.get("plan").and_then(Value::as_str))
+        .flatten()
+        .map(drawable);
 
     RequestRow {
         id: format!("chat:{ws}:{}", permission.request),
@@ -90,6 +96,7 @@ fn row(waiting: Waiting) -> RequestRow {
         digest: permission.request.clone(),
         kind: Some("prompt".to_owned()),
         shown: Some(RequestShown {
+            handed: None,
             heading: format!("Claude asks to use {tool}:"),
             argv: text.lines,
             line,
@@ -107,6 +114,7 @@ fn row(waiting: Waiting) -> RequestRow {
         prompt: Some(PromptRef {
             request: permission.request,
             command: text.command,
+            plan,
         }),
     }
 }
@@ -123,6 +131,29 @@ mod tests {
     use rstest::rstest;
 
     use super::*;
+
+    #[rstest]
+    #[case::plan("ExitPlanMode", Some("# Plan\n\tIndented."))]
+    #[case::other_tool("Bash", None)]
+    fn only_a_plan_approval_carries_its_plan(#[case] tool: &str, #[case] want: Option<&str>) {
+        let waiting = Waiting {
+            ws: "w1".to_owned(),
+            cwd: "/".into(),
+            permission: ob_chat::Permission {
+                request: "r1".to_owned(),
+                tool: tool.to_owned(),
+                input: serde_json::json!({"plan":"# \u{1b}[1mPlan\r\n\tIndented."}),
+                reason: None,
+            },
+        };
+
+        let plan = rows(vec![waiting])
+            .pop()
+            .and_then(|row| row.prompt)
+            .and_then(|prompt| prompt.plan);
+
+        assert_eq!(plan.as_deref(), want);
+    }
 
     #[rstest]
     #[case::answered(Rest::Busy, "busy")]

@@ -12,12 +12,14 @@ pub(crate) enum Target {
     Usage,
     /// The sidebar card of this workspace; its popover takes no pointer.
     Card(String),
+    /// The CI mark of the PR at this URL; its popover takes no pointer.
+    PrChecks(String),
 }
 
 impl Target {
     /// A header trigger stays in place when the shown workspace changes.
     const fn follows_workspace(&self) -> bool {
-        !matches!(self, Self::Card(_))
+        !matches!(self, Self::Card(_) | Self::PrChecks(_))
     }
 }
 

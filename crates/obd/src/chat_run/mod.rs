@@ -137,6 +137,9 @@ fn keep(kept: &mut Vec<ChatEvent>, event: ChatEvent) {
     if session {
         kept.retain(|kept| !matches!(kept, ChatEvent::Session { .. }));
     }
+    if let Some(done) = closed(&event) {
+        kept.retain(|kept| request(kept) != Some(done));
+    }
     if session || request(&event).is_some() {
         kept.push(event);
     }

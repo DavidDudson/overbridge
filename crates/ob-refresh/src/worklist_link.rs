@@ -2,7 +2,7 @@
 //! link or a GitHub "blocked by" issue dependency.
 
 use crate::worklist_board::Runner;
-use ob_ids::is_jira_key;
+use ob_tickets::jira::is_key;
 use url::{Position, Url};
 
 #[derive(Debug, thiserror::Error)]
@@ -57,7 +57,7 @@ fn call(runner: &dyn Runner, words: &[&str]) -> Result<String, LinkError> {
 /// # Errors
 /// No tracker can hold the pair, or the tracker refuses the write.
 pub fn link(runner: &dyn Runner, waits: End<'_>, on: End<'_>) -> Result<(), LinkError> {
-    if is_jira_key(waits.key) && is_jira_key(on.key) {
+    if is_key(waits.key) && is_key(on.key) {
         // jira-cli takes the inward issue first, which is the one that blocks
         return call(
             runner,
