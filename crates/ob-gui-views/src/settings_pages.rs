@@ -3,6 +3,9 @@
 
 use crate::settings_buttons::BUTTON_LAYOUT;
 
+/// The key that lists the mods switched off.
+pub(crate) const MODS_OFF: &str = "mods-off";
+
 /// The left nav's groups, in order.
 pub const SETTINGS_GROUPS: [&str; 3] = ["How work gets done", "Checks and safety", "The app"];
 
@@ -41,6 +44,8 @@ pub enum Control {
     States,
     /// The configured buttons, each on or off and in order, under a preview of the header.
     Buttons,
+    /// The Claude Code mods, each on or off.
+    Mods,
     /// A hook's on and off switch, under the command `command` holds, which is read-only.
     Hook {
         command: &'static str,
@@ -525,8 +530,15 @@ const TOP_BUTTONS: &[Setting] = &[row(
     Control::Buttons,
 )];
 
+const MODS: &[Setting] = &[row(
+    MODS_OFF,
+    "Mods",
+    "A change applies at the next start or resume. What a mod draws shows only in the Claude Code view; its hooks run in both views.",
+    Control::Mods,
+)];
+
 /// In nav order within each group.
-pub const SETTINGS_PAGES: [Page; 21] = [
+pub const SETTINGS_PAGES: [Page; 22] = [
     page(
         "lifecycle",
         0,
@@ -556,6 +568,13 @@ pub const SETTINGS_PAGES: [Page; 21] = [
         "Top buttons",
         "Buttons at the top of every workspace, in this order.",
         TOP_BUTTONS,
+    ),
+    page(
+        "mods",
+        0,
+        "Mods",
+        "Claude Code mods each workspace loads.",
+        MODS,
     ),
     Page {
         id: "hooks",

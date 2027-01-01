@@ -40,6 +40,7 @@ pub(crate) fn view(program: &OsStr, root: &Path) -> Result<Value, String> {
         file: read.file,
         settings: read.settings,
         repos: read.repos,
+        mods: crate::mods_view::rows(root, &meta_dir(root)),
         ..repos
     };
 

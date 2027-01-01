@@ -68,6 +68,23 @@ fn set_refuses_an_unknown_key_and_leaves_the_file() -> Res {
 }
 
 #[test]
+fn an_agent_cannot_switch_a_mod_off() -> Res {
+    let dir = temp_dir()?;
+
+    ob(dir.path())?
+        .env("CLAUDECODE", "1")
+        .env("OVERBRIDGE_NAME", "w1")
+        .args(["config", "set", "mods-off", "[compact-work]"])
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains("for the user"));
+
+    assert!(!dir.path().join("config.yml").exists());
+
+    Ok(())
+}
+
+#[test]
 fn set_is_refused_in_an_agent_session_inside_a_workspace() -> Res {
     let dir = temp_dir()?;
     let file = dir.path().join("config.yml");

@@ -55,6 +55,7 @@ mod main_ci;
 pub mod menu_run;
 mod meter;
 mod milestone_log;
+mod mods_view;
 mod pane_run;
 mod perf_run;
 mod perf_thresholds;

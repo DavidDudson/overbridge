@@ -17,6 +17,8 @@ struct Look<'look> {
     source: String,
     loaded: &'look [String],
     not_loaded: &'look str,
+    /// The sources `mods-off` switches off.
+    off: &'look [String],
 }
 
 /// Validates the mod: one that fails `claude plugin validate` does not load.
@@ -25,9 +27,12 @@ fn row(deps: &Deps<'_>, found: &Mod, look: &Look<'_>) -> String {
         &["claude", "plugin", "validate", &found.dir.to_string_lossy()],
         None,
     );
+    let source = format!("./{}", found.folder);
     let state = if !validation.ok {
         format!("invalid: {}", first_line(&validation))
-    } else if look.loaded.contains(&format!("./{}", found.folder)) {
+    } else if look.off.contains(&source) {
+        "valid, off: listed in mods-off".to_owned()
+    } else if look.loaded.contains(&source) {
         "valid".to_owned()
     } else {
         format!("valid, not loaded: {}", look.not_loaded)
@@ -65,6 +70,15 @@ fn sources(entries: &[Entry]) -> Vec<String> {
     entries.iter().map(|entry| entry.source.clone()).collect()
 }
 
+/// The sources of the entries `mods-off` names.
+fn switched_off(entries: &[Entry], off: &[String]) -> Vec<String> {
+    entries
+        .iter()
+        .filter(|entry| off.contains(&entry.name))
+        .map(|entry| entry.source.clone())
+        .collect()
+}
+
 pub(crate) fn bundled_entries(dir: &std::path::Path) -> Res<Vec<Entry>> {
     marketplace_entries(dir, REINSTALL_HINT)
 }
@@ -88,9 +102,14 @@ fn bundled_lines(deps: &Deps<'_>, user: &[Entry]) -> Vec<String> {
             ];
         }
     };
-    let off = !deps.bundled_enabled;
-    let loaded = if off { Vec::new() } else { sources(&shipped) };
-    let not_loaded = if off {
+    let disabled = !deps.bundled_enabled;
+    let loaded = if disabled {
+        Vec::new()
+    } else {
+        sources(&shipped)
+    };
+    let off = switched_off(&shipped, deps.off);
+    let not_loaded = if disabled {
         "bundled-mods is false in the root config.yml"
     } else {
         "this overbridge build's mods/.claude-plugin/marketplace.json does not list it"
@@ -124,6 +143,7 @@ fn bundled_lines(deps: &Deps<'_>, user: &[Entry]) -> Vec<String> {
                         source,
                         loaded: &loaded,
                         not_loaded,
+                        off: &off,
                     },
                 ),
             }
@@ -135,6 +155,7 @@ fn bundled_lines(deps: &Deps<'_>, user: &[Entry]) -> Vec<String> {
 pub(crate) fn lines(deps: &Deps<'_>) -> Res<Vec<String>> {
     let entries = marketplace_entries(deps.dir, REBUILD_HINT)?;
     let loaded = sources(&entries);
+    let off = switched_off(&entries, deps.off);
     let not_loaded = "'overbridge mods update' adds it unless another mod has its plugin name";
     let mut own: Vec<String> = list_mods(deps.dir)
         .iter()
@@ -143,6 +164,7 @@ pub(crate) fn lines(deps: &Deps<'_>) -> Res<Vec<String>> {
                 source: source_of(deps, found),
                 loaded: &loaded,
                 not_loaded,
+                off: &off,
             };
 
             row(deps, found, &look)

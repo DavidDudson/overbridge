@@ -13,6 +13,7 @@
 - **Comments you allow.** `comments.mode` under `repos.<name>`, `owners.<owner>` or `defaults` in the root `config.yml` rules agent comments on GitHub and Jira. `proposal` makes agents draft them in Proposals, and only your approval posts them. A PR with a waiting draft does not merge. `none` stops them. The default is `all`, and `proposal` from the next major release. Settings > Commenting edits it, globally and per repo.
 - **Local review where it matters.** Finished work waits for your review before it ships, except on repos where your GitHub role is ADMIN (owner). `agent.local-review` under `repos.<name>`, `owners.<owner>` or `defaults` in the root `config.yml`, or `watch.local-review` for every repo, overrides that.
 - **Top buttons in your order.** `button-layout` under `repos.<name>`, `owners.<owner>` or `defaults` in the root `config.yml` orders and hides the configured `buttons`, and Settings > Top buttons edits it.
+- **Mods off.** `mods-off` in the root `config.yml` lists Claude Code mods, installed or bundled, that no workspace loads from its next start or resume. Settings > Mods edits it; agents cannot.
 - **Settings the app saves.** `app-settings.json`, beside the root `config.yml`, takes the same keys except `owners`, and of `hooks` only `enabled`, so it never adds a command. `hooks.enabled.<hook>: false` switches a hook off; every hook is on by default. `config.yml` wins key by key, except that `repos.<name>` in the app file also beats that repo's `overbridge.yml` and the `defaults` and `owners` lines. Agents cannot write it, and `config check` validates it.
 - **A loop you approve.** The agent plans, you approve, it implements, reviews its own diff and opens the PR. The watch wakes it when CI fails, a conflict appears, a review bot comments or its stack parent merged under it. A wake resumes the last conversation unless it is both cold and large, then starts fresh (`watch.session`, default `auto` per wake type; `watch.auto-idle-minutes`, `watch.auto-context-tokens`); `watch.auto-sync` and `hooks.sync-conflict` settle what needs no agent. On repos you own, a ready PR merges by itself (`watch.automerge`).
 - **Auto-merge.** `agent.auto-merge: true` under `repos.<name>`, `owners.<owner>` or `defaults` in the root `config.yml` turns on GitHub auto-merge for every open PR you authored against the default branch of a registered repo, claimed or not, once it is not a draft and nothing is stacked on it. It needs the watch on and **Allow auto-merge** in the repo's GitHub settings; where that is off, the automation log says so. GitHub does the merging: overbridge never merges a PR for this setting. Off by default.
@@ -54,7 +55,6 @@ overbridge repo add app git@github.com:you/app.git
 overbridge up
 overbridge start app 12    # workspace gh-app-12 on issue 12
 ```
-
 ## Install
 
 You need Claude Code 2.1.139 or later, `git` and `gh` on your PATH, and a desktop to show the window.
