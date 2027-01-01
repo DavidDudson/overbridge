@@ -872,6 +872,7 @@ fn labels() -> Value {
             ("beta", "Add dark mode"),
             ("w1", "Speed up the search index"),
             ("w2", "Close the menu on escape"),
+            ("w9", "Retire the old export endpoint"),
         ] {
             set(named, ws, json!(title));
         }
