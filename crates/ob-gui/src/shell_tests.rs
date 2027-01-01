@@ -3711,6 +3711,72 @@ fn a_press_with_the_log_open_only_closes_it(cx: &mut TestAppContext) {
     assert_eq!(left, (false, Some("PR opened".to_owned())));
 }
 
+#[gpui::test]
+fn an_announcement_plays_out_and_the_resting_button_opens_the_log(cx: &mut TestAppContext) {
+    let (shell, cx) = requests_shell(cx);
+    let entry = r#"{"atMs":1,"kind":"opened","repo":"o/app","number":7,"title":"t","url":"https://example.test/7","ws":"ws2"}"#;
+    cx.update(|_, cx| cx.set_reduce_motion(true));
+    let read = |cx: &mut VisualTestContext, body: String| {
+        shell.update(cx, |shell, cx| {
+            shell.on_event(Event::Read(ViewKey::Milestones, Ok(body)), cx);
+            cx.notify();
+        });
+        cx.run_until_parked();
+    };
+    let wait = |cx: &mut VisualTestContext, millis: u16| {
+        cx.executor()
+            .advance_clock(Duration::from_millis(u64::from(millis)));
+        cx.run_until_parked();
+    };
+    let said = |cx: &mut VisualTestContext| {
+        shell.read_with(cx, |shell, _| shell.menus.milestones.news.text())
+    };
+
+    read(cx, r#"{"entries":[]}"#.to_owned());
+    read(cx, format!(r#"{{"entries":[{entry}]}}"#));
+    let first = said(cx);
+    wait(cx, motion::NEWS_WHAT_MS);
+    let second = said(cx);
+    wait(cx, motion::NEWS_WHICH_MS);
+    let rested = said(cx);
+    let bounds = cx.debug_bounds("title-milestones").expect("the button");
+    cx.simulate_mouse_move(bounds.center(), None, gpui::Modifiers::default());
+    cx.simulate_click(bounds.center(), gpui::Modifiers::default());
+
+    assert_eq!(
+        (first, second, rested),
+        (Some("PR opened".to_owned()), Some("app#7".to_owned()), None)
+    );
+    assert!(shell.read_with(cx, |shell, _| shell.menus.milestones.open));
+}
+
+#[gpui::test]
+fn a_press_on_an_announcement_opens_its_workspace(cx: &mut TestAppContext) {
+    let (shell, cx) = requests_shell(cx);
+    let entry = r#"{"atMs":1,"kind":"opened","repo":"o/app","number":7,"title":"t","url":"https://example.test/7","ws":"ws2"}"#;
+    cx.update(|_, cx| cx.set_reduce_motion(true));
+    for body in [
+        r#"{"entries":[]}"#.to_owned(),
+        format!(r#"{{"entries":[{entry}]}}"#),
+    ] {
+        shell.update(cx, |shell, cx| {
+            shell.on_event(Event::Read(ViewKey::Milestones, Ok(body)), cx);
+            cx.notify();
+        });
+        cx.run_until_parked();
+    }
+
+    let bounds = cx.debug_bounds("title-milestones").expect("the button");
+    cx.simulate_mouse_move(bounds.center(), None, gpui::Modifiers::default());
+    cx.simulate_click(bounds.center(), gpui::Modifiers::default());
+    cx.run_until_parked();
+
+    let focused = shell.read_with(cx, |shell, _| {
+        shell.controller.panel_workspace().map(str::to_owned)
+    });
+    assert_eq!(focused.as_deref(), Some("ws2"));
+}
+
 fn requests_shell(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext) {
     let theme = Theme::darcula();
     cx.update(|cx| kit::init(&theme, cx));
