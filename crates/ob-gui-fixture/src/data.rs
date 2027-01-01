@@ -863,6 +863,23 @@ fn reply(body: &Value) -> Reply {
 const MILESTONE_NEWEST_MS: u64 = 1_798_560_000_000;
 
 /// The milestone log, at constant times.
+/// The titles of the workspaces the Perf and Audit fixtures name.
+fn labels() -> Value {
+    let mut labels = load(LABELS);
+    if let Some(named) = labels.pointer_mut("/labels") {
+        for (ws, title) in [
+            ("alpha", "Fix the login redirect"),
+            ("beta", "Add dark mode"),
+            ("w1", "Speed up the search index"),
+            ("w2", "Close the menu on escape"),
+        ] {
+            set(named, ws, json!(title));
+        }
+    }
+
+    labels
+}
+
 fn milestones() -> Value {
     let entry = |minutes: u64,
                  kind: &str,
@@ -914,7 +931,7 @@ fn serve(views: &Views) -> Table {
     }
     put("/view/perf/checks".to_owned(), &load(CHECK_QUEUE));
     put("/view/requests".to_owned(), &views.requests);
-    put("/view/labels".to_owned(), &load(LABELS));
+    put("/view/labels".to_owned(), &labels());
     put("/view/proposals".to_owned(), &views.proposals);
     put(ARMADAS_PATH.to_owned(), &views.armadas);
     put("/view/milestones".to_owned(), &milestones());

@@ -1193,6 +1193,23 @@ mod tests {
     }
 
     #[test]
+    fn the_card_names_its_workspace_by_title_and_name() {
+        let mut pane = pane_with(vec![row("abcdef123456", "d1")], false);
+
+        pane.set_labels(Labels {
+            labels: [("ws1".to_owned(), "Add dark mode".to_owned())].into(),
+        });
+
+        assert!(
+            texts(&pane)
+                .iter()
+                .any(|line| line.contains("Add dark mode (ws1)")),
+            "{:?}",
+            texts(&pane)
+        );
+    }
+
+    #[test]
     fn a_decision_is_a_call_only_after_pick_choice_and_confirm() {
         let mut pane = pane_with(vec![row("abcdef123456", "d1")], false);
 

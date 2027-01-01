@@ -318,6 +318,21 @@ mod tests {
     }
 
     #[test]
+    fn a_filter_keeps_the_titles() {
+        let mut pane = AuditPane::default();
+        pane.set_labels(Labels {
+            labels: [("w1".to_owned(), "Add dark mode".to_owned())].into(),
+        });
+
+        pane.set_workspace(Some("w1"));
+
+        assert_eq!(
+            (pane.label("w1"), pane.label("w2")),
+            ("Add dark mode", "w2")
+        );
+    }
+
+    #[test]
     fn a_filter_names_itself_in_the_path_and_drops_the_rows() {
         let pages = Pages(RefCell::new(vec![(&["a"], None)]));
         let mut pane = AuditPane::default();

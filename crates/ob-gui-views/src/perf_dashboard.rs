@@ -960,6 +960,25 @@ mod tests {
     }
 
     #[test]
+    fn a_titled_workspace_is_listed_by_its_title_with_its_name_on_hover() {
+        let labels = Labels {
+            labels: [("alpha".to_owned(), "Add dark mode".to_owned())].into(),
+        };
+        let perf = serde_json::from_str(FULL).unwrap_or_else(|error| panic!("{error}"));
+
+        let named = dashboard(&perf, &labels)
+            .sections
+            .into_iter()
+            .flat_map(|section| section.items)
+            .find(|item| item.hover.as_deref() == Some("alpha"));
+
+        assert_eq!(
+            named.map(|item| item.name),
+            Some("Add dark mode".to_owned())
+        );
+    }
+
+    #[test]
     fn recorded_totals_get_a_section_that_opens_them_by_workspace() {
         let mut perf: serde_json::Value = serde_json::from_str(FULL).expect("json");
         perf["costTotals"] = serde_json::from_str(r#"{"total":{"ciUsd":0.5,"tokenUsd":3.0,"usd":3.5,"ciMs":60000,"agentMs":120000,"ms":180000},"rows":[{"ws":"a","cost":{"tokenUsd":3.0,"usd":3.0,"costPartial":true}}]}"#).expect("json");
