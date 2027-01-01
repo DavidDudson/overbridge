@@ -38,8 +38,8 @@ use crate::work_picks::{self, Looping, Picks};
 use crate::work_start::{PickKey, Starts};
 use crate::work_table::{self, DEFAULT_SORT, WorkLine, WorkTable};
 use crate::worklist::{
-    Chip, ChipState, Query, Row, blocked, chip_states, in_project, projects_of, row_key,
-    selected_after, ticket_rows,
+    Chip, ChipState, Query, Row, blocked, chip_states, in_project, projects_of, row_identity,
+    row_key, selected_after, ticket_rows,
 };
 
 /// What the Work screen shows.
@@ -113,6 +113,13 @@ enum Level {
     #[default]
     Tasks,
     Epics,
+}
+
+/// Nothing to say while a failure says why there is no list.
+fn loading_line(above: &[ViewLine]) -> Option<ViewLine> {
+    above
+        .is_empty()
+        .then(|| ViewLine::plain("Loading tickets…", Token::InkMuted))
 }
 
 #[derive(Debug)]
@@ -837,7 +844,7 @@ impl WorklistPane {
         let found = self.slot.model().and_then(|list| {
             self.shown(list)
                 .iter()
-                .position(|row| work_kanban::card_key(row.work) == key)
+                .position(|row| row_identity(row.work) == key)
         });
         if let Some(index) = found {
             self.select(index);
@@ -1019,7 +1026,7 @@ impl WorklistPane {
 
         self.shown(list)
             .get(self.cursor)
-            .map(|row| row_key(row.work).to_owned())
+            .map(|row| row_identity(row.work))
     }
 
     fn reselect(&mut self, key: Option<&str>) {
@@ -1074,22 +1081,11 @@ impl WorklistPane {
     #[must_use]
     pub fn table(&self) -> WorkTable {
         let mut table = WorkTable {
-            above: self
-                .slot
-                .error()
-                .into_iter()
-                .chain(self.refused.as_deref())
-                .map(error_line)
-                .chain(self.starts.lines())
-                .collect(),
+            above: self.fault_lines(),
             ..WorkTable::default()
         };
         let Some(list) = self.slot.model() else {
-            if table.above.is_empty() {
-                table
-                    .below
-                    .push(ViewLine::plain("Loading tickets…", Token::InkMuted));
-            }
+            table.below.extend(loading_line(&table.above));
             return table;
         };
         table.above.extend(self.read_lines(list));
@@ -1111,6 +1107,17 @@ impl WorklistPane {
         table.below.extend(self.end_lines(list, empty));
 
         table
+    }
+
+    /// What failed or was refused, then the starts under way.
+    fn fault_lines(&self) -> Vec<ViewLine> {
+        self.slot
+            .error()
+            .into_iter()
+            .chain(self.refused.as_deref())
+            .map(error_line)
+            .chain(self.starts.lines())
+            .collect()
     }
 
     /// How old the read is, then the config keys.
@@ -1139,15 +1146,23 @@ impl WorklistPane {
 
     #[must_use]
     pub fn kanban(&self) -> KanbanBoard {
-        let table = self.table();
-        let columns = self.slot.model().map_or_else(Vec::new, |list| {
-            work_kanban::columns(&self.shown(list), self.cursor)
-        });
+        let mut above = self.fault_lines();
+        let Some(list) = self.slot.model() else {
+            let below = loading_line(&above).into_iter().collect();
+
+            return KanbanBoard {
+                columns: Vec::new(),
+                above,
+                below,
+            };
+        };
+        above.extend(self.read_lines(list));
+        let shown = self.shown(list);
 
         KanbanBoard {
-            columns,
-            above: table.above,
-            below: table.below,
+            columns: work_kanban::columns(&shown, self.cursor),
+            above,
+            below: self.end_lines(list, shown.is_empty()).collect(),
         }
     }
 
@@ -2338,6 +2353,13 @@ mod tests {
             seen,
             [(None, false, false), (Some("No status"), true, true)]
         );
+
+        let at = |pane: &WorklistPane| pane.detail().map(|detail| detail.key);
+        pane.set_needs_you(BTreeSet::new());
+        assert_eq!(at(&pane), Some("lib#5".to_owned()));
+        let reread = model.to_string().replace(r#""at":0"#, r#""at":1"#);
+        pane.refresh(&served(&reread));
+        assert_eq!(at(&pane), Some("lib#5".to_owned()));
     }
 
     fn by_epic_model() -> String {
@@ -2389,11 +2411,12 @@ mod tests {
         ]));
         pane.toggle(Chip::NeedsYou);
         press(&mut pane, &["j"]);
-        let url = pane.selected_key();
+        let picked = pane.selected_key().expect("a row");
+        let (_, url) = picked.split_once('|').expect("repo then link");
 
-        pane.set_needs_you(BTreeSet::from([url.clone().expect("a row")]));
+        pane.set_needs_you(BTreeSet::from([url.to_owned()]));
 
-        assert_eq!(pane.selected_key(), url);
+        assert_eq!(pane.selected_key(), Some(picked));
     }
 
     #[rstest]
@@ -3770,9 +3793,10 @@ mod tests {
     fn jumping_to_another_ticket_drops_the_pending_repo_pick() {
         let mut pane = startable(&["app", "web"]);
         press(&mut pane, &["n"]);
-        let key = pane.selected_key().expect("a selection");
+        let picked = pane.selected_key().expect("a selection");
+        let (_, key) = picked.split_once('|').expect("repo then link");
 
-        pane.select_key(&key);
+        pane.select_key(key);
         press(&mut pane, &["1"]);
 
         assert_eq!(pane.take_call(), None);

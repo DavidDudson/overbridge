@@ -8,7 +8,7 @@ use ob_proto::gui::{WorkRow, WorkStatus, Worklist};
 use crate::lines::{Span, ViewLine};
 use crate::work_graph::priority_span;
 use crate::work_people::{owner_span, pr_span};
-use crate::worklist::{Row, blocked, row_key};
+use crate::worklist::{Row, blocked, row_identity};
 
 const NO_STATUS: &str = "No status";
 
@@ -42,11 +42,6 @@ pub struct KanbanBoard {
     pub columns: Vec<KanbanColumn>,
     pub above: Vec<ViewLine>,
     pub below: Vec<ViewLine>,
-}
-
-/// The repo and the link or id, so that tickets sharing either stay apart.
-pub(crate) fn card_key(work: &WorkRow) -> String {
-    format!("{}|{}", work.repo, row_key(work))
 }
 
 fn column_of(work: &WorkRow) -> String {
@@ -83,7 +78,7 @@ pub(crate) fn ordered<'model>(list: &Worklist, mut rows: Vec<Row<'model>>) -> Ve
 fn card(index: usize, work: &WorkRow, selected: bool) -> KanbanCard {
     KanbanCard {
         index,
-        key: card_key(work),
+        key: row_identity(work),
         id: work.id.clone(),
         repo: work.repo.clone(),
         title: work.title.clone(),
