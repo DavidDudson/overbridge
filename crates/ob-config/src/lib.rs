@@ -64,7 +64,7 @@ pub use providers::{ProviderOverrides, provider_overrides};
 pub use repo::{Options, validate_config};
 pub use risk::{
     AUTO_MERGE, AUTOMERGE, COMMENTS_MODE, LOCAL_REVIEW, LOOP_APPROVE, Overrides, PR_OPEN,
-    RISK_SETTINGS, RiskSetting, SHIP_PR, inherited, risk_setting, risk_word,
+    RISK_SETTINGS, RiskRow, RiskSetting, SHIP_PR, inherited, risk_rows, risk_setting, risk_word,
 };
 pub use root::{EFFORTS, RootLayers, root_layers_from};
 pub use schema::unknown_key_problem;

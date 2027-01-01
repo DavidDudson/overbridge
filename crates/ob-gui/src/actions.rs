@@ -179,6 +179,7 @@ impl Actions {
             action,
             Action::RepoAdd
                 | Action::SettingsSave
+                | Action::Override
                 | Action::ProposalDecide
                 | Action::ProposalApply
                 | Action::ProposalReject

@@ -27,6 +27,7 @@ use std::time::Instant;
 use super::{APP_LIMIT, Cover, REMOVAL_LIMIT, Shell, key_of, merge_actions, more_host};
 use super::{
     artifacts_host, browser_host, content_host, popover_glue, proposals_side, requests_side,
+    risk_host,
 };
 
 /// What the PR header keeps in the window.
@@ -34,6 +35,7 @@ use super::{
 pub(super) struct HeaderHost {
     pub(super) apps: AppsMenu,
     pub(super) merges: Merges,
+    pub(super) risk: risk_host::RiskMenu,
 }
 
 pub(super) fn header(this: &Shell) -> Header {
@@ -601,10 +603,20 @@ pub(super) fn header_bar(this: &Shell, cx: &Context<'_, Shell>) -> Option<AnyEle
     Some(pr_header_view::header(
         &header,
         bar,
-        artifacts_host::button(this, cx),
+        tools(this, workspace, &header, cx),
         &this.launched.theme,
         &on_press,
     ))
+}
+
+fn tools(this: &Shell, ws: &str, header: &Header, cx: &Context<'_, Shell>) -> Vec<AnyElement> {
+    [
+        risk_host::button(this, ws, &header.risk, cx),
+        artifacts_host::button(this, cx),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
 /// Escape closes a popover, then a menu or panel of the header.

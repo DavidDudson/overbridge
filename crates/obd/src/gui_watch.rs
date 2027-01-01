@@ -266,7 +266,10 @@ fn view_keys(dir: &str, name: &str) -> Vec<String> {
 
 fn keys_in(meta: &Path, dir: &str, name: &str) -> Vec<String> {
     let mut keys = keys_for_change(dir, name);
-    if dir.is_empty() && name == "state.json" {
+    // the header's risk menu shows what the root config gives each workspace
+    let config_moved =
+        dir == ROOT_DIR && matches!(name, ob_config::ROOT_CONFIG_FILE | "app-settings.json");
+    if (dir.is_empty() && name == "state.json") || config_moved {
         keys.extend(agent_views(meta));
     }
     if dir == "agent"
@@ -884,6 +887,8 @@ mod tests {
         let state = keys_in(dir.path(), "", "state.json");
         assert!(state.contains(&"top:ws1".to_owned()), "{state:?}");
         assert!(state.contains(&"tasks:ws1".to_owned()), "{state:?}");
+        let config = keys_in(dir.path(), "..", "config.yml");
+        assert!(config.contains(&"top:ws1".to_owned()), "{config:?}");
     }
 
     #[test]

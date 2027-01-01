@@ -27,7 +27,8 @@ pub use ci::{
 pub use fuzzy::Query;
 pub use geometry::{Axis, Direction, PaneId, Rect};
 pub use header::{
-    Header, HeaderCard, HeaderChecks, HeaderLayer, HeaderPr, HeaderRepo, PrState, Reviewer,
+    Header, HeaderCard, HeaderChecks, HeaderLayer, HeaderPr, HeaderRepo, HeaderRisk, PrState,
+    Reviewer,
 };
 pub use highlight::Colour;
 pub use hold::{HoldFace, HoldKind, HoldWait};

@@ -1194,10 +1194,11 @@ fn the_cache_views_are_built_from_the_files_the_panes_read() -> Res {
     )?;
     put(meta, "prlist-prs.json", &input("gui-prs.full.json")?)?;
 
-    assert_eq!(
-        plain(get(meta, "top/ws1").map_err(|err| err.to_string())?),
-        model("gui-top.full.json")?
-    );
+    let mut top = plain(get(meta, "top/ws1").map_err(|err| err.to_string())?);
+    // the rows come from the config, not the cache
+    let risk = top.as_object_mut().and_then(|top| top.shift_remove("risk"));
+    assert!(risk.is_some_and(|rows| rows[0]["key"] == "watch.automerge"));
+    assert_eq!(top, model("gui-top.full.json")?);
     assert_eq!(
         get(meta, "worklist").map_err(|err| err.to_string())?,
         model("gui-worklist.full.json")?
@@ -1235,9 +1236,12 @@ fn a_cache_that_does_not_read_is_an_empty_view_and_a_bad_row_is_dropped() -> Res
         ("silenced".to_owned(), json!(false)),
     ]);
 
+    let mut top = plain(get(meta, "top/ws1").map_err(|err| err.to_string())?);
+    top.as_object_mut().and_then(|top| top.shift_remove("risk"));
+
     assert_eq!(
         (
-            plain(get(meta, "top/ws1").map_err(|err| err.to_string())?),
+            top,
             get(meta, "worklist").map_err(|err| err.to_string())?,
             get(meta, "prs/reviews").map_err(|err| err.to_string())?,
             get(meta, "prs/other").map_err(|err| err.to_string()),

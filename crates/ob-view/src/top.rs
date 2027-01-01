@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use ob_proto::gui::{ButtonSide, StateCard, Top, TopButton, TopLink};
+use ob_proto::gui::{ButtonSide, StateCard, Top, TopButton, TopLink, TopRisk};
 use ob_state::Headline;
 use serde::Deserialize;
 use serde_json::Value;
@@ -49,12 +49,19 @@ pub struct Input {
     pub cache: Cache,
     #[serde(default)]
     pub state: Option<StateCard>,
+    #[serde(default)]
+    pub risk: Vec<TopRisk>,
 }
 
 /// Links, then buttons in the order the cache lists them.
 #[must_use]
 pub fn top(input: Input) -> Top {
-    let Input { ws, cache, state } = input;
+    let Input {
+        ws,
+        cache,
+        state,
+        risk,
+    } = input;
 
     let (title, item) = named(
         &ws,
@@ -84,5 +91,6 @@ pub fn top(input: Input) -> Top {
             .collect(),
         message: cache.message,
         state,
+        risk,
     }
 }

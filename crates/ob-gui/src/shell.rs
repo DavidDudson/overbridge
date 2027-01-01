@@ -262,6 +262,8 @@ mod review_brief;
 mod review_sidebar;
 #[path = "reviews_host.rs"]
 mod reviews_host;
+#[path = "risk_host.rs"]
+mod risk_host;
 #[path = "screensaver_host.rs"]
 mod screensaver_host;
 #[path = "sdk_jump.rs"]

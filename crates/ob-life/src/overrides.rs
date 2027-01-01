@@ -2,7 +2,7 @@
 //! one, and every attempt is written to the workspace's history.
 
 use ob_cli::Env;
-use ob_config::{Overrides, RISK_SETTINGS, RiskSetting, inherited, risk_setting, risk_word};
+use ob_config::{Overrides, RISK_SETTINGS, RiskSetting, risk_rows, risk_setting, risk_word};
 use ob_work::Audit;
 use serde_json::{Map, Value};
 
@@ -173,17 +173,18 @@ fn list(env: &Env, ws: &str, io: &mut Io<'_>) -> Result<(), Failure> {
         .and_then(Value::as_object)
         .map_or_else(Overrides::default, Overrides::new);
 
-    for setting in RISK_SETTINGS {
-        let (word, source) = overrides.get(setting.key).map_or_else(
-            || {
-                let word = inherited(&env.root, ws, &repos, setting, env.vocabulary);
+    for row in risk_rows(&env.root, ws, &repos, &overrides, env.vocabulary) {
+        let source = if row.overridden {
+            "override"
+        } else {
+            "inherited"
+        };
 
-                (word.unwrap_or_else(|| "unknown".to_owned()), "inherited")
-            },
-            |value| (risk_word(value), "override"),
-        );
-
-        drop(writeln!(io.out, "{}\t{word}\t{source}", setting.key));
+        drop(writeln!(
+            io.out,
+            "{}\t{}\t{source}",
+            row.setting.key, row.value
+        ));
     }
 
     Ok(())
