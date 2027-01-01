@@ -111,7 +111,8 @@ pub(crate) fn check(input: &hook::Input, scope: &Scope<'_>) -> Verdict {
         // a background loop that exits when ready is the replacement the reasons name
         .or_else(|| (!background && shell_waits_in_loop(command)).then_some(SLEEP_LOOP_REASON))
         .or_else(|| {
-            (!background && !bounded && shell_only_watches(command)).then_some(WATCH_REASON)
+            (!background && !bounded && shell_only_watches(command, scope.vocabulary))
+                .then_some(WATCH_REASON)
         })
         .map_or_else(
             || advised(&advice),
