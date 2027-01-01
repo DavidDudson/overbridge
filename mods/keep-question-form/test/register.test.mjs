@@ -27,9 +27,10 @@ for (const [name, ran] of [
   ['dismissed', { isError: true }],
   ['refused', { deny: 'not now' }],
   ['thrown', undefined],
-  ['timed out', { result: { answers: {} } }],
+  ['empty', { result: { answers: {} } }],
+  ['partly answered, timed out', { result: { answers: { 'Red or blue?': 'Red' }, afkTimeoutMs: 60000 } }],
 ]) {
   test(`reports a ${name} question as unanswered`, () => {
-    assert.match(report(questions, ran), /^overbridge-question-unanswered: /)
+    assert.match(report(questions, ran, 'toolu_plugin_1'), /^overbridge-question-unanswered toolu_plugin_1: /)
   })
 }

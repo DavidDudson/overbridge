@@ -110,8 +110,9 @@ fn answers(input: &Value) -> Vec<Value> {
         .collect()
 }
 
-/// Record every question still open as unanswered, and return the latest one's questions (empty when wording is not kept).
-pub(crate) fn close_open(ask: &Ask<'_>) -> std::io::Result<Option<Vec<Value>>> {
+/// Record open held questions as unanswered, all of them or only `call`, and return their questions (empty when wording is not
+/// kept). Other open rows are left alone: older sessions leave many that were settled long ago.
+pub(crate) fn close_open(ask: &Ask<'_>, call: Option<&str>) -> std::io::Result<Option<Vec<Value>>> {
     let path = ask.meta.join("asks").join(format!("{}.jsonl", ask.ws));
     let text = match std::fs::read_to_string(path) {
         Err(fault) if fault.kind() == std::io::ErrorKind::NotFound => return Ok(None),
@@ -129,7 +130,13 @@ pub(crate) fn close_open(ask: &Ask<'_>) -> std::io::Result<Option<Vec<Value>>> {
     let open: Vec<&Value> = rows
         .iter()
         .filter(|row| str_field(row, "event") == Some("asked"))
-        .filter(|row| str_field(row, "id").is_some_and(|id| !ended.contains(id)))
+        .filter(|row| {
+            str_field(row, "id").is_some_and(|id| {
+                unanswered::held_call(id)
+                    && !ended.contains(id)
+                    && call.is_none_or(|only| only == id)
+            })
+        })
         .collect();
 
     open.iter().try_for_each(|row| {
@@ -138,11 +145,12 @@ pub(crate) fn close_open(ask: &Ask<'_>) -> std::io::Result<Option<Vec<Value>>> {
         append_private(&ask.meta.join("asks"), ask.ws, &closed)
     })?;
 
-    Ok(open.last().map(|row| {
-        row.get("questions")
-            .and_then(Value::as_array)
+    Ok((!open.is_empty()).then(|| {
+        open.iter()
+            .filter_map(|row| row.get("questions").and_then(Value::as_array))
+            .flatten()
             .cloned()
-            .unwrap_or_default()
+            .collect()
     }))
 }
 
@@ -153,9 +161,17 @@ pub(crate) fn record(ask: &Ask<'_>, event: &str, input: &Value) -> std::io::Resu
         return Ok(());
     }
 
+    let id = str_field(input, "tool_use_id").unwrap_or("");
+    // a held dialog has no way to be declined: closing it leaves the question unanswered
+    let held = unanswered::held_call(id);
+    let answered = input
+        .pointer("/tool_response/answers")
+        .and_then(Value::as_object)
+        .is_some_and(|all| !all.is_empty());
     let kind = match event {
         "PreToolUse" => "asked",
-        "PostToolUse" if unanswered::timed_out(event, input) => "unanswered",
+        "PostToolUse" if unanswered::timed_out(event, input) || (held && !answered) => "unanswered",
+        "PostToolUseFailure" if held => "unanswered",
         "PostToolUse" => "answered",
         "PostToolUseFailure" => "declined",
         "Refused" => "refused",
@@ -165,10 +181,7 @@ pub(crate) fn record(ask: &Ask<'_>, event: &str, input: &Value) -> std::io::Resu
 
     row.insert("at".into(), ask.at.into());
     row.insert("event".into(), kind.into());
-    row.insert(
-        "id".into(),
-        str_field(input, "tool_use_id").unwrap_or("").into(),
-    );
+    row.insert("id".into(), id.into());
 
     if kind == "asked" {
         row.insert("count".into(), questions(input).len().into());

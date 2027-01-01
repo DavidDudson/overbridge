@@ -8,9 +8,12 @@ export const HELD =
   'The question is on screen and stays open; the answer arrives later as a prompt. End your turn and do not assume an answer.'
 
 export const register = on => {
+  // once a dialog cannot be shown, questions run in their script again
+  let broken = false
+
   on('tool.call', async ($, e, next) => {
     // a script's calls carry a repl_ id; a subagent cannot receive a prompt
-    if (e.tool !== 'AskUserQuestion' || e.agentId !== undefined || !String(e.tool_use_id ?? '').startsWith('repl_')) {
+    if (broken || e.tool !== 'AskUserQuestion' || e.agentId !== undefined || !String(e.tool_use_id ?? '').startsWith('repl_')) {
       return next(e)
     }
 
@@ -18,8 +21,18 @@ export const register = on => {
 
     // once this call returns, so the dialog belongs to no script
     setTimeout(() => {
-      // keep-question-form reports how it ended
-      Promise.resolve($.ui.ask(CARRIER + JSON.stringify(questions), { options: ['Answer', 'Skip'] })).catch(() => {})
+      Promise.resolve()
+        .then(() => $.ui.ask(CARRIER + JSON.stringify(questions), { options: ['Answer', 'Skip'] }))
+        .catch(error => {
+          // a dismissed dialog, which keep-question-form reports
+          if (String(error?.message).includes('no answer')) {
+            return
+          }
+          broken = true
+          return $.prompt.submit({
+            text: 'overbridge-question-unanswered: the question could not be shown. Ask it again.',
+          })
+        })
     }, 0)
 
     return { deny: HELD }

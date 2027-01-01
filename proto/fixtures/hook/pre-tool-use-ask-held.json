@@ -24,7 +24,7 @@
   "expect": {
     "files": {
       "agent/ws1.calls/toolu_plugin_1": "{\"agent\":\"\",\"tool\":\"AskUserQuestion\",\"action\":\"AskUserQuestion\",\"since\":<ms>}",
-      "agent/ws1.held": "",
+      "agent/ws1.held/toolu_plugin_1": "",
       "agent/ws1.json": "{\"state\":\"busy\",\"at\":<ms>,\"since\":<ms>,\"action\":\"AskUserQuestion\",\"actionSince\":<ms>}",
       "agent/ws1.unanswered": "",
       "asks/ws1.jsonl": "{\"at\":<ms>,\"event\":\"asked\",\"id\":\"toolu_plugin_1\",\"count\":1,\"questions\":[{\"header\":\"Colour\",\"question\":\"Red or blue?\",\"options\":[{\"label\":\"Red\",\"description\":\"r\"}]}]}\n",

@@ -584,8 +584,8 @@ fn report_background(meta: &Path, ws: &str, id: &str) {
     let _stored = ob_inbox::push_once(meta, ws, &once, &SystemPace);
 }
 
-/// A held question that closed unanswered is recorded as such. One open when a session starts went with the old session,
-/// so the new one is woken to ask it again.
+/// A held question that closed unanswered is recorded as such. Those open when a session starts went with the old session,
+/// so the new one is woken to ask them again.
 fn close_questions(call: &Hook<'_>) {
     let Hook {
         env,
@@ -597,8 +597,11 @@ fn close_questions(call: &Hook<'_>) {
     } = *call;
     let restarted =
         event == "SessionStart" && matches!(str_field(input, "source"), Some("startup" | "resume"));
+    let closed = unanswered::closed_unanswered(event, input)
+        .then(|| unanswered::closed_id(input))
+        .flatten();
 
-    if !restarted && !unanswered::closed_unanswered(event, input) {
+    if !restarted && closed.is_none() {
         return;
     }
 
@@ -608,16 +611,19 @@ fn close_questions(call: &Hook<'_>) {
         at: now,
         keep: env.human_text,
     };
-    let Ok(Some(questions)) = asks::close_open(&ask) else {
+    let Ok(Some(questions)) = asks::close_open(&ask, closed) else {
         return;
     };
 
     if restarted {
         drop(ob_guard::unanswered::set(meta, ws));
 
+        let wording = match questions.as_slice() {
+            [] => "its wording was not stored, so take it from your transcript".to_owned(),
+            _ => Value::from(questions).to_string(),
+        };
         let body = format!(
-            "A question was open when your last session ended, and the user has not answered it. Ask it again with AskUserQuestion before anything that depends on it: {}",
-            Value::from(questions)
+            "A question was open when your last session ended, and the user has not answered it. Ask it again with AskUserQuestion before anything that depends on it: {wording}"
         );
         let _sent = ob_inbox::push(meta, ws, Notice::Info, &body, &SystemPace);
     }

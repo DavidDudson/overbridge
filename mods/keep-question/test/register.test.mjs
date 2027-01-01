@@ -22,6 +22,21 @@ test("holds a script's question outside the script", async () => {
   assert.equal(CARRIER, FORM_CARRIER)
 })
 
+test('a dialog that cannot be shown is reported, and later questions run in their script', async () => {
+  const run = hook()
+  const sent = []
+  const $ = {
+    ui: { ask: async () => Promise.reject(new Error('unsupported')) },
+    prompt: { submit: ({ text }) => sent.push(text) },
+  }
+
+  await run($, call(), () => assert.fail('ran in the script'))
+  await new Promise(done => setTimeout(done, 0))
+
+  assert.match(sent.join(), /^overbridge-question-unanswered: /)
+  assert.equal(await run($, call(), () => 'ran'), 'ran')
+})
+
 for (const [name, extra] of [
   ['a direct call', { tool_use_id: 'toolu_1' }],
   ["a subagent's call", { agentId: 'a1' }],
