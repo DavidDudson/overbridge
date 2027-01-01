@@ -18,7 +18,7 @@ use ob_gui_views::{FetchError, PlanApprovals, ViewKey, artifact_link_call};
 use ob_proto::gui::{ArtifactCategory, ArtifactKind, ArtifactLine, ArtifactRow};
 
 use super::popout_host::{self, Panel};
-use super::{Cover, PAD, Shell, header_row, split_view, view_mode_host};
+use super::{Cover, Overlay, PAD, Shell, header_row, split_view, view_mode_host};
 use crate::artifact_comments::Comments;
 use crate::artifacts::Model;
 use crate::click_log::Press as _;
@@ -168,6 +168,7 @@ pub(super) fn toggle(
     shell.artifacts.model.set_plans_only(next == Content::Plan);
     shell.diff.column.reveal(side);
     shell.diff.column.blur();
+    popout_host::sync(shell, cx);
     shell.save_layout(cx);
     if next == content {
         window.focus(&shell.focus, cx);
@@ -188,6 +189,9 @@ pub(super) fn chord(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_,
 pub(super) fn show_plan(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
     shell.layers.cover = Cover::None;
     shell.diff.column.enlarged = None;
+    if shell.open_tab().is_some() {
+        shell.layers.overlay = Overlay::None;
+    }
     let ws = shell.controller.workspaces().focused();
     if ws.is_some_and(|ws| !showing(shell, ws, Content::Plan)) {
         toggle(shell, Content::Plan, window, cx);

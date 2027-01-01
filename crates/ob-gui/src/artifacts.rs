@@ -273,16 +273,17 @@ impl Model {
         }
     }
 
-    /// The waiting plan, else the newest one, a plan-mode document before any other.
+    /// The waiting plan, else the newest one, a plan-mode document winning a tie.
     fn current_plan(&self) -> Option<Id> {
         let of_plan_mode = |row: &ArtifactRow| row.source == "plan mode";
 
         self.waiting_plan().or_else(|| {
             self.listed()
                 .max_by(|one, other| {
-                    of_plan_mode(one)
-                        .cmp(&of_plan_mode(other))
-                        .then(one.at.get().total_cmp(&other.at.get()))
+                    one.at
+                        .get()
+                        .total_cmp(&other.at.get())
+                        .then(of_plan_mode(one).cmp(&of_plan_mode(other)))
                 })
                 .map(id_of)
         })
@@ -443,6 +444,19 @@ mod tests {
             (shown, model.row().map(|row| row.id.as_str())),
             (vec!["doc"], Some("doc"))
         );
+    }
+
+    #[test]
+    fn with_nothing_waiting_a_newer_plan_beats_an_older_plan_mode_document() {
+        let mut model = Model::default();
+        model.focus(Some("w1"));
+        let rows =
+            list(&[("w1", "old", 1), ("w1", "new", 2)]).replacen("\"tmp\"", "\"plan mode\"", 1);
+        model.apply(&of("w1"), Ok(&rows));
+
+        model.set_plans_only(true);
+
+        assert_eq!(model.row().map(|row| row.id.as_str()), Some("new"));
     }
 
     #[test]
