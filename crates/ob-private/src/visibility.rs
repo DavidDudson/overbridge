@@ -88,7 +88,7 @@ pub fn ask_github(slug: &str) -> Option<Visibility> {
     ask("gh", &["api", path.as_str(), "--jq", ".visibility"])
 }
 
-/// Runs `program` itself: `ob-gh`'s runner brings an HTTP stack the hooks must not link.
+/// Runs `program` itself: `ob-provider-github-run`'s runner brings an HTTP stack the hooks must not link.
 fn ask(program: &str, args: &[&str]) -> Option<Visibility> {
     let done = ob_spawn::capture(Command::new(program).args(args), LIMIT).ok()?;
 

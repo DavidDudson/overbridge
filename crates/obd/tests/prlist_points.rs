@@ -22,7 +22,7 @@ fn the_cost_model_prices_the_recorded_queries() -> Result<(), points::Failure> {
         .map(|count| points::query_cost(review, *count))
         .collect::<Result<Vec<u64>, _>>()?;
     assert_eq!(
-        points::query_cost(ob_gh::PROBE_QUERY, 0)?,
+        points::query_cost(ob_provider_github_run::PROBE_QUERY, 0)?,
         1,
         "the probe costs one point"
     );

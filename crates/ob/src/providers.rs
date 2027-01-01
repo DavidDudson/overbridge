@@ -45,7 +45,7 @@ pub const BOTS: Bots = Bots(&[
 pub const PLANNERS: &[Planner] = &[ob_provider_nx_run::PLANNER, ob_provider_rust_run::PLANNER];
 
 /// The forge port.
-pub const FORGE: Forge = ob_gh::FORGE;
+pub const FORGE: Forge = ob_provider_github_run::FORGE;
 
 pub const CI: CiProvider = ob_provider_github_actions_run::CI;
 

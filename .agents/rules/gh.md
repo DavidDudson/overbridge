@@ -6,12 +6,12 @@ paths:
   - "crates/ob-guard/src/gh_direct.rs"
   - "crates/ob-work/src/pr_act.rs"
   - "crates/ob-work/src/gh.rs"
-  - "crates/ob-gh/**"
+  - "crates/ob-provider-github-run/**"
   - "crates/ob-ghcli/**"
   - "crates/ob-forge/**"
   - "crates/ob-work/src/pr_context.rs"
   - "crates/ob-work/src/pr_status.rs"
-  - "crates/ob-gh/src/context.rs"
+  - "crates/ob-provider-github-run/src/context.rs"
   - "crates/ob-meter/src/gh.rs"
   - "crates/ob-refresh/src/*refresh.rs"
   - "crates/ob-refresh/src/worklist_board.rs"
@@ -27,9 +27,9 @@ paths:
   - "crates/obd/src/watch_run.rs"
 ---
 
-- Engine crates read the forge through the `ob_forge::Forge` port their caller passes (`providers::FORGE` in `crates/ob`). Declare the wire, reply and context types it answers in `ob-forge`, fill it in `ob-gh` `port.rs` (each call owns its runtime), and keep request checks and handlers in `ob-gh`. Tests pass a fake, or `ob_gh::FORGE` with `ob-gh` as a dev-dependency.
+- Engine crates read the forge through the `ob_forge::Forge` port their caller passes (`providers::FORGE` in `crates/ob`). Declare the wire, reply and context types it answers in `ob-forge`, fill it in `ob-provider-github-run` `port.rs` (each call owns its runtime), and keep request checks and handlers in `ob-provider-github-run`. Tests pass a fake, or `ob_provider_github_run::FORGE` with `ob-provider-github-run` as a dev-dependency.
 - Outside `ob-ghcli`, spawn `gh` through `ob_ghcli::GhProcess`, never `Command::new("gh")`: it meters and time-limits each call. A generic runner that is passed `gh` as a program name reports it to `ob_meter::gh::spawned`.
-- Declare the pull request, issue, check and review types engine crates read in `ob-forge`. Never re-export one from `ob-gh`: its exports are the forge port and what serves it (clients, caches, rate gate).
+- Declare the pull request, issue, check and review types engine crates read in `ob-forge`. Never re-export one from `ob-provider-github-run`: its exports are the forge port and what serves it (clients, caches, rate gate).
 - Match `ob_ghcli::CliError` variants, never `gh`'s message text; add a variant in `ob-ghcli` for a new kind of failure. Keep `ob-ghcli` free of HTTP dependencies.
 - Call `POST /gh/invalidate` after any `gh` write or push (`crates/ob-hook/src/gh.rs`, `crates/ob-work/src/pr_act.rs`). Tell a write with `ob_guard::gh_write`; never add a second matcher.
 
@@ -48,7 +48,7 @@ paths:
 - A work list or PR list refresh command asks obd first (`ob_refresh::refresh::ask`). Read PR detail only for a picked open PR (`worklist_detail`); `crates/obd/tests/worklist_points.rs` pins the points.
 - Do not add octocrab. Reads need raw reply bodies, the `ETag` and `X-Poll-Interval` headers and the gate on every call.
 - Tests use the loopback stub in `src/testkit.rs` or a scripted `GraphQl`, never the network. Inject the clock.
-- The JSON fixtures under `crates/ob-gh/tests/fixtures/` are the source of truth: edit them by hand and change code to match. Never regenerate them from the code under test.
+- The JSON fixtures under `crates/ob-provider-github-run/tests/fixtures/` are the source of truth: edit them by hand and change code to match. Never regenerate them from the code under test.
 - Keep list rows as `serde_json::Value` built key by key in a fixed order and omitted when empty. Row tests compare serialized text, so key order counts.
 - `PrContext` bundle files in `<meta>/pr-context` are layout version 4. Bump the version when the shape changes. Write them atomically at 0600.
 - `failing_checks` in `gates.rs` is duplicated in `ob-watch`. Change both together.

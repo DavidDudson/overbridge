@@ -57,7 +57,6 @@ ob-ids = { path = "../ob-ids" }
 anyhow.workspace = true
 bytes.workspace = true
 clap.workspace = true
-hmac.workspace = true
 http-body-util.workspace = true
 hyper.workspace = true
 hyper-util.workspace = true
@@ -93,7 +92,7 @@ ob-request = { path = "../ob-request" }
 ob-section = { path = "../ob-section" }
 ob-guard = { path = "../ob-guard" }
 ob-guardprop = { path = "../ob-guardprop" }
-ob-gh = { path = "../ob-gh" }
+ob-provider-github-run = { path = "../ob-provider-github-run" }
 ob-time = { path = "../ob-time" }
 ob-prlist = { path = "../ob-prlist" }
 ob-history = { path = "../ob-history" }
@@ -134,6 +133,7 @@ tracing-subscriber.workspace = true
 tikv-jemallocator.workspace = true
 
 [dev-dependencies]
+hmac.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
 ob-gui-views = { path = "../ob-gui-views" }
 assert_cmd.workspace = true

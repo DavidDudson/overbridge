@@ -1,8 +1,10 @@
 use std::sync::Arc;
 
 use ob_forge::{Graphql, LineComment};
-use ob_gh::{GhClient, add_pending, discard_pending, edit_pending, find_pending, submit_pending};
 use ob_proto::gui::{PrThread, PrThreadComment, PrThreads};
+use ob_provider_github_run::{
+    GhClient, add_pending, discard_pending, edit_pending, find_pending, submit_pending,
+};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::runtime::Handle;

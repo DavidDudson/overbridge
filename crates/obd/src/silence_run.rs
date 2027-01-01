@@ -1,6 +1,6 @@
 //! `POST /refresh/silence` answered in obd.
 //!
-//! The mention scan of `overbridge silence refresh` (pure parts in `ob_gh::mention`). The body
+//! The mention scan of `overbridge silence refresh` (pure parts in `ob_provider_github_run::mention`). The body
 //! names the URLs to scan, `{"urls": [...], "force": bool}`. The reply is `{"mentions": {url:
 //! time}}`, or a 502 `{"error", "scanned": false}` the caller records as a failed scan (a 502
 //! without `scanned` is the proxy's: the upstream is down). The caller decides which URLs are
@@ -19,7 +19,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use ob_gh::{GraphQl, NotifSource, PrListService};
+use ob_provider_github_run::{GraphQl, NotifSource, PrListService};
 use serde_json::{Value, json};
 
 use crate::handler::Reply;

@@ -17,7 +17,7 @@ This audits the code as it stands. `mob-review` reviews diffs; don't repeat its 
 
 ## Arguments
 
-Free text: a crate name or path (`ob-gh`, `crates/obd`), `project` (every crate), or a focus (`layering`, `async`, `errors`, `build cost`). Default: `project`, all focuses. For a named crate, also read its callers and dependencies: they are part of its architecture.
+Free text: a crate name or path (`ob-provider-github-run`, `crates/obd`), `project` (every crate), or a focus (`layering`, `async`, `errors`, `build cost`). Default: `project`, all focuses. For a named crate, also read its callers and dependencies: they are part of its architecture.
 
 ## Guard
 

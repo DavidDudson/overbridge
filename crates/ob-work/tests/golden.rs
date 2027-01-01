@@ -143,7 +143,7 @@ fn printed(world: &World, args: &[&str]) -> Res<String> {
             _ => run(
                 (&world.env, BOTS),
                 &args,
-                (PROVIDERS, CI.runs, ob_gh::FORGE, ITEMS),
+                (PROVIDERS, CI.runs, ob_provider_github_run::FORGE, ITEMS),
                 &mut io,
             ),
         }
@@ -262,7 +262,7 @@ fn init_and_repo_add_write_what_typescript_writes() -> Res<()> {
         let exit = run(
             (&writer.env, BOTS),
             &args,
-            (PROVIDERS, CI.runs, ob_gh::FORGE, ITEMS),
+            (PROVIDERS, CI.runs, ob_provider_github_run::FORGE, ITEMS),
             &mut Io {
                 now_ms: 0,
                 out: &mut out,
@@ -396,7 +396,7 @@ fn gh_prints_what_typescript_prints() -> Res<()> {
             (&ws.env, BOTS),
             &words,
             &Replay(reply.clone()),
-            (PROVIDERS, CI.runs, ob_gh::FORGE, ITEMS),
+            (PROVIDERS, CI.runs, ob_provider_github_run::FORGE, ITEMS),
             &mut Io {
                 now_ms: 0,
                 out: &mut out,
@@ -512,7 +512,7 @@ fn stack_verify_prints_what_typescript_prints() -> Res<()> {
         let exit = run(
             (&ws_w.env, BOTS),
             &words,
-            (PROVIDERS, CI.runs, ob_gh::FORGE, ITEMS),
+            (PROVIDERS, CI.runs, ob_provider_github_run::FORGE, ITEMS),
             &mut Io {
                 now_ms: 0,
                 out: &mut out,
@@ -542,7 +542,7 @@ fn stack_verify_stops_a_stack_past_max_depth() -> Res<()> {
     let exit = run(
         (&ws_w.env, BOTS),
         &words,
-        (PROVIDERS, CI.runs, ob_gh::FORGE, ITEMS),
+        (PROVIDERS, CI.runs, ob_provider_github_run::FORGE, ITEMS),
         &mut Io {
             now_ms: 0,
             out: &mut out,
@@ -863,7 +863,7 @@ fn silence(env: &Env, server: &dyn ob_work::Server, args: &[&str]) -> Res<(Exit,
         (env, BOTS),
         &words,
         &server,
-        (PROVIDERS, CI.runs, ob_gh::FORGE, ITEMS),
+        (PROVIDERS, CI.runs, ob_provider_github_run::FORGE, ITEMS),
         &mut Io {
             now_ms: 1_797_425_304_901,
             out: &mut out,
@@ -890,7 +890,7 @@ fn local_review_clear_drops_only_the_mark_that_was_shown() -> Res<()> {
             (&env, BOTS),
             &words,
             &ob_work::NoServer,
-            (PROVIDERS, CI.runs, ob_gh::FORGE, ITEMS),
+            (PROVIDERS, CI.runs, ob_provider_github_run::FORGE, ITEMS),
             &mut Io {
                 now_ms: 1_797_425_304_901,
                 out: &mut out,
@@ -985,7 +985,7 @@ fn silence_toggle_refuses_an_unlisted_url_while_the_work_list_is_unknown() -> Re
         (&env, BOTS),
         &["silence".to_owned(), "toggle".to_owned(), url.to_owned()],
         &ob_work::NoServer,
-        (PROVIDERS, CI.runs, ob_gh::FORGE, ITEMS),
+        (PROVIDERS, CI.runs, ob_provider_github_run::FORGE, ITEMS),
         &mut Io {
             now_ms: 1_797_425_304_901,
             out: &mut out,

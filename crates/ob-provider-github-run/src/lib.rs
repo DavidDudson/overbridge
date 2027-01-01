@@ -43,6 +43,8 @@ mod testkit_bots;
 #[cfg(test)]
 mod testkit;
 
+pub mod webhook;
+
 pub use api::{
     Invalidation, handle_invalidate, handle_invalidate_with, handle_read, parse_invalidation,
     parse_request, request_problem, run_gh_request,

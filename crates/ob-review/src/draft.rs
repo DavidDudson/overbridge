@@ -412,7 +412,7 @@ mod tests {
             (
                 ob_provider::registry![],
                 crate::testkit::REVIEWERS,
-                ob_gh::FORGE,
+                ob_provider_github_run::FORGE,
             ),
             args,
             &mut Io {

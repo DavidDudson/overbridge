@@ -29,7 +29,7 @@ serde_json.workspace = true
 
 
 [dev-dependencies]
-ob-gh = { path = "../ob-gh" }
+ob-provider-github-run = { path = "../ob-provider-github-run" }
 ob-provider-all = { path = "../ob-provider-all" }
 ob-provider-github-issues-run = { path = "../ob-provider-github-issues-run" }
 ob-provider-jira-run = { path = "../ob-provider-jira-run" }

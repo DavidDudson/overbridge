@@ -42,7 +42,7 @@ fn checked_in_schemas_match_the_rust_types() {
             std::fs::write(&path, &want).unwrap();
         }
 
-        // byte-exact: `schema::all` sorts keys, so a workspace build (ob-gh enables serde_json's
+        // byte-exact: `schema::all` sorts keys, so a workspace build (ob-provider-github-run enables serde_json's
         // `preserve_order`) and a single-crate build agree
         assert_eq!(
             std::fs::read_to_string(&path).unwrap_or_default(),

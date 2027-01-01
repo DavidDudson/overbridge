@@ -5052,7 +5052,6 @@ dependencies = [
  "ob-diff",
  "ob-forge",
  "ob-fs",
- "ob-gh",
  "ob-guard",
  "ob-guardprop",
  "ob-gui-chat",
@@ -5087,6 +5086,7 @@ dependencies = [
  "ob-provider-github-actions-run",
  "ob-provider-github-issues",
  "ob-provider-github-issues-run",
+ "ob-provider-github-run",
  "ob-provider-jira",
  "ob-provider-jira-run",
  "ob-provider-js-package-managers",
@@ -5696,35 +5696,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "ob-gh"
-version = "0.1.0-dev"
-dependencies = [
- "jiff 1.1.1",
- "ob-forge",
- "ob-fs",
- "ob-ghcli",
- "ob-gitrun",
- "ob-ids",
- "ob-meter",
- "ob-prlist",
- "ob-provider-coderabbit-run",
- "ob-provider-copilot-run",
- "ob-provider-github-actions-run",
- "ob-time",
- "pretty_assertions",
- "regex",
- "regress",
- "reqwest",
- "rstest",
- "serde",
- "serde_json",
- "similar 3.3.0",
- "tempfile",
- "thiserror 2.0.27",
- "tokio",
-]
-
-[[package]]
 name = "ob-ghcli"
 version = "0.1.0-dev"
 dependencies = [
@@ -6204,7 +6175,6 @@ dependencies = [
  "ob-findings",
  "ob-forge",
  "ob-fs",
- "ob-gh",
  "ob-ghcli",
  "ob-git",
  "ob-glob",
@@ -6223,6 +6193,7 @@ dependencies = [
  "ob-provider-coderabbit-run",
  "ob-provider-copilot-run",
  "ob-provider-github-issues-run",
+ "ob-provider-github-run",
  "ob-provider-jira-run",
  "ob-pty",
  "ob-refresh",
@@ -6649,6 +6620,38 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-provider-github-run"
+version = "0.1.0-dev"
+dependencies = [
+ "hmac",
+ "jiff 1.1.1",
+ "num-traits",
+ "ob-forge",
+ "ob-fs",
+ "ob-ghcli",
+ "ob-gitrun",
+ "ob-ids",
+ "ob-meter",
+ "ob-prlist",
+ "ob-provider-coderabbit-run",
+ "ob-provider-copilot-run",
+ "ob-provider-github-actions-run",
+ "ob-time",
+ "pretty_assertions",
+ "regex",
+ "regress",
+ "reqwest",
+ "rstest",
+ "serde",
+ "serde_json",
+ "sha2",
+ "similar 3.3.0",
+ "tempfile",
+ "thiserror 2.0.27",
+ "tokio",
+]
+
+[[package]]
 name = "ob-provider-jira"
 version = "0.1.0-dev"
 dependencies = [
@@ -6955,7 +6958,6 @@ dependencies = [
  "ob-findings",
  "ob-forge",
  "ob-fs",
- "ob-gh",
  "ob-ghcli",
  "ob-glob",
  "ob-history",
@@ -6967,6 +6969,7 @@ dependencies = [
  "ob-provider",
  "ob-provider-all",
  "ob-provider-github-issues-run",
+ "ob-provider-github-run",
  "ob-provider-jira-run",
  "ob-provider-typescript",
  "ob-refresh",
@@ -7353,7 +7356,6 @@ dependencies = [
  "ob-findings",
  "ob-forge",
  "ob-fs",
- "ob-gh",
  "ob-ghcli",
  "ob-git",
  "ob-history-native",
@@ -7371,6 +7373,7 @@ dependencies = [
  "ob-provider-git-hooks",
  "ob-provider-github-actions-run",
  "ob-provider-github-issues-run",
+ "ob-provider-github-run",
  "ob-provider-jira-run",
  "ob-provider-languages",
  "ob-provider-rust",
@@ -7418,13 +7421,13 @@ dependencies = [
  "ob-env",
  "ob-forge",
  "ob-fs",
- "ob-gh",
  "ob-git",
  "ob-meter",
  "ob-proc",
  "ob-proto",
  "ob-provider-all",
  "ob-provider-github-issues-run",
+ "ob-provider-github-run",
  "ob-provider-jira-run",
  "ob-shellview",
  "ob-spawn",
@@ -7534,7 +7537,6 @@ dependencies = [
  "ob-finish",
  "ob-forge",
  "ob-fs",
- "ob-gh",
  "ob-ghcli",
  "ob-git",
  "ob-glob",
@@ -7568,6 +7570,7 @@ dependencies = [
  "ob-provider-github-actions-run",
  "ob-provider-github-issues",
  "ob-provider-github-issues-run",
+ "ob-provider-github-run",
  "ob-provider-jira",
  "ob-provider-jira-run",
  "ob-provider-js-package-managers",

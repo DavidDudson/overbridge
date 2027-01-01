@@ -1,5 +1,5 @@
 [package]
-name = "ob-gh"
+name = "ob-provider-github-run"
 description = "In-process GitHub client for overbridge: GraphQL and REST over one pooled connection, behind the rate-limit gate."
 version.workspace = true
 edition.workspace = true
@@ -10,6 +10,9 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+hmac.workspace = true
+num-traits.workspace = true
+sha2.workspace = true
 ob-forge = { path = "../ob-forge" }
 ob-time = { path = "../ob-time" }
 ob-ids = { path = "../ob-ids" }

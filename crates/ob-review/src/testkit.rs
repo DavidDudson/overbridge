@@ -11,7 +11,11 @@ fn unused(_env: &Env, _args: &[&str], _io: &mut Io<'_>) -> Exit {
 
 /// The ports of a run that reads no provider.
 pub(crate) fn ports() -> (ob_provider::Registry, Reviewers, ob_forge::Forge) {
-    (ob_provider::registry![], REVIEWERS, ob_gh::FORGE)
+    (
+        ob_provider::registry![],
+        REVIEWERS,
+        ob_provider_github_run::FORGE,
+    )
 }
 
 pub(crate) const REVIEWERS: Reviewers = Reviewers {

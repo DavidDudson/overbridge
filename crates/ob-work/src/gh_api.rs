@@ -334,7 +334,7 @@ mod tests {
             },
             stdin: &|| Ok(String::new()),
             overridden: false,
-            forge: ob_gh::FORGE,
+            forge: ob_provider_github_run::FORGE,
             held: server.held.map(str::to_owned),
         };
         let (mut out, mut err) = (Vec::new(), Vec::new());

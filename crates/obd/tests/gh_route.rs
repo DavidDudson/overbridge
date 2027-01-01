@@ -5,8 +5,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::SystemTime;
 
-use ob_gh::{ContextReads, GhBulk, GhError, GraphQl, PrContextStore};
 use ob_ghcli::RateGate;
+use ob_provider_github_run::{ContextReads, GhBulk, GhError, GraphQl, PrContextStore};
 use obd::context_run::ContextHandle;
 use obd::daemon::{Config, Daemon};
 use obd::files::meta_dir;

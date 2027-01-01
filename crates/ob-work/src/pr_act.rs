@@ -1115,7 +1115,7 @@ mod tests {
             let exit = run(
                 (&env, crate::testkit_bots::BOTS),
                 &script,
-                (&crate::NoServer, CI.runs, ob_gh::FORGE),
+                (&crate::NoServer, CI.runs, ob_provider_github_run::FORGE),
                 &words,
                 &mut Io {
                     now_ms: 1_700_000_000_000,
@@ -1178,7 +1178,7 @@ mod tests {
         let exit = run(
             (&env, crate::testkit_bots::BOTS),
             &script,
-            (&crate::NoServer, CI.runs, ob_gh::FORGE),
+            (&crate::NoServer, CI.runs, ob_provider_github_run::FORGE),
             &["draft", "o/r#7"],
             &mut Io {
                 now_ms: 1,
@@ -1228,7 +1228,7 @@ mod tests {
         run(
             (&env, crate::testkit_bots::BOTS),
             &script,
-            (&posts, CI.runs, ob_gh::FORGE),
+            (&posts, CI.runs, ob_provider_github_run::FORGE),
             &["draft", "o/r#7"],
             &mut Io {
                 now_ms: 1,
@@ -1267,7 +1267,7 @@ mod tests {
         };
         let run = Act {
             bots: crate::testkit_bots::BOTS,
-            forge: ob_gh::FORGE,
+            forge: ob_provider_github_run::FORGE,
             gh: &script,
             runs: CI.runs,
             values: Values::new(&root.path().join(".overbridge")),
@@ -1338,7 +1338,7 @@ mod tests {
         };
         let run = Act {
             bots: crate::testkit_bots::BOTS,
-            forge: ob_gh::FORGE,
+            forge: ob_provider_github_run::FORGE,
             gh: &script,
             values: Values::new(&root.path().join(".overbridge")),
             now_ms: 1,
@@ -1394,7 +1394,7 @@ mod tests {
         };
         let run = Act {
             bots: crate::testkit_bots::BOTS,
-            forge: ob_gh::FORGE,
+            forge: ob_provider_github_run::FORGE,
             gh: &script,
             runs: CI.runs,
             values: Values::new(&root.path().join(".overbridge")),
@@ -1434,7 +1434,7 @@ mod tests {
         let exit = run(
             (&env, crate::testkit_bots::BOTS),
             &script,
-            (&crate::NoServer, CI.runs, ob_gh::FORGE),
+            (&crate::NoServer, CI.runs, ob_provider_github_run::FORGE),
             &["draft", "o/r#7"],
             &mut Io {
                 now_ms: 1,

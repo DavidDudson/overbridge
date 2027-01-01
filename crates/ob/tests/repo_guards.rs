@@ -239,7 +239,8 @@ fn crates_holding(owner: &str, needle: &str) -> Result<Vec<PathBuf>, String> {
 fn only_ob_ghcli_spawns_gh() -> Result<(), String> {
     let hits = crates_holding("ob-ghcli", concat!("Command::new(", "\"gh\")"))?;
     // the client's one spawn, `gh auth token`
-    let token = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates/ob-gh/src/client.rs");
+    let token = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../crates/ob-provider-github-run/src/client.rs");
 
     assert_eq!(hits, vec![token]);
     Ok(())

@@ -1,6 +1,6 @@
 //! `POST /refresh/prlist/<prs|reviews>[?force=1]` answered in obd.
 //!
-//! The route and `refreshPrList`, whose decisions live in `ob_gh::refresh_prlist`. [`LiveDeps`] is
+//! The route and `refreshPrList`, whose decisions live in `ob_provider_github_run::refresh_prlist`. [`LiveDeps`] is
 //! the real `PrListDeps`: one shared GitHub client and rate gate, the root config read on each use,
 //! the shared files under the meta dir. The TS server keeps the route as the rollback: obd takes it
 //! only once [`install`] has built the service.
@@ -13,12 +13,12 @@ use std::time::Duration;
 use num_traits::ToPrimitive as _;
 use ob_config::{ROOT_CONFIG_FILE, RootLayers};
 use ob_forge::{PrListCache, PrListKind};
-use ob_gh::{
+use ob_ghcli::{Clock, RateBudget, RateGate, system_clock};
+use ob_provider_github_run::{
     ClientConfig, ContextReads, FullRead, GhBulk, GhClient, GraphQl, NotifSource, NotifVerdict,
     PrContextStore, PrListDeps, PrListService, Probe, gate_rows, handle_refresh_prlist,
     probe_notifs, read_full_rows, read_notif_state, read_probe, scan_mentions, write_notif_state,
 };
-use ob_ghcli::{Clock, RateBudget, RateGate, system_clock};
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde_json::Value;
 use tokio::task::JoinSet;
@@ -207,11 +207,11 @@ impl<Item: GraphQl + NotifSource> PrListDeps for LiveDeps<Item> {
         self.lists.put(kind, cache.clone());
     }
 
-    fn read_notif(&self) -> ob_gh::NotifState {
+    fn read_notif(&self) -> ob_provider_github_run::NotifState {
         read_notif_state(&self.meta)
     }
 
-    fn write_notif(&self, state: &ob_gh::NotifState) {
+    fn write_notif(&self, state: &ob_provider_github_run::NotifState) {
         if let Err(err) = write_notif_state(&self.meta, state) {
             tracing::warn!("prlist: could not store the notification state: {err}");
         }
@@ -263,7 +263,7 @@ impl<Item: GraphQl + NotifSource> PrListDeps for LiveDeps<Item> {
 
     async fn notifs(
         &self,
-        state: &ob_gh::NotifState,
+        state: &ob_provider_github_run::NotifState,
         watched: &std::collections::BTreeSet<String>,
         now: u64,
     ) -> NotifVerdict {

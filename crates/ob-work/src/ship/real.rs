@@ -496,7 +496,7 @@ mod tests {
     fn real(env: &Env, state: Value) -> Real<'_> {
         Real {
             bots: crate::testkit_bots::BOTS,
-            forge: ob_gh::FORGE,
+            forge: ob_provider_github_run::FORGE,
             providers: ob_provider::registry![ob_provider_git_hooks::PROVIDER],
             dir: &env.cwd,
             env,

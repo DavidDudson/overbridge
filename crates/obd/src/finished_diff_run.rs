@@ -7,8 +7,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use ob_action::{DiffView, RepoDiff};
-use ob_gh::pr_diff;
 use ob_git::GitCall;
+use ob_provider_github_run::pr_diff;
 use ob_view::finished_diff::{Layer, Source, layers};
 use tokio::task::JoinSet;
 

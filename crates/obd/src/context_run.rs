@@ -1,6 +1,6 @@
 //! `GET /pr-context?repo=&pr=[&fresh=1]` answered in obd.
 //!
-//! The bundle store is `ob_gh::PrContextStore` over [`ob_gh::ContextReads`]: the shared item store and rate gate, the bundle files
+//! The bundle store is `ob_provider_github_run::PrContextStore` over [`ob_provider_github_run::ContextReads`]: the shared item store and rate gate, the bundle files
 //! under `<meta>/pr-context`, the CI log cache and the bare clones. The reply is `ContextReply` as JSON, always 200 (a bundle that could
 //! not be built is `{ok:false, reason}`), or a 400 for a bad query. The route exists once `install` has built the store.
 
@@ -8,8 +8,8 @@ use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::Arc;
 
-use ob_gh::{ContextDeps, PrContextStore};
 use ob_ids::RepoSlug;
+use ob_provider_github_run::{ContextDeps, PrContextStore};
 use serde_json::json;
 
 use crate::gh_run::{Also, query_value};

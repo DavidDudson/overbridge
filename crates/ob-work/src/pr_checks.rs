@@ -302,7 +302,7 @@ mod tests {
 
         assert_eq!(
             rendered(&print_checks(
-                ob_gh::FORGE,
+                ob_provider_github_run::FORGE,
                 &target(Some(&"a".repeat(40))),
                 Some((u16::try_from(status).unwrap_or_default(), text))
             )),
@@ -316,12 +316,16 @@ mod tests {
         let head = "a".repeat(40);
 
         assert_eq!(
-            rendered(&print_checks(ob_gh::FORGE, &target(Some(&head)), None)),
+            rendered(&print_checks(
+                ob_provider_github_run::FORGE,
+                &target(Some(&head)),
+                None
+            )),
             golden("pr-checks-noserver.txt")
         );
         assert_eq!(
             rendered(&print_checks(
-                ob_gh::FORGE,
+                ob_provider_github_run::FORGE,
                 &target(None),
                 Some((200, "{}"))
             )),

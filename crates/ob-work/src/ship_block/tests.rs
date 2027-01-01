@@ -44,7 +44,7 @@ fn at() -> At {
 
 fn reads<'a>(gh: &'a GhRead<'a>, tree: &'a Said) -> Reads<'a> {
     Reads {
-        forge: ob_gh::FORGE,
+        forge: ob_provider_github_run::FORGE,
         bots: crate::testkit_bots::BOTS,
         gh,
         tree,

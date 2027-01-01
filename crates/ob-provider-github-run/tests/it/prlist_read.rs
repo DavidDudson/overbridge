@@ -8,12 +8,12 @@ use std::sync::{Arc, Mutex};
 
 use crate::common::{Fake, Shared, locked};
 use ob_forge::PrListKind;
-use ob_gh::{
+use ob_prlist::{Listed, Reuse};
+use ob_provider_github_run::{
     FullRead, GhError, MERGED_WINDOW_MS, PR_FRAGMENT, ReviewRead, carry_seen_at, detail_graphql,
     gate_rows, merged_query, read_full_rows, read_my_prs, read_reviews, review_detail_query,
     search_graphql,
 };
-use ob_prlist::{Listed, Reuse};
 use pretty_assertions::assert_eq;
 use regress::Regex;
 use serde_json::{Value, json};

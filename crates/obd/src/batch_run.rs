@@ -2,7 +2,7 @@
 //!
 //! Reads of a repo's PRs within one window share one call, which also reads that repo's claimed PRs
 //! (paged by `PRS_PER_QUERY`). Each PR is then served from the repo's cache entry for `PR_TTL_MS`,
-//! or `PR_SETTLED_TTL_MS` once nothing in it is moving (`ob_gh::ttl_for`). The reply is `{view}`,
+//! or `PR_SETTLED_TTL_MS` once nothing in it is moving (`ob_provider_github_run::ttl_for`). The reply is `{view}`,
 //! `{view: null}` for a PR GitHub does not return, or `{}` for one the batch cut short (the client
 //! reads it itself), with `error` added when a stale reply is served after a failure.
 //!
@@ -15,12 +15,12 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use ob_cache::{Cache, GetOptions, Options, Served as How};
-use ob_gh::{
+use ob_ghcli::{RateGate, system_clock};
+use ob_ids::RepoSlug;
+use ob_provider_github_run::{
     BatchPr, GREEN_FILE, GraphQl, PRS_PER_QUERY, TIMES_FILE, batch_query, parse_batch,
     record_greens, record_times, ttl_for,
 };
-use ob_ghcli::{RateGate, system_clock};
-use ob_ids::RepoSlug;
 use serde_json::{Value, json};
 
 use crate::claims::{CLAIMED_TTL_MS, ClaimedCache, claimed_by_repo};
@@ -445,7 +445,7 @@ pub(crate) async fn answer(handle: &BatchHandle, query: Option<&str>) -> Reply {
 mod tests {
     use std::collections::VecDeque;
 
-    use ob_gh::GhError;
+    use ob_provider_github_run::GhError;
     use rstest::rstest;
 
     use super::*;
@@ -499,14 +499,16 @@ mod tests {
 
     fn reply() -> Value {
         serde_json::from_str(include_str!(
-            "../../ob-gh/tests/fixtures/pr-batch-reply.json"
+            "../../ob-provider-github-run/tests/fixtures/pr-batch-reply.json"
         ))
         .unwrap_or_default()
     }
 
     fn golden() -> Value {
-        serde_json::from_str(include_str!("../../ob-gh/tests/golden/pr-batch.json"))
-            .unwrap_or_default()
+        serde_json::from_str(include_str!(
+            "../../ob-provider-github-run/tests/golden/pr-batch.json"
+        ))
+        .unwrap_or_default()
     }
 
     fn batcher(

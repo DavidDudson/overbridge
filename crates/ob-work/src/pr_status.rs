@@ -560,7 +560,7 @@ mod tests {
         let code = run(
             (&env, crate::testkit_bots::BOTS),
             &ob_cli::GitCli,
-            (&crate::NoServer, CI.runs, ob_gh::FORGE),
+            (&crate::NoServer, CI.runs, ob_provider_github_run::FORGE),
             args,
             &mut io,
         );
@@ -589,7 +589,7 @@ mod tests {
             run(
                 (&env, crate::testkit_bots::BOTS),
                 &ob_cli::GitCli,
-                (&crate::NoServer, CI.runs, ob_gh::FORGE),
+                (&crate::NoServer, CI.runs, ob_provider_github_run::FORGE),
                 &["--bogus"],
                 &mut io
             ),

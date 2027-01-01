@@ -137,7 +137,10 @@ mod tests {
 
     #[test]
     fn only_the_first_green_is_kept() {
-        let dir = std::env::temp_dir().join(format!("ob-gh-green-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!(
+            "ob-provider-github-run-green-{}",
+            std::process::id()
+        ));
         let file = dir.join(GREEN_FILE);
         let first = view(&[pass("a", "2026-01-01T00:00:00Z")]);
         let queued = view(&[json!({ "name": "a", "status": "QUEUED" })]);

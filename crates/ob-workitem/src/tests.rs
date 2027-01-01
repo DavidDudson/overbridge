@@ -94,7 +94,7 @@ fn claims_are_read_from_the_state_of_every_workspace() {
         dir: scratch.path(),
         env: &env,
         server: &NoServer,
-        forge: ob_gh::FORGE,
+        forge: ob_provider_github_run::FORGE,
     };
 
     assert_eq!(

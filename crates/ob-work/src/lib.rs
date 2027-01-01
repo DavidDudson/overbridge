@@ -426,7 +426,12 @@ mod tests {
         let exit = run(
             (&env, testkit_bots::BOTS),
             &words,
-            (ob_provider::registry![], CI.runs, ob_gh::FORGE, &[]),
+            (
+                ob_provider::registry![],
+                CI.runs,
+                ob_provider_github_run::FORGE,
+                &[],
+            ),
             &mut Io {
                 now_ms: 0,
                 out: &mut out,
@@ -497,7 +502,12 @@ mod tests {
                 run(
                     (&env, testkit_bots::BOTS),
                     &args,
-                    (ob_provider::registry![], CI.runs, ob_gh::FORGE, &[]),
+                    (
+                        ob_provider::registry![],
+                        CI.runs,
+                        ob_provider_github_run::FORGE,
+                        &[]
+                    ),
                     &mut io,
                 ),
                 Exit::Fallback,

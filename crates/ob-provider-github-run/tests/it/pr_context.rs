@@ -8,11 +8,11 @@ use std::time::Duration;
 use crate::common::locked;
 use ob_forge::{ConflictFacts, ContextReply, PrContext, StatusFacts, WatchState};
 use ob_forge::{context_dir, list_stored, read_stored, status_of, write_stored};
-use ob_gh::{
+use ob_provider_github_actions_run::CI;
+use ob_provider_github_run::{
     ContextDeps, ContextProbe, Git, GitResult, Parsed, PrContextStore, RawContext, conflict_of,
     is_fresh, parse_context,
 };
-use ob_provider_github_actions_run::CI;
 use pretty_assertions::assert_eq;
 use regress::Regex;
 use serde_json::{Value, json};

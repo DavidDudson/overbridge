@@ -128,7 +128,7 @@ fn play_with(case: &Value, extra: &[&'static str]) -> Played {
             out: &mut out,
             err: &mut err,
         },
-        (&gh, ob_gh::FORGE),
+        (&gh, ob_provider_github_run::FORGE),
     );
 
     Played {
@@ -329,7 +329,7 @@ fn under_an_agent_post_and_approve_are_left_to_typescript_which_refuses_them() {
                 (
                     ob_provider::registry![],
                     crate::testkit::REVIEWERS,
-                    ob_gh::FORGE
+                    ob_provider_github_run::FORGE
                 ),
                 &[word],
                 &mut io,

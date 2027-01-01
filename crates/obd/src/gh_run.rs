@@ -1,6 +1,6 @@
 //! `POST /gh/read` and `POST /gh/invalidate` answered in obd.
 //!
-//! The routes are over `ob_gh::handle_read` and `ob_gh::handle_invalidate`. The item store shares
+//! The routes are over `ob_provider_github_run::handle_read` and `ob_provider_github_run::handle_invalidate`. The item store shares
 //! the client and rate gate of the PR list refresh, so the routes exist only once
 //! [`crate::prlist_run::install`] has built them; until then the upstream answers. With
 //! `gh-bulk.enabled: false` every read is live (a throwaway store, `fresh` set). A write's
@@ -15,7 +15,7 @@ use std::time::Duration;
 
 use ob_config::{ROOT_CONFIG_FILE, load_root_layers};
 use ob_forge::{GhRequest, Need};
-use ob_gh::{
+use ob_provider_github_run::{
     GhBulk, GhBulkPolicy, GraphQl, ListRead, ListValue, ReadOptions, handle_invalidate_with,
     parse_invalidation, parse_request, request_problem, run_gh_request,
 };
@@ -407,8 +407,8 @@ pub(crate) async fn answer_invalidate(handle: &GhHandle, query: Option<&str>) ->
 mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use ob_gh::GhError;
     use ob_ghcli::RateGate;
+    use ob_provider_github_run::GhError;
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 

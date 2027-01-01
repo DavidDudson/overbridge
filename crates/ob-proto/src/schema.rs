@@ -9,7 +9,7 @@ use crate::history::HistoryRecord;
 use crate::hook;
 use crate::state::State;
 
-/// Sorts every object's keys: ob-gh enables `serde_json`'s `preserve_order` workspace-wide, so otherwise
+/// Sorts every object's keys: ob-provider-github-run enables `serde_json`'s `preserve_order` workspace-wide, so otherwise
 /// a workspace build emits insertion order and a single-crate build sorted order.
 fn sorted(value: Value) -> Value {
     match value {

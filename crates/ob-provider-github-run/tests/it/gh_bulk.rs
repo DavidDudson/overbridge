@@ -6,18 +6,18 @@ use std::time::Duration;
 
 use crate::common::{Rig, aliases, issue_node, pr_node, rig_with, world};
 use ob_forge::{GhRequest, Need, Source};
-use ob_gh::{
+use ob_ghcli::RateBudget;
+use ob_provider_github_run::{
     GhBulkPolicy, GhError, GhFailure, Held, ListValue, ReadError, ReadOptions, handle_invalidate,
     handle_read, parse_invalidation, run_gh_request, ttl_of,
 };
-use ob_ghcli::RateBudget;
 use pretty_assertions::assert_eq;
 use rstest::rstest;
 use serde_json::{Value, json};
 
 const SHA: &str = "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1";
 
-fn sources(row: &ob_gh::BulkReply) -> Vec<(u64, Source)> {
+fn sources(row: &ob_provider_github_run::BulkReply) -> Vec<(u64, Source)> {
     row.items
         .iter()
         .map(|(number, index)| (*number, index.source))
@@ -402,7 +402,7 @@ const fn held(item: Option<ob_forge::ForgeItem>, dirty: bool) -> Held {
     u64::MAX
 )]
 fn ttls(#[case] node: Option<Value>, #[case] dirty: bool, #[case] need: Need, #[case] ttl: u64) {
-    let item = node.map(|node| ob_gh::map_item(&node, "o/r").unwrap());
+    let item = node.map(|node| ob_provider_github_run::map_item(&node, "o/r").unwrap());
     assert_eq!(
         ttl_of(&held(item, dirty), need, &GhBulkPolicy::default()),
         ttl
