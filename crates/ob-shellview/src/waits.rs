@@ -68,7 +68,7 @@ const FOLLOWERS: [&str; 12] = [
 const SHELLS: [&str; 5] = ["bash", "sh", "zsh", "dash", "ksh"];
 
 /// Global options of `docker` and `kubectl` that take the next word.
-const DOCKER_VALUE_FLAGS: [&str; 7] = [
+const DOCKER_VALUE_FLAGS: [&str; 10] = [
     "-H",
     "--host",
     "--context",
@@ -76,6 +76,9 @@ const DOCKER_VALUE_FLAGS: [&str; 7] = [
     "-l",
     "--log-level",
     "--config",
+    "--tlscacert",
+    "--tlscert",
+    "--tlskey",
 ];
 const COMPOSE_VALUE_FLAGS: [&str; 7] = [
     "-f",
@@ -86,7 +89,7 @@ const COMPOSE_VALUE_FLAGS: [&str; 7] = [
     "--env-file",
     "--project-directory",
 ];
-const KUBE_VALUE_FLAGS: [&str; 12] = [
+const KUBE_VALUE_FLAGS: [&str; 23] = [
     "-n",
     "--namespace",
     "--context",
@@ -98,7 +101,18 @@ const KUBE_VALUE_FLAGS: [&str; 12] = [
     "--token",
     "--as",
     "--as-group",
+    "--as-uid",
     "--request-timeout",
+    "--certificate-authority",
+    "--client-certificate",
+    "--client-key",
+    "--tls-server-name",
+    "--cache-dir",
+    "--username",
+    "--password",
+    "-v",
+    "--v",
+    "--vmodule",
 ];
 
 /// Whether `cmd`, or a `bash -c` script in it, follows something that need never end (`tail -f`, `watch`), with no `timeout` of
@@ -122,13 +136,19 @@ fn shell_watches(cmd: &str, depth: usize) -> bool {
             .collect();
 
         let reads_file = redirected.contains(&node.id());
+        let calls = invocations(&words, 0);
+        // a shell named in text that is only printed runs nothing
+        let prints = calls.iter().any(|call| {
+            matches!(call.program.as_str(), "echo" | "printf") && written(&call.program, &words)
+        });
 
         !timeout_bounds(&words)
             && !only_looks_up(&words)
-            && (invocations(&words, 0)
+            && (calls
                 .iter()
                 .any(|call| follows(call, reads_file) && written(&call.program, &words))
-                || depth < MAX_SCRIPT_DEPTH
+                || !prints
+                    && depth < MAX_SCRIPT_DEPTH
                     && inner_script(node, cmd)
                         .or_else(|| wrapper_script(&words))
                         .is_some_and(|script| shell_watches(script, depth.saturating_add(1))))
@@ -827,6 +847,9 @@ mod tests {
     #[case::compose_file("docker compose -f c.yml logs -f", true)]
     #[case::container_logs("docker container logs -f web", true)]
     #[case::retry_only("tail --retry app.log", false)]
+    #[case::certificate_flag("kubectl --certificate-authority ca.crt logs -f pod/x", true)]
+    #[case::tls_flag("docker --tlscacert ca.pem logs -f web", true)]
+    #[case::printed_shell("echo bash -c 'tail -f app.log'", false)]
     fn watches(#[case] cmd: &str, #[case] want: bool) {
         assert_eq!(shell_only_watches(cmd), want, "{cmd}");
     }
