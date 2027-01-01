@@ -334,4 +334,18 @@ mod tests {
             ]
         );
     }
+
+    #[tokio::test]
+    async fn a_damaged_state_is_a_500_not_a_missing_workspace() {
+        let dir = root_with_state(r#"{"version":1}"#);
+        let reply = answer(dir.path(), "w1").await;
+
+        assert_eq!(
+            (reply.status, reply.body),
+            (
+                500,
+                r#"{"error":"state.json: workspaces is missing, not a mapping"}"#.to_owned()
+            )
+        );
+    }
 }
