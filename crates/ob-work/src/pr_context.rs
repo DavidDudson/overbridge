@@ -3,16 +3,17 @@
 //! The server's bundle and rate-limit gate answer when up (`GET /pr-context`); else GitHub is read through a throwaway item store. Files under
 //! `<meta>/pr-context` are shared, so the server serves what is built here.
 
-use ob_gh::CiRuns;
+use ob_forge::CiRuns;
 use ob_prlist::Bots;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
 use ob_cli::{Env, Git};
+use ob_forge::{CONTEXT_VERSION, ConflictFacts, ContextThread, PrContext};
 use ob_gh::{
-    CONTEXT_VERSION, ClientConfig, ConflictFacts, ContextReads, ContextReply, ContextThread,
-    GhBulk, GhBulkPolicy, GhClient, PrContext, PrContextStore, RateGate, system_clock,
+    ClientConfig, ContextReads, ContextReply, GhBulk, GhBulkPolicy, GhClient, PrContextStore,
+    RateGate, system_clock,
 };
 use serde::Serialize;
 use serde_json::Value;

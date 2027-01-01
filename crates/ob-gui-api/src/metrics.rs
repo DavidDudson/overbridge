@@ -85,6 +85,8 @@ values! {
     /// The least a full workspace card stands; its title wraps past it.
     CARD = 64,
     CARD_COMPACT = 36,
+    /// A Kanban column.
+    KANBAN_COLUMN = 240,
     /// Between a workspace card's plate and its lines, and after the lines.
     CARD_GAP = 12,
     /// The least width of a workspace card's plate and ticket column; a long id widens it.
@@ -221,10 +223,15 @@ values! {
 }
 
 values! {
-    /// Milliseconds. A state change draws at once; only the glyphs of a machine at work and the bell's flash move.
+    /// Milliseconds. A state change draws at once; only the glyphs of a machine at work, the bell's flash and a milestone announcement move.
     motion:
     /// One frame of a moving state glyph: four a second.
     GLYPH_FRAME_MS = 250,
+    /// How long a milestone announcement says what happened, then which item.
+    NEWS_WHAT_MS = 1500,
+    NEWS_WHICH_MS = 2500,
+    /// The announcement widening or narrowing.
+    NEWS_SLIDE_MS = 200,
     /// How long a terminal's "Copied" hint stays.
     COPIED_MS = 1500,
     /// Half a period of the bell's flash.

@@ -77,6 +77,7 @@ mod work_detail;
 mod work_graph;
 mod work_groups;
 mod work_held;
+mod work_kanban;
 mod work_people;
 mod work_picks;
 mod work_relations;
@@ -88,7 +89,7 @@ pub use armada_pane::{
     ArmadaDetail, ArmadaEntry, ArmadaPane, ArmadaRow, ArmadaSection, ArmadaStanding,
     HIGHEST_PRIORITY, LOWEST_PRIORITY,
 };
-pub use armada_panels::{ArmadaPanel, ArmadaPanels, PanelShown};
+pub use armada_panels::ArmadaPanel;
 pub use armada_summary::{SummaryLine, SummaryPrLine, SummaryView};
 pub use audit::{AuditFilters, AuditPane};
 pub use bound::Chorded;
@@ -192,6 +193,7 @@ pub use work_detail::{DetailLine, WorkDetail};
 pub use work_graph::{EdgeKind, GraphEdge, GraphFrame, GraphNode, WorkGraph};
 pub use work_groups::{GroupHead, Grouping};
 pub use work_held::{HeldWorkspaceList, HeldWorkspaceRow};
+pub use work_kanban::{KanbanBoard, KanbanCard, KanbanColumn};
 pub use work_picks::{LoopControl, MOST_AT_ONCE, Pick, Picks};
 pub use work_start::StartButton;
 pub use work_table::{TableHead, WorkLine, WorkTable};

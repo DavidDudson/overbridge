@@ -27,7 +27,7 @@
         "workspace": {
           "type": "string",
           "minLength": 1,
-          "description": "Workspace name template: {id}, {number}, {repo}. Must use {id} or {number}."
+          "description": "Workspace name template: {id}, {number}, {repo}, {title} (a 40-character slug of the item title, the id when there is none). Must use {id}, {number} or {title}. Default: gh-{repo}-{number} (GitHub), {id} (Jira; {title} from the next major)."
         },
         "branch-types": {
           "type": "object",

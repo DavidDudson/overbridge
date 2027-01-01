@@ -7,7 +7,7 @@ use std::collections::HashMap;
 
 use ob_gui_api::{Command, Key, KeyOutcome, Pane as _, Target};
 use ob_gui_views::{
-    ActionCall, ArmadaPane, ArmadaPanels, AuditPane, ChangelogPane, ChecksPane, Fetch as _,
+    ActionCall, ArmadaPane, ArmadaPanel, AuditPane, ChangelogPane, ChecksPane, Fetch as _,
     FetchError, FinishedPane, Goto, HeldPane, PerfPane, PrKind, PrsPane, ReviewTarget,
     SettingsPane, ViewKey, ViewLine, WorklistPane,
 };
@@ -233,13 +233,13 @@ impl ReadGate {
 }
 
 impl Tabs {
-    /// What a window opens with: the changelog's entries and the kept armada layout.
-    pub(crate) fn opened(changelog: ChangelogPane, panels: ArmadaPanels) -> Self {
+    /// What a window opens with: the changelog's entries and the kept armada panel.
+    pub(crate) fn opened(changelog: ChangelogPane, panel: ArmadaPanel) -> Self {
         let mut tabs = Self {
             changelog,
             ..Self::default()
         };
-        tabs.armada.set_panels(panels);
+        tabs.armada.restore_panel(panel);
         tabs
     }
 

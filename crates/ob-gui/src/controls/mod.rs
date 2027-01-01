@@ -45,7 +45,7 @@ pub(crate) fn ringed(control: impl gpui::IntoElement, ring: Option<Hsla>) -> Div
         .child(framed(div().relative().flex().flex_none(), control, ring))
 }
 
-/// For a field, which takes its parent's width.
+/// For a field or a filling button, which takes its parent's width.
 pub(crate) fn ringed_field(control: impl gpui::IntoElement, ring: Option<Hsla>) -> Div {
     framed(div().relative().w_full(), control, ring)
 }

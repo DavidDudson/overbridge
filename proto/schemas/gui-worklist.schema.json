@@ -557,6 +557,13 @@
           "description": "Muted by the user, with no mention since.",
           "type": "boolean"
         },
+        "state": {
+          "description": "The tracker's own name for where the item stands.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "status": {
           "$ref": "#/$defs/WorkStatus"
         },

@@ -13,14 +13,13 @@ use ob_prlist::Bots;
 use serde_json::json;
 
 use crate::bulk::{GhBulk, GraphQl};
-use crate::ci::{CiRuns, render_sections};
-use crate::context::{
-    ContextProbe, Git, GitResult, LogTarget, PrContext, RawContext, context_query, parse_context,
-};
+use crate::context::{ContextProbe, Git, GitResult, RawContext, context_query, parse_context};
 use crate::context_files::{list_stored, probe_of, read_stored, write_stored};
 use crate::context_store::{ContextDeps, LOG_LINES};
 use crate::query::Parsed;
 use crate::rate::{RateBudget, RateGate};
+use ob_forge::{CiRuns, render_sections};
+use ob_forge::{LogTarget, PrContext};
 
 /// How long one git call may run before it is killed and read as failed.
 const GIT_LIMIT: Duration = Duration::from_secs(120);

@@ -1,20 +1,16 @@
 //! What a PR's checks say and the failing step output of the failed ones, shared by `ci logs`, `pr checks` and obd.
 
+use ob_forge::LogReply;
 use std::collections::HashSet;
 use std::fmt::Write as _;
 
 use serde_json::Value;
 
-use crate::{
-    CheckBucket, CheckRow, CiRuns, Context, Fetched, Hint, LogError, LogTarget, bucket_of,
-    newest_per_name, render_hinted, row_of,
-};
+use crate::{Context, bucket_of, newest_per_name, row_of};
+use ob_forge::{CheckBucket, CheckRow, CiRuns, Fetched, Hint, LogError, LogTarget, render_hinted};
 
 /// Lines of each failing step printed unless a `--tail` says otherwise.
 pub const DEFAULT_TAIL: usize = 40;
-
-/// One log read: how it was served, or why it failed.
-pub type LogReply = Result<Fetched, LogError>;
 
 /// A PR view's rows (newest run per check) and staleness notes. While GitHub's PR head is not `local_head`, a
 /// pending row says so, so a poll for no pending rows keeps waiting.

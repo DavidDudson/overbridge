@@ -117,6 +117,11 @@
       "type": "string",
       "minLength": 1
     },
+    "editor": {
+      "description": "The terminal editor that opens a file, such as hx or nvim. Root-only. Default: hx when installed, else $VISUAL, else $EDITOR.",
+      "type": "string",
+      "minLength": 1
+    },
     "bundled-mods": {
       "description": "Whether every workspace Claude loads the mods that ship with overbridge (the package's mods/ folder, such as compact-work). They load from the installed package, so upgrades update them. false turns them all off. Root-only. Default: true.",
       "type": "boolean"

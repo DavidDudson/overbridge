@@ -2,8 +2,8 @@
 
 use std::collections::BTreeMap;
 
-use ob_gh::GhItem;
-use ob_gh::ItemKind;
+use ob_forge::ForgeItem;
+use ob_forge::ItemKind;
 use ob_ids::{GithubTarget, GithubUrl};
 pub use ob_proto::state::WAIT_FORMS;
 use ob_proto::state::{PrBlocker, State, Wait, WaitKind, Workspace};
@@ -275,7 +275,7 @@ pub fn describe_wait(wait: &Wait) -> String {
 }
 
 /// The PR or issue a wait names, or the verdict when there is none to judge.
-fn item_of<'a>(wait: &Wait, reads: &'a BlockReads) -> Result<(String, &'a GhItem), WaitVerdict> {
+fn item_of<'a>(wait: &Wait, reads: &'a BlockReads) -> Result<(String, &'a ForgeItem), WaitVerdict> {
     let (Some(slug), Some(number)) = (wait.slug.as_deref(), wait.number) else {
         return Err(WaitVerdict::Unread);
     };
@@ -291,7 +291,7 @@ fn item_of<'a>(wait: &Wait, reads: &'a BlockReads) -> Result<(String, &'a GhItem
     }
 }
 
-fn pr_verdict(wait: &Wait, name: &str, item: &GhItem) -> WaitVerdict {
+fn pr_verdict(wait: &Wait, name: &str, item: &ForgeItem) -> WaitVerdict {
     if item.kind != ItemKind::Pr {
         return WaitVerdict::Gone(format!("{name} is not a PR"));
     }
@@ -316,7 +316,7 @@ fn pr_verdict(wait: &Wait, name: &str, item: &GhItem) -> WaitVerdict {
     }
 }
 
-fn issue_verdict(wait: &Wait, name: &str, item: &GhItem) -> WaitVerdict {
+fn issue_verdict(wait: &Wait, name: &str, item: &ForgeItem) -> WaitVerdict {
     if item.kind != ItemKind::Issue {
         return WaitVerdict::Gone(format!("{name} is not an issue"));
     }
@@ -430,7 +430,7 @@ fn run_verdict(wait: &Wait, reads: &WaitReads) -> WaitVerdict {
 #[must_use]
 pub fn wait_verdict(wait: &Wait, reads: &WaitReads, now_ms: u64) -> WaitVerdict {
     let with_item =
-        |judge: fn(&Wait, &str, &GhItem) -> WaitVerdict| match item_of(wait, &reads.items) {
+        |judge: fn(&Wait, &str, &ForgeItem) -> WaitVerdict| match item_of(wait, &reads.items) {
             Ok((name, item)) => judge(wait, &name, item),
             Err(verdict) => verdict,
         };
@@ -644,7 +644,7 @@ mod stranding_tests {
 mod tests {
     use std::collections::BTreeMap;
 
-    use ob_gh::GhItem;
+    use ob_forge::ForgeItem;
     use pretty_assertions::assert_eq;
     use rstest::rstest;
     use serde_json::json;
@@ -655,7 +655,8 @@ mod tests {
     };
 
     fn reads(item: Option<serde_json::Value>) -> WaitReads {
-        let item: Option<GhItem> = item.map(|item| serde_json::from_value(item).expect("an item"));
+        let item: Option<ForgeItem> =
+            item.map(|item| serde_json::from_value(item).expect("an item"));
 
         WaitReads {
             items: BTreeMap::from([("o/r".to_owned(), BTreeMap::from([(5, item)]))]),

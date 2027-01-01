@@ -221,10 +221,10 @@ impl Pass<'_> {
                 ws: "",
                 repo,
                 review: false,
-                heavy: is_heavy(sources.providers, &argv),
+                heavy: is_heavy(sources.providers, sources.planners, &argv),
             };
             let vars = check_env(
-                sources.providers,
+                (sources.providers, sources.planners),
                 &caps_of(&config),
                 &who,
                 &env.meta(),

@@ -687,6 +687,10 @@ fn ticket_row(listing: &Listing<'_>, issue: &Value, info: &Info) -> Result<Value
         Some(part) => opt_str(part.get("displayName"))?,
         None => None,
     };
+    let state = match opt_obj(field("status"))? {
+        Some(part) => opt_str(part.get("name"))?,
+        None => None,
+    };
     let mut row = vec![
         ("repo", json!(project)),
         ("repos", json!(repos)),
@@ -695,11 +699,7 @@ fn ticket_row(listing: &Listing<'_>, issue: &Value, info: &Info) -> Result<Value
         ("url", json!(browse_url(base, &info.key))),
         (
             "status",
-            json!(status_from_column(
-                opt_str(opt_obj(field("status"))?.and_then(|string| string.get("name")))?
-                    .as_deref(),
-                &Columns::new()
-            )),
+            json!(status_from_column(state.as_deref(), &Columns::new())),
         ),
         ("labels", json!(str_list(field("labels"))?)),
         ("blockedBy", json!(open_linked(issue, "inwardIssue")?)),
@@ -722,6 +722,10 @@ fn ticket_row(listing: &Listing<'_>, issue: &Value, info: &Info) -> Result<Value
 
     if let Some(owner) = owner {
         row.push(("owner", json!(owner)));
+    }
+
+    if let Some(state) = state {
+        row.push(("state", json!(state)));
     }
     let finished = finished_blockers(issue, base)?;
 
@@ -837,7 +841,7 @@ mod tests {
                 "repo":"ENG","repos":["app"],"id":"ENG-2","title":"Sub",
                 "url":"https://j.example/browse/ENG-2","status":"in-progress","labels":["x"],
                 "blockedBy":["ENG-9"],"updatedAt":"t","parent":"ENG-1","level":"subtask","epic":"ENG-0",
-                "epicTitle":"The epic","priority":1,"type":"Sub-task","owner":"Dee",
+                "epicTitle":"The epic","priority":1,"type":"Sub-task","owner":"Dee","state":"In Progress",
                 "epicProgress":{"done":2,"total":3},
                 "subtaskProgress":{"done":1,"total":2},
                 "finishedBlockers":[{"id":"ENG-8","title":"Old","url":"https://j.example/browse/ENG-8"}]

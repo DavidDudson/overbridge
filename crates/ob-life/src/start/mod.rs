@@ -532,7 +532,9 @@ fn start(ctx: &mut Ctx<'_>, (repo, id): (&str, &str), flags: &Flags<'_>) -> Resu
         .title(id)
         .map_err(Failure::say)?
         .ok_or_else(|| Failure::say(format!("{id}: not found in {}", names.tracker())))?;
-    let name = names.workspace_name(id, repo).map_err(Failure::say)?;
+    let name = names
+        .workspace_name(id, repo, Some(&title), crate::next_major(ctx))
+        .map_err(Failure::say)?;
 
     if !valid_name(&name) {
         return Err(Failure::say(format!(

@@ -289,6 +289,17 @@ impl Machine for Children<'_, '_> {
 
 impl Roster for Children<'_, '_> {
     fn name_of(&mut self, id: &str) -> Option<String> {
+        // a child may have had to take a suffixed name: the one it made carries the item's topic
+        let topic = super::item_topic(self.repo, id);
+        let state = read_state_value(self.ctx).ok().flatten();
+
+        if let Some(made) = state
+            .as_ref()
+            .and_then(|state| made_for(state, &self.before, &topic))
+        {
+            return Some(made);
+        }
+
         let spec = get_repo(self.ctx, self.repo).ok()?;
         let default = default_branch(&self.ctx.env.root, &spec, GIT_LIMIT).ok()?;
         let config = committed_config(self.ctx, &spec, &default).ok()?;
@@ -296,20 +307,17 @@ impl Roster for Children<'_, '_> {
         let bare = bare_path(&self.ctx.env.root, self.repo);
         let path = (self.ctx.var)("PATH");
         let names = ItemNames::new(block, &bare, path.as_deref(), self.ctx.items).ok()?;
-        let name = names.workspace_name(id, self.repo).ok()?;
+        let next_major = crate::next_major(self.ctx);
 
-        // a child may have had to take a suffixed name: the one it made carries the item's topic
-        let topic = super::item_topic(self.repo, id);
-        let made = read_state_value(self.ctx).ok().flatten().and_then(|state| {
-            workspaces_in(&state)?
-                .records()
-                .find(|(ws, record)| {
-                    !self.before.contains(*ws) && record.text("topic") == Some(topic.as_str())
-                })
-                .map(|(ws, _record)| ws.to_owned())
-        });
+        // a titled name can be anyone's, and a child's own workspace always records the topic
+        if names.titled_workspaces(next_major).ok()? {
+            return None;
+        }
 
-        made.or_else(|| valid_name(&name).then_some(name))
+        let name = names.workspace_name(id, self.repo, None, next_major).ok()?;
+        let others = state.is_some_and(|state| held_by_another(&state, &name, &topic));
+
+        (!others && valid_name(&name)).then_some(name)
     }
 
     fn workspaces(&self) -> Result<BTreeSet<String>, WorkspaceFault> {
@@ -332,6 +340,22 @@ impl Roster for Children<'_, '_> {
             Err(WorkspaceFault(crate::start_many::failure_detail(&done)))
         }
     }
+}
+
+/// The workspace made for `topic` since the batch began.
+fn made_for(state: &Value, before: &BTreeSet<String>, topic: &str) -> Option<String> {
+    workspaces_in(state)?
+        .records()
+        .find(|(ws, record)| !before.contains(*ws) && record.text("topic") == Some(topic))
+        .map(|(ws, _record)| ws.to_owned())
+}
+
+/// Whether the workspace `name` was made for a topic other than `topic`.
+fn held_by_another(state: &Value, name: &str, topic: &str) -> bool {
+    workspaces_in(state)
+        .into_iter()
+        .flat_map(ob_proto::state_view::Workspaces::records)
+        .any(|(ws, record)| ws == name && record.text("topic").is_some_and(|held| held != topic))
 }
 
 /// The names of the workspaces in `state.json`.
@@ -427,6 +451,23 @@ mod tests {
     use rstest::rstest;
 
     use super::*;
+
+    #[rstest]
+    #[case::made_in_the_batch("item:app:5", Some("fix-login-2"))]
+    #[case::no_workspace_for_it("item:app:6", None)]
+    fn a_failed_child_owns_only_the_workspace_recording_its_topic(
+        #[case] topic: &str,
+        #[case] want: Option<&str>,
+    ) {
+        let state = serde_json::json!({"workspaces": {
+            "fix-login": {"topic": "item:app:5", "repos": {}},
+            "fix-login-2": {"topic": "item:app:5", "repos": {}},
+            "by-hand": {"repos": {}},
+        }});
+        let before = BTreeSet::from(["fix-login".to_owned()]);
+
+        assert_eq!(made_for(&state, &before, topic).as_deref(), want);
+    }
 
     #[rstest]
     #[case::whole("3", Some(3))]

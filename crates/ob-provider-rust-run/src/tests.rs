@@ -7,8 +7,10 @@ use pretty_assertions::assert_eq;
 use rstest::rstest;
 use serde_json::json;
 
+use ob_check::changed::{ChangedPlan, Deps, StepKind, StepResult, check_changed};
+
+use super::PLANNER;
 use super::cargo::{Reach, command, commands, reach, split};
-use super::{ChangedPlan, Deps, StepKind, StepResult, check_changed};
 
 const WORDS: ob_shellview::Vocabulary = ob_provider_all::PROVIDERS.vocabulary();
 
@@ -125,13 +127,11 @@ fn a_changed_run_splits_the_changed_packages_from_their_dependents() {
         repo: "repo".to_owned(),
         base: "origin/main".to_owned(),
         targets: vec!["test".to_owned()],
-        nx: false,
+        planner: Some(PLANNER),
         commands: BTreeMap::new(),
-        split: None,
-        test_args: None,
-        cargo: BTreeMap::from([("test".to_owned(), "cargo test {packages}".to_owned())]),
+        templates: BTreeMap::from([("test".to_owned(), "cargo test {packages}".to_owned())]),
         changed: Some(vec!["crates/base/src/lib.rs".to_owned()]),
-        reach: Vec::new(),
+        settings: serde_json::Value::Null,
         full_suite: Vec::new(),
         per_package: true,
         lint: None,
@@ -214,13 +214,11 @@ fn a_cargo_run_scopes_only_its_targets(
         repo: "repo".to_owned(),
         base: "origin/main".to_owned(),
         targets: vec!["lint".to_owned(), "test".to_owned()],
-        nx: false,
+        planner: Some(PLANNER),
         commands: map(&[("lint", "just lint"), ("test", "just test")]),
-        split: None,
-        test_args: None,
-        cargo: map(&[("test", "cargo test {packages}")]),
+        templates: map(&[("test", "cargo test {packages}")]),
         changed: changed.map(|files| files.iter().map(|file| (*file).to_owned()).collect()),
-        reach: Vec::new(),
+        settings: serde_json::Value::Null,
         full_suite: Vec::new(),
         per_package: false,
         lint: None,
@@ -249,13 +247,11 @@ fn a_full_suite_recipe_is_narrowed(#[case] changed: Option<&[&str]>, #[case] exp
         repo: "repo".to_owned(),
         base: "origin/main".to_owned(),
         targets: vec!["test".to_owned()],
-        nx: false,
+        planner: Some(PLANNER),
         commands: BTreeMap::from([("test".to_owned(), "just test".to_owned())]),
-        split: None,
-        test_args: None,
-        cargo: BTreeMap::from([("test".to_owned(), "cargo test {packages}".to_owned())]),
+        templates: BTreeMap::from([("test".to_owned(), "cargo test {packages}".to_owned())]),
         changed: changed.map(|files| files.iter().map(|file| (*file).to_owned()).collect()),
-        reach: Vec::new(),
+        settings: serde_json::Value::Null,
         full_suite: vec!["test".to_owned()],
         per_package: false,
         lint: None,
