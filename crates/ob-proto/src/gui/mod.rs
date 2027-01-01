@@ -2841,7 +2841,8 @@ pub struct RequestShown {
     pub handed: Option<RequestHanded>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RequestHanded {
     #[serde(rename = "whyYou")]
     pub why_you: String,
