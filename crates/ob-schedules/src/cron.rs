@@ -16,8 +16,8 @@ const MONTHS: [&str; 12] = [
 const WEEKDAYS: [&str; 7] = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
 /// The most days each month ever has, January first.
 const MONTH_DAYS: [u32; 12] = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-/// Past the longest wait between two runs: 29 February can be eight years apart.
-const SEARCH_DAYS: usize = 366 * 9;
+/// One Gregorian cycle, past which every date and weekday pairing repeats.
+const SEARCH_DAYS: usize = 146_097;
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum CronError {
@@ -268,6 +268,12 @@ mod tests {
         "2027-01-01T06:00:00Z",
         "2024-02-29T00:00:00Z",
         "2028-02-29T00:00:00Z"
+    )]
+    #[case::leap_sunday(
+        "0 0 29 feb */7",
+        "2027-01-01T06:00:00Z",
+        "2004-02-29T00:00:00Z",
+        "2032-02-29T00:00:00Z"
     )]
     fn the_last_and_next_runs_in_utc(
         #[case] expression: &str,
