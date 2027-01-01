@@ -692,11 +692,19 @@ fn the_ticket_reader_opens_follows_a_link_and_walks_back_out(cx: &mut TestAppCon
         cx.run_until_parked();
         shell.update(cx, |shell, _| shown(shell))
     };
-    let seen = [opened, followed, after("backspace"), after("escape")];
+    let walked = after("backspace");
+    // the full diff covers the reader, so the first Escape is the diff's
+    let seen = [
+        opened,
+        followed,
+        walked,
+        after("alt-shift-d escape"),
+        after("escape"),
+    ];
 
     let _removed = std::fs::remove_dir_all(&dir);
     let read = |id: &str| Some((id.to_owned(), true));
-    assert_eq!(seen, [read("2"), read("3"), read("2"), None]);
+    assert_eq!(seen, [read("2"), read("3"), read("2"), read("2"), None]);
 }
 
 #[gpui::test]

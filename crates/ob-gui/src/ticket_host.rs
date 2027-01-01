@@ -128,6 +128,7 @@ fn page(shell: &Shell) -> Option<String> {
 
 fn shown(shell: &Shell) -> bool {
     shell.cover == Cover::None
+        && shell.full_diff().is_none()
         && shell.overlay == Overlay::Tab(Tab::Work)
         && shell.work.ticket.open.is_some()
 }
