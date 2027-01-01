@@ -1,0 +1,7 @@
+description = "In a terminal, a project sets project-management.workspace to {title} and overbridge start names the workspace from the Jira ticket title."
+width = 1280
+height = 720
+video = "cli-jira-workspace-title-8b3c4576.mp4"
+video_sha256 = "8b3c4576af17ef44070fa0cc5f1d4832e47fd95a20bfb67ce24e9b4709fd8243"
+poster = "cli-jira-workspace-title-8b09b4ea.png"
+poster_sha256 = "8b09b4ea225fc22bb911ac08d3d6a62e9bc64b6bcdb0f41007d2cabf23ecb1f6"
