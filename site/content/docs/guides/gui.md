@@ -27,7 +27,7 @@ The sidebar is on Fleet, Reviews and [Armada](@/docs/guides/armada.md) only. Eve
 
 The search field above the workspace list, which `/` focuses, filters the list by workspace name, title, branch, repo, PR or ticket as you type and marks what matched. The letters of a word need only occur in order, so `fzsr` finds "fuzzy search", and `resume` finds "Résumé". The arrows move through what is left, Enter opens the selection and Esc clears the search.
 
-`?` lists every key, with the current screen's first. `Ctrl-K` opens the command palette: the same actions, and a jump to a workspace. It matches the same way and lists the closest match first. An entry that can't run says why.
+`?` lists every key, with the current screen's first. `Ctrl-K` (also `Cmd-K` on macOS) opens global search: the same actions, and a jump to a workspace. Results are grouped by kind. Before you type it lists what you picked recently and the commands. It matches the same way and lists the closest match first. An entry that can't run says why. Where a result has more than one action, `Tab` picks one and `Enter` runs it.
 
 ## Finished workspaces
 

@@ -1,20 +1,23 @@
-//! Recents show before typing, the first result is selected, and a query nothing matches offers to start a thread with it.
+//! The global search popover. `ob_gui_api::search` groups and ranks; this draws the rows and reports what was
+//! chosen. The first result is selected, and Tab picks another of its actions.
+
+use std::rc::Rc;
 
 use gpui::prelude::FluentBuilder as _;
-use std::cmp::Reverse;
-
 use gpui::{
-    AppContext as _, Context, Div, Entity, EventEmitter, IntoElement, ParentElement as _, Render,
-    SharedString, Styled as _, WeakEntity, Window, div, px,
+    AppContext as _, Context, Div, Entity, EventEmitter, InteractiveElement as _, IntoElement,
+    ParentElement as _, Render, SharedString, Styled as _, WeakEntity, Window, div, px,
 };
 use gpui_component::command::{Command, CommandGroup, CommandItem, CommandState};
+use gpui_component::input::{IndentInline, OutdentInline};
 use gpui_component::{Disableable as _, IndexPath, Sizable as _, WindowExt as _};
-use ob_gui_api::control_ids::PALETTE_CHOOSE;
+use ob_gui_api::control_ids::{PALETTE_CHOOSE, PALETTE_SECONDARY};
 use ob_gui_api::metrics::{radius, space, text};
-use ob_gui_api::{Query, Theme, Token};
+use ob_gui_api::{Content, Hit, Query, Section, Theme, Token, sections};
 
 use super::surface;
 use crate::click_log;
+use crate::controls::button::{Button, Variant};
 use crate::controls::paint;
 use crate::fonts::Typeset as _;
 use crate::match_text::marked;
@@ -23,181 +26,143 @@ const WIDTH: f32 = 560.0;
 const QUERY_ROW: f32 = 44.0;
 /// A 32px row less the library's padding.
 const ROW_CONTENT: f32 = 20.0;
-const RECENT: &str = "Recent";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Entry {
+pub(crate) struct Chosen {
+    /// The result's.
     pub(crate) id: SharedString,
-    pub(crate) label: SharedString,
-    /// Drawn before the label, such as a pull request number.
-    pub(crate) lead: Option<SharedString>,
-    pub(crate) key: Option<SharedString>,
-    /// An entry with a reason still shows.
-    pub(crate) reason: Option<SharedString>,
+    /// The secondary action's, when that was chosen over the primary one.
+    pub(crate) action: Option<SharedString>,
 }
 
-impl Entry {
-    pub(crate) fn new(id: impl Into<SharedString>, label: impl Into<SharedString>) -> Self {
-        Self {
-            id: id.into(),
-            label: label.into(),
-            lead: None,
-            key: None,
-            reason: None,
-        }
+fn results(shown: &[Section]) -> usize {
+    shown.iter().map(|section| section.rows.len()).sum()
+}
+
+/// One arm for each shape of row: all a new kind of result adds here.
+fn body(content: &Content, query: &Query, theme: &Theme) -> Div {
+    let line = div().flex().items_center().gap(px(f32::from(space::S8)));
+    match content {
+        Content::Line { lead, label } => line
+            .children(lead.clone().map(|lead| {
+                div()
+                    .typeset(text::READOUT)
+                    .text_color(paint(theme, Some(Token::InkMuted)))
+                    .child(marked(lead, query))
+            }))
+            .child(marked(label.clone(), query)),
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Group {
-    pub(crate) title: SharedString,
-    pub(crate) entries: Vec<Entry>,
+/// What every row of one redraw is drawn with.
+#[derive(Clone)]
+struct Drawing {
+    query: Query,
+    theme: Theme,
+    palette: WeakEntity<CommandPalette>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum Row {
-    Entry(Entry),
-    NewThread(SharedString),
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Chosen {
-    Entry(SharedString),
-    NewThread(SharedString),
-}
-
-fn section(title: &str, entries: Vec<Entry>) -> Option<(SharedString, Vec<Row>)> {
-    let rows: Vec<Row> = entries.into_iter().map(Row::Entry).collect();
-    (!rows.is_empty()).then(|| (SharedString::from(title.to_owned()), rows))
-}
-
-/// `recents` are ids, newest first.
-fn sections(
-    groups: &[Group],
-    recents: &[SharedString],
-    query: &str,
-) -> Vec<(SharedString, Vec<Row>)> {
-    let query = query.trim();
-    if query.is_empty() {
-        let all = || groups.iter().flat_map(|group| &group.entries);
-        let recent = recents
-            .iter()
-            .filter_map(|id| all().find(|entry| entry.id == *id).cloned())
-            .collect();
-        let rest = groups.iter().filter_map(|group| {
-            let entries = group.entries.iter();
-            let entries = entries.filter(|entry| !recents.contains(&entry.id));
-            section(&group.title, entries.cloned().collect())
-        });
-        return section(RECENT, recent).into_iter().chain(rest).collect();
-    }
-    let found = ranked(groups, &Query::new(query));
-    if found.is_empty() {
-        let thread = Row::NewThread(SharedString::from(query.to_owned()));
-        return vec![(SharedString::default(), vec![thread])];
-    }
-    found
-}
-
-/// What `query` finds, the best match first: entries within their group, then groups by their best.
-fn ranked(groups: &[Group], query: &Query) -> Vec<(SharedString, Vec<Row>)> {
-    let mut found: Vec<_> = groups
-        .iter()
-        .filter_map(|group| {
-            let mut hits: Vec<(u32, &Entry)> = group
-                .entries
-                .iter()
-                .filter_map(|entry| {
-                    let texts: Vec<&str> = entry
-                        .lead
-                        .iter()
-                        .chain([&entry.label])
-                        .map(AsRef::as_ref)
-                        .collect();
-
-                    Some((query.score(&texts)?, entry))
-                })
-                .collect();
-            hits.sort_by_key(|(score, _)| Reverse(*score));
-            let best = hits.first()?.0;
-            let entries = hits.into_iter().map(|(_, entry)| entry.clone());
-
-            Some((best, section(&group.title, entries.collect())?))
-        })
-        .collect();
-    found.sort_by_key(|(best, _)| Reverse(*best));
-
-    found.into_iter().map(|(_, section)| section).collect()
-}
-
-fn results(shown: &[(SharedString, Vec<Row>)]) -> usize {
-    shown
-        .iter()
-        .flat_map(|(_, rows)| rows)
-        .filter(|row| matches!(row, Row::Entry(_)))
-        .count()
-}
-
-fn content(row: &Row, query: &Query, theme: &Theme) -> Div {
+/// `picked` is the action Enter would run, on the selected row only.
+fn row(at: usize, hit: &Hit, picked: Option<usize>, drawing: &Drawing) -> Div {
+    let Drawing {
+        query,
+        theme,
+        palette: this,
+    } = drawing;
     let muted = paint(theme, Some(Token::InkMuted));
-    let line = div()
+    let buttons = hit
+        .secondary
+        .iter()
+        .zip(1_usize..)
+        .map(|(secondary, action)| {
+            let this = this.clone();
+            let variant = if picked == Some(action) {
+                Variant::Primary
+            } else {
+                Variant::Ghost
+            };
+            let id = SharedString::from(secondary.id.clone());
+
+            let button = Button::new(id, secondary.label.clone(), theme)
+                .variant(variant)
+                .disabled(hit.reason.is_some())
+                .on_press(PALETTE_SECONDARY, move |_, window, cx| {
+                    // The row underneath would run the primary action.
+                    cx.stop_propagation();
+                    this.update(cx, |palette, cx| palette.confirm(at, action, window, cx))
+                        .unwrap_or_default();
+                });
+
+            div()
+                .debug_selector(|| format!("palette-action-{action}"))
+                .child(button)
+        });
+
+    div()
         .flex()
         .w_full()
         .items_center()
         .gap(px(f32::from(space::S8)))
         .h(px(ROW_CONTENT))
-        .typeset(text::LABEL);
-    match row {
-        Row::NewThread(query) => {
-            line.child(SharedString::from(format!("Start a new thread: {query}")))
-        }
-        Row::Entry(entry) => line
-            .children(entry.lead.clone().map(|lead| {
-                div()
-                    .typeset(text::READOUT)
-                    .text_color(muted)
-                    .child(marked(lead, query))
-            }))
-            .child(marked(entry.label.clone(), query))
-            .children(entry.reason.clone().map(|reason| {
-                div()
-                    .ml_auto()
-                    .typeset(text::CAPTION)
-                    .text_color(muted)
-                    .child(reason)
-            })),
-    }
+        .typeset(text::LABEL)
+        .child(body(&hit.content, query, theme))
+        .child(
+            div()
+                .ml_auto()
+                .flex()
+                .items_center()
+                .gap(px(f32::from(space::S8)))
+                .children(
+                    hit.reason
+                        .clone()
+                        .map(|reason| div().typeset(text::CAPTION).text_color(muted).child(reason)),
+                )
+                .children(buttons),
+        )
 }
 
-fn item(row: &Row, query: &Query, theme: &Theme) -> CommandItem {
-    let (label, disabled) = match row {
-        Row::Entry(entry) => (entry.label.clone(), entry.reason.is_some()),
-        Row::NewThread(query) => (query.clone(), false),
-    };
-    let (row, query, theme) = (row.clone(), query.clone(), theme.clone());
+/// The row's accessible name. It ends in the picked action, which only a button's colour shows.
+fn spoken(hit: &Hit, picked: Option<usize>) -> String {
+    let action = picked
+        .and_then(|picked| picked.checked_sub(1))
+        .and_then(|at| hit.secondary.get(at));
+    let label = hit.content.label();
+
+    action.map_or_else(
+        || label.to_owned(),
+        |action| format!("{label}, {}", action.label),
+    )
+}
+
+fn item(at: usize, hit: Rc<Hit>, picked: Option<usize>, drawing: Drawing) -> CommandItem {
+    let disabled = hit.reason.is_some();
+
     CommandItem::new()
-        .label(label)
+        .label(spoken(&hit, picked))
         .disabled(disabled)
         .child(move |_, _| {
-            content(&row, &query, &theme).when(!disabled, gpui::Styled::cursor_pointer)
+            row(at, &hit, picked, &drawing).when(!disabled, gpui::Styled::cursor_pointer)
         })
 }
 
 pub(crate) struct CommandPalette {
     state: Entity<CommandState>,
-    groups: Vec<Group>,
+    hits: Vec<Rc<Hit>>,
     recents: Vec<SharedString>,
-    shown: Vec<(SharedString, Vec<Row>)>,
+    shown: Vec<Section>,
+    /// What `shown` answers, so a redraw does not rank again.
+    ranked: Option<SharedString>,
+    /// The result an action other than the primary is picked on, and which.
+    picked: Option<(usize, usize)>,
     theme: Theme,
     in_dialog: bool,
-    offers_thread: bool,
 }
 
 impl EventEmitter<Chosen> for CommandPalette {}
 
 impl CommandPalette {
     pub(crate) fn new(
-        groups: Vec<Group>,
+        hits: Vec<Hit>,
         recents: Vec<SharedString>,
         theme: &Theme,
         window: &mut Window,
@@ -205,19 +170,14 @@ impl CommandPalette {
     ) -> Self {
         Self {
             state: cx.new(|cx| CommandState::new(window, cx)),
-            groups,
+            hits: hits.into_iter().map(Rc::new).collect(),
             recents,
             shown: Vec::new(),
+            ranked: None,
+            picked: None,
             theme: theme.clone(),
             in_dialog: false,
-            offers_thread: true,
         }
-    }
-
-    /// For a caller with no thread to start: a query nothing matches shows no rows.
-    pub(crate) const fn without_new_thread(mut self) -> Self {
-        self.offers_thread = false;
-        self
     }
 
     pub(crate) fn set_theme(&mut self, theme: Theme) {
@@ -258,42 +218,94 @@ impl CommandPalette {
         });
     }
 
-    fn choose(&mut self, at: IndexPath, window: &mut Window, cx: &mut Context<'_, Self>) {
-        let row = self
-            .shown
+    fn hit_at(&self, at: IndexPath) -> Option<usize> {
+        self.shown
             .get(at.section)
-            .and_then(|(_, rows)| rows.get(at.row));
-        let chosen = match row {
-            Some(Row::Entry(entry)) => Chosen::Entry(entry.id.clone()),
-            Some(Row::NewThread(query)) => Chosen::NewThread(query.clone()),
-            None => return,
+            .and_then(|section| section.rows.get(at.row))
+            .copied()
+    }
+
+    fn selected(&self, cx: &Context<'_, Self>) -> Option<usize> {
+        self.state
+            .read(cx)
+            .selected_index()
+            .and_then(|at| self.hit_at(at))
+    }
+
+    /// The action picked on result `at`.
+    fn action_on(&self, at: usize) -> usize {
+        self.picked
+            .filter(|(on, _)| *on == at)
+            .map_or(0, |(_, action)| action)
+    }
+
+    /// Whether the selected result had another action to move to.
+    fn cycle(&mut self, back: bool, cx: &mut Context<'_, Self>) -> bool {
+        let Some(at) = self.selected(cx) else {
+            return false;
+        };
+        let Some(hit) = self.hits.get(at).filter(|hit| !hit.secondary.is_empty()) else {
+            return false;
+        };
+        self.picked = Some((at, hit.next_action(self.action_on(at), back)));
+        cx.notify();
+        true
+    }
+
+    fn choose(&mut self, row: IndexPath, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let Some(at) = self.hit_at(row) else {
+            return;
         };
         click_log::record(PALETTE_CHOOSE, window, cx);
+        self.confirm(at, self.action_on(at), window, cx);
+    }
+
+    fn confirm(
+        &mut self,
+        at: usize,
+        action: usize,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(hit) = self.hits.get(at) else {
+            return;
+        };
+        let chosen = Chosen {
+            id: hit.id.clone().into(),
+            action: hit.secondary_id(action).map(|id| id.to_owned().into()),
+        };
         if std::mem::take(&mut self.in_dialog) {
             window.close_dialog(cx);
         }
         cx.emit(chosen);
     }
 
-    fn command(&self, query: &str, this: WeakEntity<Self>) -> Command {
+    fn command(&self, query: &str, selected: Option<usize>, this: WeakEntity<Self>) -> Command {
+        let drawing = Drawing {
+            query: Query::new(query),
+            theme: self.theme.clone(),
+            palette: this.clone(),
+        };
+        let confirmed = this;
         let command = Command::new(&self.state)
             .filterable(false)
             .bordered(false)
             .large()
-            .placeholder("Go to or run")
+            .placeholder("Search or run")
             .on_confirm(move |at, window, cx| {
-                this.update(cx, |palette, cx| palette.choose(at, window, cx))
+                confirmed
+                    .update(cx, |palette, cx| palette.choose(at, window, cx))
                     .unwrap_or_default();
             });
-        let query = Query::new(query);
-        self.shown.iter().fold(command, |command, (title, rows)| {
-            let group =
-                CommandGroup::new().items(rows.iter().map(|row| item(row, &query, &self.theme)));
-            command.group(if title.is_empty() {
-                group
-            } else {
-                group.label(title.clone())
-            })
+        self.shown.iter().fold(command, |command, section| {
+            let items = section.rows.iter().filter_map(|&at| {
+                let hit = Rc::clone(self.hits.get(at)?);
+                let picked = (selected == Some(at)).then(|| self.action_on(at));
+
+                Some(item(at, hit, picked, drawing.clone()))
+            });
+
+            command.group(CommandGroup::new().label(section.title).items(items))
         })
     }
 }
@@ -301,11 +313,14 @@ impl CommandPalette {
 impl Render for CommandPalette {
     fn render(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         let query = self.state.read(cx).query(cx);
-        self.shown = sections(&self.groups, &self.recents, &query);
-        if !self.offers_thread {
-            self.shown
-                .retain(|(_, rows)| !matches!(rows.as_slice(), [Row::NewThread(_)]));
+        if self.ranked.as_ref() != Some(&query) {
+            self.shown = sections(&self.hits, &self.recents, &query);
+            self.ranked = Some(query.clone());
+            self.picked = None;
         }
+        let selected = self.selected(cx);
+        // A picked action shows on the selected row only, so it ends when the selection leaves.
+        self.picked = self.picked.filter(|(on, _)| Some(*on) == selected);
         let count = (!query.trim().is_empty()).then(|| {
             div()
                 .absolute()
@@ -326,107 +341,120 @@ impl Render for CommandPalette {
             .flex_none()
             .w(px(WIDTH))
             .pb(px(f32::from(space::S4)))
-            .child(self.command(&query, cx.weak_entity()))
+            // Tab reaches the field first, so it is taken from the field, and left to it with nothing to pick.
+            .capture_action(cx.listener(|palette, _: &IndentInline, _, cx| {
+                if palette.cycle(false, cx) {
+                    cx.stop_propagation();
+                }
+            }))
+            .capture_action(cx.listener(|palette, _: &OutdentInline, _, cx| {
+                if palette.cycle(true, cx) {
+                    cx.stop_propagation();
+                }
+            }))
+            .child(self.command(&query, selected, cx.weak_entity()))
             .children(count)
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use gpui::TestAppContext;
+    use ob_gui_api::{Kind, Secondary};
     use pretty_assertions::assert_eq;
 
     use super::*;
 
-    fn groups() -> Vec<Group> {
-        let group = |title: &str, entries: Vec<Entry>| Group {
-            title: title.to_owned().into(),
-            entries,
+    #[gpui::test]
+    fn a_rows_accessible_name_says_which_other_action_enter_will_run(_cx: &mut TestAppContext) {
+        let hit = Hit {
+            secondary: vec![Secondary {
+                id: "ws:a/web".to_owned(),
+                label: "Open in browser".to_owned(),
+            }],
+            ..Hit::new("ws:a", Kind::Action, "a")
         };
-        let mut upgrade = Entry::new("go-4087", "Upgrade tokio");
-        upgrade.lead = Some("#4087".into());
-        vec![
-            group(
-                "Actions",
-                vec![Entry::new("merge", "Merge it"), Entry::new("thaw", "Thaw")],
-            ),
-            group("Go to", vec![upgrade]),
-        ]
+
+        let names = [None, Some(0), Some(1)].map(|picked| spoken(&hit, picked));
+
+        assert_eq!(names, ["a", "a", "a, Open in browser"]);
     }
 
-    fn shown(recents: &[&str], query: &str) -> Vec<(String, Vec<String>)> {
-        let recents: Vec<SharedString> = recents.iter().map(|id| (*id).to_owned().into()).collect();
-        sections(&groups(), &recents, query)
-            .into_iter()
-            .map(|(title, rows)| {
-                let ids = rows.into_iter().map(|row| match row {
-                    Row::Entry(entry) => entry.id.to_string(),
-                    Row::NewThread(query) => format!("new:{query}"),
-                });
-                (title.to_string(), ids.collect())
-            })
-            .collect()
-    }
-
-    type Expected = &'static [(&'static str, &'static [&'static str])];
-
-    #[test]
-    fn recents_lead_before_typing_and_a_query_filters_or_offers_a_thread() {
-        let cases: [(&[&str], &str, Expected); 5] = [
-            (
-                &[],
-                "",
-                &[("Actions", &["merge", "thaw"]), ("Go to", &["go-4087"])],
-            ),
-            (
-                &["go-4087", "gone", "thaw"],
-                " ",
-                &[("Recent", &["go-4087", "thaw"]), ("Actions", &["merge"])],
-            ),
-            (&["thaw"], "MER", &[("Actions", &["merge"])]),
-            (&[], "4087", &[("Go to", &["go-4087"])]),
-            (&[], "fix login", &[("", &["new:fix login"])]),
-        ];
-
-        for (recents, query, expected) in cases {
-            let expected: Vec<(String, Vec<String>)> = expected
-                .iter()
-                .map(|(title, ids)| {
-                    (
-                        (*title).to_owned(),
-                        ids.iter().map(|id| (*id).to_owned()).collect(),
-                    )
-                })
-                .collect();
-            assert_eq!(shown(recents, query), expected, "{query:?}");
-        }
-    }
-
-    #[test]
-    fn the_closest_match_comes_first() {
-        let group = |title: &str, entries: &[(&str, &str)]| Group {
-            title: title.to_owned().into(),
-            entries: entries
-                .iter()
-                .map(|(id, label)| Entry::new((*id).to_owned(), (*label).to_owned()))
-                .collect(),
+    #[gpui::test]
+    fn a_picked_action_is_dropped_when_the_selection_leaves_its_row(cx: &mut TestAppContext) {
+        let theme = Theme::darcula();
+        cx.update(|cx| crate::kit::init(&theme, cx));
+        let first = Hit {
+            secondary: vec![Secondary {
+                id: "ws:a/web".to_owned(),
+                label: "Open in browser".to_owned(),
+            }],
+            ..Hit::new("ws:a", Kind::Action, "a")
         };
-        let groups = [
-            group("Go to", &[("page", "Mark every page")]),
-            group(
-                "Actions",
-                &[("mark", "Mark every page"), ("merge", "Merge main")],
-            ),
-        ];
-
-        let ids: Vec<String> = sections(&groups, &[], "merge")
-            .into_iter()
-            .flat_map(|(_, rows)| rows)
-            .filter_map(|row| match row {
-                Row::Entry(entry) => Some(entry.id.to_string()),
-                Row::NewThread(_) => None,
+        let hits = vec![first, Hit::new("ws:b", Kind::Action, "b")];
+        let mut made = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let palette = cx.new(|cx| CommandPalette::new(hits, Vec::new(), &theme, window, cx));
+            made = Some(palette.clone());
+            gpui_component::Root::new(palette, window, cx)
+        });
+        let palette = made.expect("a palette");
+        let chosen = Rc::new(std::cell::RefCell::new(Vec::new()));
+        let seen = Rc::clone(&chosen);
+        cx.update(|window, cx| {
+            cx.subscribe(&palette, move |_, choice: &Chosen, _| {
+                seen.borrow_mut().push(choice.action.clone());
             })
-            .collect();
+            .detach();
+            CommandPalette::open(&palette, window, cx);
+        });
+        cx.run_until_parked();
 
-        assert_eq!(ids, ["merge", "mark", "page"]);
+        cx.simulate_keystrokes("tab down up enter");
+
+        assert_eq!(*chosen.borrow(), [None]);
+    }
+
+    #[gpui::test]
+    fn enter_runs_the_primary_action_and_tab_or_the_pointer_picks_another(cx: &mut TestAppContext) {
+        let theme = Theme::darcula();
+        cx.update(|cx| crate::kit::init(&theme, cx));
+        let hit = Hit {
+            secondary: vec![Secondary {
+                id: "ws:a/web".to_owned(),
+                label: "Open in browser".to_owned(),
+            }],
+            ..Hit::new("ws:a", Kind::Action, "a")
+        };
+        let mut made = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let palette =
+                cx.new(|cx| CommandPalette::new(vec![hit], Vec::new(), &theme, window, cx));
+            made = Some(palette.clone());
+            gpui_component::Root::new(palette, window, cx)
+        });
+        let palette = made.expect("a palette");
+        let chosen = Rc::new(std::cell::RefCell::new(Vec::new()));
+        let seen = Rc::clone(&chosen);
+        cx.update(|window, cx| {
+            cx.subscribe(&palette, move |_, choice: &Chosen, _| {
+                seen.borrow_mut().push(choice.action.clone());
+            })
+            .detach();
+            CommandPalette::open(&palette, window, cx);
+        });
+        cx.run_until_parked();
+
+        cx.simulate_keystrokes("enter");
+        cx.update(|window, cx| CommandPalette::open(&palette, window, cx));
+        cx.run_until_parked();
+        cx.simulate_keystrokes("tab enter");
+        cx.update(|window, cx| CommandPalette::open(&palette, window, cx));
+        cx.run_until_parked();
+        let button = cx.debug_bounds("palette-action-1").expect("the button");
+        cx.simulate_click(button.center(), gpui::Modifiers::none());
+
+        let web = Some(SharedString::from("ws:a/web"));
+        assert_eq!(*chosen.borrow(), [None, web.clone(), web]);
     }
 }

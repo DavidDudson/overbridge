@@ -1,0 +1,14 @@
+# The keys of demos/gui-search.sh.
+wait 1500
+key ctrl+k
+wait 2500
+type ws-0
+wait 3000
+key Down
+wait 800
+key Return
+wait 1500
+key ctrl+k
+wait 3500
+key Escape
+wait 800

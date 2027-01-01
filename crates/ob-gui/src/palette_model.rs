@@ -4,13 +4,12 @@
 use std::collections::BTreeMap;
 
 use gpui::{Keystroke, Modifiers};
-use ob_gui_api::{Command, Target};
+use ob_gui_api::{Command, Hit, Kind, Target};
 
 use crate::actions::DOWN;
 use crate::controller::{MORE_COMMAND, OPEN_PALETTE, TOGGLE_SIDEBAR_COMMAND};
 use crate::key_groups::{self, ANSWER, Binding, Place};
 use crate::more_menu::{More, Row as MoreRow};
-use crate::overlays::command_palette::{Entry, Group};
 use crate::pr_header::HeaderAction;
 use crate::screens::{SCREENS, key_label};
 use crate::shell::SHORTCUTS;
@@ -92,22 +91,22 @@ pub(crate) struct State<'a> {
 
 #[derive(Debug)]
 pub(crate) struct Model {
-    pub(crate) groups: Vec<Group>,
+    pub(crate) hits: Vec<Hit>,
     pub(crate) choices: BTreeMap<String, Choice>,
 }
 
 #[derive(Default)]
 struct Builder {
-    actions: Vec<Entry>,
-    goto: Vec<Entry>,
+    hits: Vec<Hit>,
     choices: BTreeMap<String, Choice>,
 }
 
-fn entry(id: &str, label: &str, key: Option<String>, reason: Option<String>) -> Entry {
-    let mut entry = Entry::new(id.to_owned(), label.to_owned());
-    entry.key = key.map(Into::into);
-    entry.reason = reason.map(Into::into);
-    entry
+fn hit(id: &str, kind: Kind, label: &str, key: Option<String>, reason: Option<String>) -> Hit {
+    Hit {
+        key,
+        reason,
+        ..Hit::new(id, kind, label)
+    }
 }
 
 /// None when it can run.
@@ -137,6 +136,10 @@ fn blocked(key: &str, state: &State<'_>) -> Option<&'static str> {
 }
 
 impl Builder {
+    fn action(&mut self, id: &str, label: &str, key: Option<String>, reason: Option<String>) {
+        self.hits.push(hit(id, Kind::Action, label, key, reason));
+    }
+
     fn window_row(&mut self, row: &Binding, state: &State<'_>) {
         let screen = SCREENS.iter().any(|screen| screen.key == row.key);
         let numbered = row.key == NUMBERED && !state.workspaces.is_empty();
@@ -152,16 +155,15 @@ impl Builder {
             Choice::Key(row.key.clone())
         };
         let reason = blocked(&row.key, state).map(str::to_owned);
-        self.actions
-            .push(entry(&id, &row.does, Some(row.keys.clone()), reason));
+        let keys = Some(row.keys.clone());
+        self.action(&id, &row.does, keys, reason);
         self.choices.insert(id, choice);
     }
 
     fn sidebar_without_chord(&mut self) {
         let id = format!("key:{TOGGLE_SIDEBAR_COMMAND}");
         let choice = Choice::Command(Target::Button(TOGGLE_SIDEBAR_COMMAND.to_owned()));
-        self.actions
-            .push(entry(&id, "Collapse or expand the sidebar", None, None));
+        self.action(&id, "Collapse or expand the sidebar", None, None);
         self.choices.insert(id, choice);
     }
 
@@ -174,9 +176,9 @@ impl Builder {
             _ => (true, ""),
         };
         let reason = (!runs).then(|| why.to_owned());
-        let mut listed = entry(&id, &row.does, Some(row.keys.clone()), reason);
-        listed.lead = Some("List".into());
-        self.actions.push(listed);
+        let keys = Some(row.keys.clone());
+        let listed = hit(&id, Kind::Action, &row.does, keys, reason);
+        self.hits.push(listed.with_lead("List"));
         self.choices.insert(id, Choice::List(row.key.clone()));
     }
 
@@ -189,14 +191,14 @@ impl Builder {
         } else {
             Some(format!("only in {title}"))
         };
-        let mut listed = entry(&id, &row.does, Some(row.keys.clone()), reason);
-        listed.lead = Some(title.to_owned().into());
-        self.actions.push(listed);
+        let keys = Some(row.keys.clone());
+        let listed = hit(&id, Kind::Action, &row.does, keys, reason);
+        self.hits.push(listed.with_lead(title));
         self.choices.insert(id, Choice::Key(row.key.clone()));
     }
 
     fn go_to(&mut self, id: String, label: &str, key: Option<String>, choice: Choice) {
-        self.goto.push(entry(&id, label, key, None));
+        self.hits.push(hit(&id, Kind::Navigation, label, key, None));
         self.choices.insert(id, choice);
     }
 
@@ -205,7 +207,8 @@ impl Builder {
         for (number, (ws, _)) in (1_usize..).zip(open) {
             let key = (number <= 9).then(|| key_label(&format!("alt-{number}")));
             let id = format!("ws:{ws}");
-            self.go_to(id, ws, key, Choice::Workspace((*ws).to_owned()));
+            self.hits.push(hit(&id, Kind::Workspace, ws, key, None));
+            self.choices.insert(id, Choice::Workspace((*ws).to_owned()));
         }
     }
 
@@ -230,34 +233,32 @@ impl Builder {
     fn findings(&mut self, focused: bool) {
         let reason = (!focused).then(|| NO_WORKSPACE.to_owned());
         let id = "findings".to_owned();
-        self.actions
-            .push(entry(&id, "Open the findings panel", None, reason));
+        self.action(&id, "Open the findings panel", None, reason);
         self.choices.insert(id, Choice::Findings);
     }
 
     fn ci_panel(&mut self, focused: bool) {
         let id = "ci-panel".to_owned();
         let reason = (!focused).then(|| NO_WORKSPACE.to_owned());
-        self.actions.push(entry(&id, "Show CI panel", None, reason));
+        self.action(&id, "Show CI panel", None, reason);
         self.choices.insert(id, Choice::CiPanel);
     }
 
     fn requests(&mut self) {
         let id = "requests-pane".to_owned();
-        self.actions.push(entry(&id, "Show requests", None, None));
+        self.action(&id, "Show requests", None, None);
         self.choices.insert(id, Choice::Requests);
     }
 
     fn proposals(&mut self) {
         let id = "proposals-pane".to_owned();
-        self.actions.push(entry(&id, "Show proposals", None, None));
+        self.action(&id, "Show proposals", None, None);
         self.choices.insert(id, Choice::Proposals);
     }
 
     fn screensaver(&mut self) {
         let id = "screensaver".to_owned();
-        self.actions
-            .push(entry(&id, "Start screensaver", None, None));
+        self.action(&id, "Start screensaver", None, None);
         self.choices.insert(id, Choice::Screensaver);
     }
 
@@ -267,7 +268,7 @@ impl Builder {
             let id = format!("armada:{name}");
             let verb = if pause { "Pause" } else { "Resume" };
             let label = format!("{verb} armada {name}");
-            self.actions.push(entry(&id, &label, None, reason.clone()));
+            self.action(&id, &label, None, reason.clone());
             let name = name.to_owned();
             self.choices.insert(id, Choice::PauseArmada { name, pause });
         }
@@ -276,13 +277,11 @@ impl Builder {
     fn new_workspace(&mut self, server: Server) {
         let reason = (server == Server::Disconnected).then(|| DOWN.to_owned());
         let id = "new-workspace".to_owned();
-        self.actions
-            .push(entry(&id, "New workspace\u{2026}", None, reason));
+        self.action(&id, "New workspace\u{2026}", None, reason);
         self.choices.insert(id, Choice::NewWorkspace);
         let reason = (server == Server::Disconnected).then(|| DOWN.to_owned());
         let id = "new-admin-workspace".to_owned();
-        self.actions
-            .push(entry(&id, "New admin workspace\u{2026}", None, reason));
+        self.action(&id, "New admin workspace\u{2026}", None, reason);
         self.choices.insert(id, Choice::NewAdminWorkspace);
     }
 
@@ -294,7 +293,7 @@ impl Builder {
                 .map(|(leader, key)| format!("{} {key}", key_label(leader)));
             let reason = entry_of.reason.map(str::to_owned);
             let id = format!("key:{}", action.id());
-            self.actions.push(entry(&id, action.title(), key, reason));
+            self.action(&id, action.title(), key, reason);
             self.choices.insert(id, Choice::Header(action));
         }
     }
@@ -317,8 +316,7 @@ impl Builder {
             } else {
                 format!("key:{}", row.what.id())
             };
-            self.actions
-                .push(entry(&id, &row.label, key, row.reason.clone()));
+            self.action(&id, &row.label, key, row.reason.clone());
             self.choices.insert(id, Choice::More(row.what.clone()));
         }
     }
@@ -330,7 +328,7 @@ impl Builder {
             };
             let id = format!("command:{button}");
             let reason = reason.map(str::to_owned);
-            self.actions.push(entry(&id, &command.title, None, reason));
+            self.action(&id, &command.title, None, reason);
             self.choices
                 .insert(id, Choice::Command(command.target.clone()));
         }
@@ -376,17 +374,12 @@ pub(crate) fn model(state: &State<'_>) -> Model {
     builder.commands(state.buttons, refused);
     builder.workspaces(state);
     builder.screens();
-    builder.actions.sort_by_key(|entry| entry.reason.is_some());
+    builder
+        .hits
+        .sort_by_key(|hit| hit.kind == Kind::Action && hit.reason.is_some());
 
-    let group = |title: &'static str, entries| Group {
-        title: title.into(),
-        entries,
-    };
     Model {
-        groups: vec![
-            group("Actions", builder.actions),
-            group("Navigation", builder.goto),
-        ],
+        hits: builder.hits,
         choices: builder.choices,
     }
 }
@@ -509,12 +502,11 @@ mod tests {
         }
     }
 
-    fn found(model: &Model, id: &str) -> Entry {
+    fn found(model: &Model, id: &str) -> Hit {
         model
-            .groups
+            .hits
             .iter()
-            .flat_map(|group| &group.entries)
-            .find(|entry| entry.id.as_ref() == id)
+            .find(|hit| hit.id == id)
             .cloned()
             .expect(id)
     }
@@ -533,7 +525,10 @@ mod tests {
             ..state(Place::Window, &[])
         });
 
-        assert_eq!(found(&model, "command:api/deploy").label.as_ref(), "Deploy");
+        assert_eq!(
+            found(&model, "command:api/deploy").content.label(),
+            "Deploy"
+        );
 
         let listed = [Command {
             title: "Deploy".to_owned(),
@@ -546,10 +541,9 @@ mod tests {
             ..state(Place::Window, &[])
         });
         let entries = once
-            .groups
+            .hits
             .iter()
-            .flat_map(|group| &group.entries)
-            .filter(|entry| entry.id.as_ref() == "command:api/deploy")
+            .filter(|hit| hit.id == "command:api/deploy")
             .count();
 
         assert_eq!(entries, 1);
@@ -588,10 +582,9 @@ mod tests {
     fn every_row_of_the_keyboard_help_has_an_entry_with_its_key() {
         let model = model(&state(Place::Diff, &[("a", false)]));
         let shown: BTreeSet<(String, String)> = model
-            .groups
+            .hits
             .iter()
-            .flat_map(|group| &group.entries)
-            .filter_map(|entry| Some((entry.id.to_string(), entry.key.as_ref()?.to_string())))
+            .filter_map(|hit| Some((hit.id.clone(), hit.key.clone()?)))
             .collect();
         let id_of = |place, title, key: &str| {
             if matches!(place, Place::Window | Place::Chords) {
@@ -628,7 +621,7 @@ mod tests {
     #[test]
     fn what_cannot_run_says_why() {
         let model = model(&state(Place::Diff, &[]));
-        let reason = |id| found(&model, id).reason.map(|why| why.to_string());
+        let reason = |id| found(&model, id).reason;
 
         assert_eq!(reason("pane:Diff:s"), None);
         assert_eq!(reason("pane:Perf:S"), Some("only in Perf".to_owned()));
@@ -658,11 +651,11 @@ mod tests {
         });
 
         assert_eq!(
-            found(&model, "armada:night").label.as_ref(),
+            found(&model, "armada:night").content.label(),
             "Pause armada night"
         );
         assert_eq!(
-            found(&model, "armada:day").label.as_ref(),
+            found(&model, "armada:day").content.label(),
             "Resume armada day"
         );
     }
@@ -673,7 +666,7 @@ mod tests {
             Place::List,
             &[("a", false), ("b", true), ("c", false)],
         ));
-        let key = |id| found(&model, id).key.map(|key| key.to_string());
+        let key = |id| found(&model, id).key;
 
         assert_eq!(
             [key("ws:a"), key("ws:c")],
@@ -690,7 +683,7 @@ mod tests {
             ..state(Place::Diff, &[("a", true)])
         };
         let model = model(&folded);
-        let reason = |id| found(&model, id).reason.map(|why| why.to_string());
+        let reason = |id| found(&model, id).reason;
 
         assert_eq!(
             [
@@ -714,7 +707,7 @@ mod tests {
                 focused,
                 ..state(Place::Diff, &[("a", true)])
             });
-            found(&model, "ci-panel").reason.map(|why| why.to_string())
+            found(&model, "ci-panel").reason
         };
 
         assert_eq!(

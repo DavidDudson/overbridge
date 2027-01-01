@@ -1397,7 +1397,7 @@ The bar turns cyan when mergeable, purple when merged. The least advanced claime
 
 ### Window keys
 
-`?` lists every key, the current screen's first, and `Ctrl-K` opens the command palette. [GUI keys](https://daviddudson.github.io/overbridge/docs/reference/gui-keys/) has the full table. `Ctrl-Space` is the leader for the header buttons and the More menu; `[keys] leader` in `repos.toml` changes it (`off` binds none).
+`?` lists every key, the current screen's first, and `Ctrl-K` (also `Cmd-K` on macOS) opens global search. [GUI keys](https://daviddudson.github.io/overbridge/docs/reference/gui-keys/) has the full table. `Ctrl-Space` is the leader for the header buttons and the More menu; `[keys] leader` in `repos.toml` changes it (`off` binds none).
 
 ### Pull requests
 
