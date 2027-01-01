@@ -61,8 +61,11 @@ impl Deps<'_> {
     }
 
     fn tell(&self, why: &StateError) {
-        if let Ok(mut err) = self.err.lock() {
-            err.extend(["overbridge: ", &why.to_string(), "\n"]);
+        let why = why.to_string();
+        if let Ok(mut err) = self.err.lock()
+            && !err.contains(&why)
+        {
+            err.extend(["overbridge: ", &why, "\n"]);
         }
     }
 
@@ -194,16 +197,19 @@ pub(crate) fn run(
         out: Mutex::default(),
         err: Mutex::default(),
     };
-    let code = match runtime.block_on(gh_command(&words, &deps)) {
-        Ok(code) => code,
-        Err(why) => return refuse(io, &why.to_string()),
-    };
     let text = |msg: &Mutex<String>| {
         msg.lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone()
     };
+    let code = match runtime.block_on(gh_command(&words, &deps)) {
+        Ok(code) => code,
+        Err(why) => {
+            drop(io.err.write_all(text(&deps.err).as_bytes()));
 
+            return refuse(io, &why.to_string());
+        }
+    };
     if io.out.write_all(text(&deps.out).as_bytes()).is_err()
         || io.err.write_all(text(&deps.err).as_bytes()).is_err()
     {
@@ -342,6 +348,42 @@ mod tests {
         assert_eq!(
             claims(&env, "ws1").map_err(|why| why.to_string()),
             Err("state.json: workspaces.ws1.repos is an array, not a mapping".to_owned())
+        );
+    }
+    #[test]
+    fn pr_state_without_a_number_tells_of_a_damaged_state() {
+        let root = tempfile::tempdir().unwrap();
+        let env = Env {
+            root: root.path().to_path_buf(),
+            cwd: root.path().to_path_buf(),
+            name: Some("ws1".to_owned()),
+        };
+        std::fs::create_dir_all(env.meta()).unwrap();
+        std::fs::write(
+            env.meta().join("state.json"),
+            r#"{"workspaces":{"ws1":{"repos":[]}}}"#,
+        )
+        .unwrap();
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+
+        run(
+            &env,
+            &GitCli,
+            &Canned(None),
+            &["pr-state"],
+            &mut Io {
+                now_ms: 0,
+                out: &mut out,
+                err: &mut err,
+            },
+        );
+
+        let told = String::from_utf8_lossy(&err);
+        assert_eq!(
+            told.matches("state.json: workspaces.ws1.repos is an array")
+                .count(),
+            1,
+            "{told}"
         );
     }
 }
