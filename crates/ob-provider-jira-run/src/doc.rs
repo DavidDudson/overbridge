@@ -65,7 +65,7 @@ fn fields(raw: &Value) -> Vec<TicketField> {
     .collect()
 }
 
-/// The document of `jira issue view <key> --raw`, none when `said` is no ticket. `url` is left for the caller.
+/// The document of `jira issue view <key> --raw`, none when `said` is no ticket.
 #[must_use]
 pub fn document(said: &str) -> Option<TicketDoc> {
     let raw: Value = serde_json::from_str(said).ok()?;
@@ -82,7 +82,11 @@ pub fn document(said: &str) -> Option<TicketDoc> {
         repo: String::new(),
         kind: owned(&raw, "/fields/issuetype/name"),
         title: owned(&raw, "/fields/summary"),
-        url: String::new(),
+        url: text(&raw, "/self")
+            .and_then(|own| own.split_once("/rest/"))
+            .map_or_default(|(base, _)| {
+                crate::jira::browse(base, text(&raw, "/key").unwrap_or_default())
+            }),
         status: owned(&raw, "/fields/status/name"),
         assignees: text(&raw, "/fields/assignee/displayName")
             .map(str::to_owned)
@@ -117,7 +121,7 @@ mod tests {
 
     #[test]
     fn reads_a_ticket_with_its_comments_and_relatives() {
-        let said = json!({"key": "ENG-2", "fields": {
+        let said = json!({"key": "ENG-2", "self": "https://acme.test/rest/api/3/issue/9", "fields": {
             "summary": "Saved filters", "issuetype": {"name": "Story"}, "status": {"name": "To Do"},
             "assignee": {"displayName": "Sam"}, "priority": {"name": "High"}, "labels": ["gui"],
             "description": "Keep a filter.",
@@ -137,6 +141,7 @@ mod tests {
             ),
             ("ENG-2", "Story", "Keep a filter.", 3)
         );
+        assert_eq!(doc.url, "https://acme.test/browse/ENG-2");
         assert_eq!(doc.assignees, ["Sam"]);
         assert_eq!(doc.comments[0].body, "Why?");
         assert_eq!(

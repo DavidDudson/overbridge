@@ -15,7 +15,7 @@ const BOUNDS: [u64; 14] = [
 const POINTS: usize = 60;
 
 /// The path words kept as they are. Any other segment is a name or an id, so it is never stored.
-const WORDS: [&str; 115] = [
+const WORDS: [&str; 116] = [
     "action",
     "agent",
     "analytics",
@@ -116,6 +116,7 @@ const WORDS: [&str; 115] = [
     "targets",
     "tasks",
     "thread",
+    "ticket",
     "tools",
     "top",
     "top-data",

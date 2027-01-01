@@ -723,6 +723,7 @@ fn reads_diff(core: &Core, path: &str) -> bool {
     (core.diffs().is_some() && reads_worktrees(path))
         || ((path == PR_DIFF
             || path == PR_THREADS
+            || path == crate::ticket_run::PATH
             || path.starts_with(crate::finished_diff_run::PREFIX))
             && core.pr_diff().is_some())
 }

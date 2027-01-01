@@ -1036,6 +1036,8 @@ async fn providers_view(
 async fn other_view(core: &Core, path: &str, query: Option<&str>) -> Reply {
     if let Some(handle) = core.pr_diff().filter(|_| path == crate::pr_diff_run::PATH) {
         crate::pr_diff_run::answer(handle, query).await
+    } else if let Some(handle) = core.pr_diff().filter(|_| path == crate::ticket_run::PATH) {
+        crate::ticket_run::answer(handle.root(), handle.tickets(), core.gh(), query).await
     } else if let Some((handle, ws)) = core
         .pr_diff()
         .zip(path.strip_prefix(crate::finished_diff_run::PREFIX))

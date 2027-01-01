@@ -15,7 +15,7 @@ use std::time::Duration;
 
 use ob_config::{ROOT_CONFIG_FILE, load_root_layers};
 use ob_gh::{
-    GhBulk, GhBulkPolicy, GhRequest, GraphQl, ListRead, ListValue, Need, ReadOptions,
+    GhBulk, GhBulkPolicy, GhItem, GhRequest, GraphQl, ListRead, ListValue, Need, ReadOptions,
     handle_invalidate_with, parse_invalidation, parse_request, request_problem, run_gh_request,
 };
 use percent_encoding::percent_decode_str;
@@ -44,6 +44,7 @@ const COUNT_LIMIT: Duration = Duration::from_secs(5);
 
 type Answering = Pin<Box<dyn Future<Output = Reply> + Send>>;
 type Replying = Pin<Box<dyn Future<Output = String> + Send>>;
+type Itemed = Pin<Box<dyn Future<Output = Result<GhItem, String>> + Send>>;
 type Counting = Pin<Box<dyn Future<Output = Option<u64>> + Send>>;
 
 /// What `gh-bulk` of the root config says: whether the store is on, and how long it holds things.
@@ -112,6 +113,7 @@ pub struct GhHandle {
     read: Arc<dyn Fn(String) -> Answering + Send + Sync>,
     invalidate: Arc<dyn Fn(Option<String>) -> Answering + Send + Sync>,
     comments: Arc<dyn Fn(String, u64) -> Counting + Send + Sync>,
+    item: Arc<dyn Fn(String, u64) -> Itemed + Send + Sync>,
     raw: Arc<dyn Fn(String) -> Replying + Send + Sync>,
 }
 
@@ -265,6 +267,11 @@ impl GhHandle {
                     !settings.enabled,
                 ))
             });
+        let item_store = Arc::clone(&store_of);
+        let item: Arc<dyn Fn(String, u64) -> Itemed + Send + Sync> =
+            Arc::new(move |repo, number| {
+                Box::pin(read_item(item_store(), repo, number, !settings.enabled))
+            });
         let raw_store = Arc::clone(&store_of);
         let raw: Arc<dyn Fn(String) -> Replying + Send + Sync> =
             Arc::new(move |query| Box::pin(raw_reply(raw_store(), query, !settings.enabled)));
@@ -278,6 +285,7 @@ impl GhHandle {
             read,
             invalidate,
             comments,
+            item,
             raw,
         }
     }
@@ -285,6 +293,11 @@ impl GhHandle {
     /// The whole reply to a query of the daemon's own, cached and single-flight; empty when it could not be read.
     pub(crate) async fn raw(&self, query: String) -> String {
         (self.raw)(query).await
+    }
+
+    /// One issue or PR with its body, links and comments, from the item store.
+    pub(crate) async fn item(&self, repo: String, number: u64) -> Result<GhItem, String> {
+        (self.item)(repo, number).await
     }
 
     pub(crate) async fn review_comments(&self, repo: String, number: u64) -> Option<u64> {
@@ -331,6 +344,31 @@ async fn count_comments<Transport: GraphQl>(
         .await
         .ok()?;
     reply.items.remove(&number)?.item?.review_comments
+}
+
+async fn read_item<Transport: GraphQl>(
+    bulk: GhBulk<Transport>,
+    repo: String,
+    number: u64,
+    live_read: bool,
+) -> Result<GhItem, String> {
+    let options = ReadOptions {
+        fresh: live_read,
+        body: true,
+        links: true,
+        ..ReadOptions::new(Need::Meta)
+    };
+    let mut reply = bulk.read(&repo, &[number], &options).await;
+
+    reply
+        .items
+        .remove(&number)
+        .and_then(|read| read.item)
+        .ok_or_else(|| {
+            reply
+                .error
+                .unwrap_or_else(|| format!("GitHub has no {repo}#{number}"))
+        })
 }
 
 /// One invalidation: the store's entries, then the upstream's (best effort).

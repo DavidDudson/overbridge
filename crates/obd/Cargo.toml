@@ -111,6 +111,7 @@ ob-turn = { path = "../ob-turn" }
 jiff.workspace = true
 notify.workspace = true
 ob-proc = { path = "../ob-proc" }
+ob-tickets = { path = "../ob-tickets" }
 ob-view = { path = "../ob-view" }
 ob-shellview = { path = "../ob-shellview" }
 ob-state = { path = "../ob-state" }
