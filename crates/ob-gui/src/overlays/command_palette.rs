@@ -121,11 +121,24 @@ fn row(at: usize, hit: &Hit, picked: Option<usize>, drawing: &Drawing) -> Div {
         )
 }
 
+/// The row's accessible name. It ends in the picked action, which only a button's colour shows.
+fn spoken(hit: &Hit, picked: Option<usize>) -> String {
+    let action = picked
+        .and_then(|picked| picked.checked_sub(1))
+        .and_then(|at| hit.secondary.get(at));
+    let label = hit.content.label();
+
+    action.map_or_else(
+        || label.to_owned(),
+        |action| format!("{label}, {}", action.label),
+    )
+}
+
 fn item(at: usize, hit: Rc<Hit>, picked: Option<usize>, drawing: Drawing) -> CommandItem {
     let disabled = hit.reason.is_some();
 
     CommandItem::new()
-        .label(hit.content.label().to_owned())
+        .label(spoken(&hit, picked))
         .disabled(disabled)
         .child(move |_, _| {
             row(at, &hit, picked, &drawing).when(!disabled, gpui::Styled::cursor_pointer)
@@ -349,6 +362,21 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
+
+    #[gpui::test]
+    fn a_rows_accessible_name_says_which_other_action_enter_will_run(_cx: &mut TestAppContext) {
+        let hit = Hit {
+            secondary: vec![Secondary {
+                id: "ws:a/web".to_owned(),
+                label: "Open in browser".to_owned(),
+            }],
+            ..Hit::new("ws:a", Kind::Action, "a")
+        };
+
+        let names = [None, Some(0), Some(1)].map(|picked| spoken(&hit, picked));
+
+        assert_eq!(names, ["a", "a", "a, Open in browser"]);
+    }
 
     #[gpui::test]
     fn enter_runs_the_primary_action_and_tab_or_the_pointer_picks_another(cx: &mut TestAppContext) {
