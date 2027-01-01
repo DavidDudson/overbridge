@@ -12,6 +12,7 @@ use std::time::SystemTime;
 use ob_git::GitRead as _;
 use ob_localreview::{Probe, review_row};
 use ob_proto::gui::{FindingsStats, IdleWorkspace, Review, ReviewRow, Stats};
+use ob_proto::state_view::{self, StateError, Workspaces};
 use ob_stacks::worktree_path;
 use ob_state::natural::{compare, judgeable};
 use serde::Deserialize;
@@ -91,10 +92,10 @@ fn review_rows(
     alive: &dyn Fn(u32) -> bool,
     head_of: &dyn Fn(&str, &str) -> Option<String>,
     items_of: &dyn Fn(&str) -> Option<BTreeMap<String, bool>>,
-) -> Vec<ReviewRow> {
-    let Some(workspaces) = state.get("workspaces").and_then(Value::as_object) else {
-        return Vec::new();
-    };
+) -> Result<Vec<ReviewRow>, StateError> {
+    let workspaces = Workspaces::of(state)?
+        .all()
+        .collect::<Result<Vec<_>, _>>()?;
     let probe = Probe {
         now_ms,
         alive,
@@ -102,13 +103,13 @@ fn review_rows(
         items_of,
     };
     let mut rows: Vec<ReviewRow> = workspaces
-        .iter()
-        .filter_map(|(ws, record)| review_row(state, ws, record, probe).ok())
+        .into_iter()
+        .filter_map(|record| review_row(state, record, probe).ok())
         .collect();
 
     rows.sort_by(order);
 
-    rows
+    Ok(rows)
 }
 
 fn epoch_ms(now: SystemTime) -> u64 {
@@ -121,8 +122,7 @@ fn epoch_ms(now: SystemTime) -> u64 {
 pub(crate) fn review(meta: &Path, now: SystemTime) -> Result<Value, Unreadable> {
     let text = std::fs::read_to_string(meta.join("state.json"))
         .map_err(|err| Unreadable(format!("state.json: {err}")))?;
-    let state: Value =
-        serde_json::from_str(&text).map_err(|err| Unreadable(format!("state.json: {err}")))?;
+    let state = state_view::parse(&text).map_err(|fault| Unreadable(fault.to_string()))?;
     let root = meta.parent().unwrap_or(meta);
     let git = ob_git::Git::default();
     let rows = review_rows(
@@ -131,7 +131,8 @@ pub(crate) fn review(meta: &Path, now: SystemTime) -> Result<Value, Unreadable> 
         &pid_alive,
         &|ws, repo| git.head_sha(&worktree_path(root, ws, repo)),
         &|armada| ob_fs::armada_items(meta, armada),
-    );
+    )
+    .map_err(|fault| Unreadable(fault.to_string()))?;
 
     serde_json::to_value(Review { rows }).map_err(|err| Unreadable(err.to_string()))
 }
@@ -173,6 +174,7 @@ mod tests {
             &|_, _| Some("aaa".to_owned()),
             &|_| None,
         )
+        .expect("rows")
         .into_iter()
         .map(|row| (row.ws, row.summary, row.since, row.claims, row.iceboxed))
         .collect()
@@ -228,7 +230,8 @@ mod tests {
             &|_| false,
             &|_, _| Some("aaa".to_owned()),
             &|_| None,
-        );
+        )
+        .expect("rows");
         let risks: Vec<_> = found
             .iter()
             .find(|read| read.ws == "ws-10")

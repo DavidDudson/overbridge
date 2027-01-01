@@ -220,7 +220,15 @@ pub fn run(env: &Env, args: &[String], io: &mut RunIo<'_>) -> Option<i32> {
 
                 return Some(1);
             };
-            let snap = System::new(env, io.tops).snapshot(&ws, &workspace_scope(env, &ws));
+            let scope = match workspace_scope(env, &ws) {
+                Ok(scope) => scope,
+                Err(fault) => {
+                    say(io.err, &format!("overbridge: {fault}"));
+
+                    return Some(1);
+                }
+            };
+            let snap = System::new(env, io.tops).snapshot(&ws, &scope);
 
             match serde_json::to_string(&menu(&snap, (io.kept)(&ws), &on_path, io.prs)) {
                 Ok(text) => {
@@ -245,7 +253,14 @@ pub fn run(env: &Env, args: &[String], io: &mut RunIo<'_>) -> Option<i32> {
                 return Some(1);
             };
             let system = System::new(env, io.tops);
-            let scope = workspace_scope(env, &ws);
+            let scope = match workspace_scope(env, &ws) {
+                Ok(scope) => scope,
+                Err(fault) => {
+                    say(io.err, &format!("overbridge: {fault}"));
+
+                    return Some(1);
+                }
+            };
             let found = custom_button_for(&ws, &scope, &system.cache(&ws), &system, (&repo, &id));
             let done = run_button(found, &repo, &id, &Detached);
 

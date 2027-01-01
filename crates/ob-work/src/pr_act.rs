@@ -317,9 +317,9 @@ impl Act<'_> {
             .collect();
         let meta = root.join(".overbridge");
 
-        ob_findings::refusal(
-            branch,
-            &ob_findings::undecided_anywhere(&meta, &names, branch, Some(target.number)),
+        ob_findings::undecided_anywhere(&meta, &names, branch, Some(target.number)).map_or_else(
+            |fault| Some(fault.to_string()),
+            |held| ob_findings::refusal(branch, &held),
         )
     }
 

@@ -2,6 +2,7 @@
 
 use std::path::Path;
 
+use ob_proto::state_view::{self, Record, StateError, Workspaces};
 use serde_json::{Map, Value};
 
 use crate::resolve::resolve;
@@ -35,32 +36,38 @@ pub fn undecided(
 /// [`undecided`] over every workspace, for a PR that may be another workspace's or a removed one's.
 ///
 /// A finding counts only when it names one of `repos` and either this branch or PR, or its workspace claims the branch.
-#[must_use]
+///
+/// # Errors
+///
+/// `state.json` is unreadable, or a value read from it has the wrong shape.
 pub fn undecided_anywhere(
     meta: &Path,
     repos: &[&str],
     branch: &str,
     pr: Option<u64>,
-) -> Vec<Undecided> {
+) -> Result<Vec<Undecided>, StateError> {
     let store = Store::new(meta);
-    let state: Value = std::fs::read_to_string(meta.join("state.json"))
-        .ok()
-        .and_then(|text| serde_json::from_str(&text).ok())
-        .unwrap_or_default();
+    let state = state_view::read(std::fs::read_to_string(meta.join("state.json")))?;
+    let workspaces = state.as_ref().map(Workspaces::of).transpose()?;
+    let claims_branch = |ws: &str| -> Result<bool, StateError> {
+        let claimed = workspaces
+            .map(|all| all.record(ws))
+            .transpose()?
+            .flatten()
+            .map(Record::claims)
+            .transpose()?
+            .unwrap_or_default();
 
-    store
+        claimed.into_iter().try_fold(false, |found, claim| {
+            Ok(found || named(repos, claim.repo()) && claim.branch()? == Some(branch))
+        })
+    };
+
+    let held = store
         .workspaces()
         .iter()
-        .flat_map(|ws| {
-            let claims = state
-                .get("workspaces")
-                .and_then(|all| all.get(ws)?.get("repos")?.as_object())
-                .is_some_and(|claimed| {
-                    claimed.iter().any(|(repo, claim)| {
-                        named(repos, repo)
-                            && claim.get("branch").and_then(Value::as_str) == Some(branch)
-                    })
-                });
+        .map(|ws| {
+            let claims = claims_branch(ws)?;
             let relevant = store
                 .read(ws)
                 .into_iter()
@@ -74,9 +81,11 @@ pub fn undecided_anywhere(
                 })
                 .collect();
 
-            held(relevant, repos, branch, pr)
+            Ok(held(relevant, repos, branch, pr))
         })
-        .collect()
+        .collect::<Result<Vec<_>, StateError>>()?;
+
+    Ok(held.into_iter().flatten().collect())
 }
 
 fn named(repos: &[&str], found: &str) -> bool {
@@ -239,11 +248,24 @@ mod tests {
         }
 
         let held: Vec<String> = undecided_anywhere(root.path(), &["App"], "feat", Some(7))
+            .expect("state")
             .into_iter()
             .map(|found| found.id)
             .collect();
 
         assert_eq!(held, ["there", "thread", "claimed"]);
         assert_eq!(refusal("feat", &[]), None);
+    }
+
+    #[test]
+    fn a_damaged_state_is_reported() {
+        let root = tempfile::tempdir().expect("root");
+        std::fs::write(root.path().join("state.json"), "not json").expect("state");
+        let found = undecided_anywhere(root.path(), &["app"], "feat", None);
+
+        assert_eq!(
+            found.err().map(|fault| fault.to_string()),
+            Some("state.json: expected ident at line 1 column 2".to_owned())
+        );
     }
 }

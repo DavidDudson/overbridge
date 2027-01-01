@@ -1,5 +1,6 @@
 //! `top run` and `top menu`: the window's button and menu commands, from `ob-top-run`.
 
+use std::collections::BTreeSet;
 use std::io::Write as _;
 
 use ob_cli::Env;
@@ -58,7 +59,12 @@ pub(crate) fn run(args: &[std::ffi::OsString]) -> Handled {
                 .unwrap_or_default(),
             alive: &ob_fs::liveness::pid_alive,
         };
-        let busy = ob_view::read::busy_prs(&env.meta(), probe, &ob_view::read::Tops::new());
+        let busy = ob_view::read::busy_prs(&env.meta(), probe, &ob_view::read::Tops::new())
+            .unwrap_or_else(|fault| {
+                // the menu still lists the PRs, none of them marked busy
+                writeln!(std::io::stderr(), "overbridge: {fault}").unwrap_or_default();
+                BTreeSet::new()
+            });
 
         ob_prs_run::menu_prs(&env, crate::worklist_cmd::list, urls, &busy)
     };

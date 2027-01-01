@@ -1,3 +1,4 @@
+use ob_proto::state_view::{Claim, Record, StateError, Workspaces};
 use std::collections::BTreeMap;
 
 use ob_shellview::redact_message;
@@ -50,25 +51,30 @@ pub struct Found {
     pub hits: Vec<Hit>,
 }
 
-#[must_use]
-pub fn listed(state: &Value) -> Vec<(&str, &Value)> {
-    state
-        .get("workspaces")
-        .and_then(Value::as_object)
+/// The workspaces a search covers: not admin, iceboxed or review ones.
+///
+/// # Errors
+///
+/// `workspaces` or a record is not a mapping.
+pub fn listed(state: &Value) -> Result<Vec<Record<'_>>, StateError> {
+    let records = Workspaces::of(state)?
+        .all()
+        .collect::<Result<Vec<_>, _>>()?;
+
+    Ok(records
         .into_iter()
-        .flatten()
-        .filter(|(_, row)| {
+        .filter(|record| {
             ["admin", "iceboxed", "review"]
                 .iter()
-                .all(|mark| row.get(*mark).is_none_or(Value::is_null))
+                .all(|mark| record.fields().get(*mark).is_none_or(Value::is_null))
         })
-        .map(|(ws, row)| (ws.as_str(), row))
-        .collect()
+        .collect())
 }
 
-fn claim_text(repo: &str, claim: &Value, stacks: &[Stack]) -> String {
-    let branch = claim.get("branch").and_then(Value::as_str);
-    let pr = claim.get("pr").and_then(Value::as_u64);
+fn claim_text(claim: Claim<'_>, stacks: &[Stack]) -> Result<String, StateError> {
+    let repo = claim.repo();
+    let branch = claim.branch()?;
+    let pr = claim.pr()?;
     let cover = ob_stacks::cover(stacks, &[branch], &[pr]);
     let mut words = vec![repo.to_owned()];
 
@@ -88,7 +94,7 @@ fn claim_text(repo: &str, claim: &Value, stacks: &[Stack]) -> String {
             .map(|layer| format!("#{layer}")),
     );
 
-    words.join(" ")
+    Ok(words.join(" "))
 }
 
 fn task_hit(ws: &str, task: &Value) -> Option<Hit> {
@@ -135,32 +141,35 @@ fn event_hit(event: &EventIn) -> Hit {
     }
 }
 
-fn all_hits(input: &Input) -> Vec<Hit> {
-    let workspaces = listed(&input.state);
-    let known = |ws: &str| workspaces.iter().any(|(name, _)| *name == ws);
+fn all_hits(input: &Input) -> Result<Vec<Hit>, StateError> {
+    let workspaces = listed(&input.state)?;
+    let known = |ws: &str| workspaces.iter().any(|record| record.name() == ws);
     let mut hits = Vec::new();
 
-    for (ws, row) in &workspaces {
+    for record in &workspaces {
+        let ws = record.name();
         hits.push(Hit {
             kind: "workspace",
-            ws: (*ws).to_owned(),
+            ws: ws.to_owned(),
             id: None,
-            text: (*ws).to_owned(),
+            text: ws.to_owned(),
         });
 
-        let claims = row.get("repos").and_then(Value::as_object);
-        hits.extend(claims.into_iter().flatten().map(|(repo, claim)| Hit {
-            kind: "claim",
-            ws: (*ws).to_owned(),
-            id: None,
-            text: claim_text(
-                repo,
-                claim,
-                input.stacks.get(repo).map_or(&[][..], Vec::as_slice),
-            ),
-        }));
+        for claim in record.claims()? {
+            let stacks = input
+                .stacks
+                .get(claim.repo())
+                .map_or(&[][..], Vec::as_slice);
 
-        let tasks = row.get("tasks").and_then(Value::as_array);
+            hits.push(Hit {
+                kind: "claim",
+                ws: ws.to_owned(),
+                id: None,
+                text: claim_text(claim, stacks)?,
+            });
+        }
+
+        let tasks = record.fields().get("tasks").and_then(Value::as_array);
         hits.extend(
             tasks
                 .into_iter()
@@ -189,13 +198,15 @@ fn all_hits(input: &Input) -> Vec<Hit> {
             }),
     );
 
-    hits
+    Ok(hits)
 }
 
-#[must_use]
-pub fn find(input: &Input, query: &str) -> Found {
+/// # Errors
+///
+/// The state or a claim in it has the wrong shape.
+pub fn find(input: &Input, query: &str) -> Result<Found, StateError> {
     let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
-    let mut hits: Vec<Hit> = all_hits(input)
+    let mut hits: Vec<Hit> = all_hits(input)?
         .into_iter()
         .filter(|hit| {
             let held = format!(
@@ -213,11 +224,11 @@ pub fn find(input: &Input, query: &str) -> Found {
     let total = hits.len();
     hits.truncate(HITS_MAX);
 
-    Found {
+    Ok(Found {
         query: query.to_owned(),
         total,
         hits,
-    }
+    })
 }
 
 #[cfg(test)]
@@ -293,6 +304,7 @@ mod tests {
     #[case::iceboxed_is_left_out("feat/8", &[])]
     fn finds(#[case] query: &str, #[case] expected: &[&str]) {
         let found: Vec<String> = find(&input(), query)
+            .expect("state")
             .hits
             .iter()
             .map(|hit| {
@@ -334,7 +346,7 @@ mod tests {
             ..input()
         };
 
-        let found = find(&many, "info");
+        let found = find(&many, "info").expect("state");
 
         assert_eq!((found.total, found.hits.len()), (60, 50));
     }

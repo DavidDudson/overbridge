@@ -465,7 +465,8 @@ fn record_of(
             alive: &pid_alive,
         },
         &ob_view::read::Tops::new(),
-    );
+    )
+    .map_err(|error| std::io::Error::other(error.to_string()))?;
     let rows: Vec<Value> = cache
         .get("rows")
         .and_then(Value::as_array)

@@ -123,6 +123,15 @@ impl<'state> Workspaces<'state> {
         })
     }
 
+    /// Every workspace, in the order written.
+    pub fn all(self) -> impl Iterator<Item = Result<Record<'state>, StateError>> {
+        self.0.iter().map(|(name, value)| {
+            let fields = mapping(|| format!("workspaces.{name}"), value)?;
+
+            Ok(Record { name, fields })
+        })
+    }
+
     /// Workspace `name`; none when there is no such one.
     ///
     /// # Errors
@@ -242,6 +251,30 @@ impl<'state> Claim<'state> {
     #[must_use]
     pub fn has(self, field: &str) -> bool {
         self.fields.contains_key(field)
+    }
+
+    /// The claim as written.
+    #[must_use]
+    pub const fn fields(self) -> &'state Map<String, Value> {
+        self.fields
+    }
+
+    /// The claimed PR.
+    ///
+    /// # Errors
+    /// It is not a whole number.
+    pub fn pr(self) -> Result<Option<u64>, StateError> {
+        match self.fields.get("pr") {
+            None | Some(Value::Null) => Ok(None),
+            found => found
+                .and_then(Value::as_u64)
+                .map(Some)
+                .ok_or_else(|| StateError::Shape {
+                    at: format!("workspaces.{}.repos.{}.pr", self.name, self.repo),
+                    found: describe(found),
+                    wanted: "a whole number",
+                }),
+        }
     }
 
     /// The claimed branch.

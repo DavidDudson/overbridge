@@ -216,6 +216,7 @@ fn held_findings(
     Ok(match shipped {
         Shipped::Named { branch, number } => {
             ob_work::undecided_anywhere(&meta, &names, branch, Some(*number))
+                .map_err(|fault| Failure::say(fault.to_string()))?
         }
         Shipped::Own(branch) => {
             let Some((ws, repo)) = claim else {

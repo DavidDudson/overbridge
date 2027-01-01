@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ob_gitrun::Git;
+use ob_proto::state_view::{self, Record, StateError, Workspaces};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -129,20 +130,31 @@ fn settings(root: &Path) -> Settings {
     }
 }
 
-#[derive(Deserialize)]
-struct State {
-    #[serde(default)]
-    workspaces: Ordered<Claimed>,
+/// The state; none without a `state.json`.
+fn read_state(meta: &Path) -> Result<Option<Value>, StateError> {
+    state_view::read(std::fs::read_to_string(meta.join("state.json")))
 }
 
-#[derive(Deserialize)]
-struct Claimed {
-    #[serde(default)]
-    repos: Ordered<RepoClaim>,
-    created: Option<String>,
-    agent: Option<String>,
-    iceboxed: Option<Value>,
-    removing: Option<Value>,
+/// Every workspace of `state`, in the order written.
+fn records(state: Option<&Value>) -> Result<Vec<Record<'_>>, StateError> {
+    state.map_or_else(
+        || Ok(Vec::new()),
+        |state| Workspaces::of(state)?.all().collect(),
+    )
+}
+
+/// The claims of `record` as links are built from them.
+fn link_repos(record: Record<'_>) -> std::io::Result<Vec<(&str, RepoClaim)>> {
+    record
+        .claims()
+        .map_err(std::io::Error::other)?
+        .into_iter()
+        .map(|claim| {
+            let read = RepoClaim::deserialize(Value::Object(claim.fields().clone()))?;
+
+            Ok((claim.repo(), read))
+        })
+        .collect()
 }
 
 /// `slug` reads `owner/name` of a worktree's remote; `gh`, when given, does the PR lookups.
@@ -166,11 +178,7 @@ fn links_of(
     keep: bool,
 ) -> std::io::Result<Vec<(String, Value)>> {
     let Lookup { slug, gh, tops } = lookup;
-    let state: Option<State> = match std::fs::read_to_string(meta.join("state.json")) {
-        Ok(text) => Some(serde_json::from_str(&text)?),
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => None,
-        Err(err) => return Err(err),
-    };
+    let state = read_state(meta).map_err(std::io::Error::other)?;
     let names = only.map_or_else(
         || store::workspaces(&meta.join("history")),
         <[String]>::to_vec,
@@ -182,17 +190,25 @@ fn links_of(
         gh,
         tops,
     };
-    let claimed: Vec<(&str, LinkClaim<'_>)> = names
+    let workspaces = records(state.as_ref()).map_err(std::io::Error::other)?;
+    let held = names
         .iter()
         .filter_map(|name| {
-            let ch = state.as_ref()?.workspaces.get(name)?;
+            let record = workspaces.iter().find(|record| record.name() == name)?;
+
+            Some(link_repos(*record).map(|repos| (name.as_str(), *record, repos)))
+        })
+        .collect::<std::io::Result<Vec<_>>>()?;
+    let claimed: Vec<(&str, LinkClaim<'_>)> = held
+        .iter()
+        .map(|(name, record, repos)| {
             let claim = LinkClaim {
-                repos: ch.repos.iter().collect(),
-                created: ch.created.as_deref(),
-                agent: ch.agent.as_deref(),
+                repos: repos.iter().map(|(repo, claim)| (*repo, claim)).collect(),
+                created: record.text("created"),
+                agent: record.text("agent"),
             };
 
-            Some((name.as_str(), claim))
+            (*name, claim)
         })
         .collect();
     let unclaimed: Vec<&str> = names
@@ -223,49 +239,67 @@ fn links_of(
         .collect())
 }
 
-/// None when `state.json` cannot be read.
-fn claims(meta: &Path) -> Option<Vec<Claim>> {
-    let state: State =
-        serde_json::from_str(&std::fs::read_to_string(meta.join("state.json")).ok()?).ok()?;
-    let truthy =
-        |value: &Option<Value>| !matches!(value, None | Some(Value::Null | Value::Bool(false)));
+/// The workspaces that hold a claim; empty without a `state.json`.
+fn claims(meta: &Path) -> Result<Vec<Claim>, StateError> {
+    let state = read_state(meta)?;
+    let marked = |record: Record<'_>, mark: &str| {
+        !matches!(
+            record.fields().get(mark),
+            None | Some(Value::Null | Value::Bool(false))
+        )
+    };
+    let held = records(state.as_ref())?
+        .into_iter()
+        .map(|record| Ok((record, !record.claims()?.is_empty())))
+        .collect::<Result<Vec<_>, StateError>>()?;
 
-    Some(
-        state
-            .workspaces
-            .iter()
-            .filter(|(_, word)| word.repos.iter().next().is_some())
-            .map(|(ws, word)| Claim {
-                ws: ws.to_owned(),
-                created: word.created.clone(),
-                paused: truthy(&word.iceboxed) || truthy(&word.removing),
-            })
-            .collect(),
-    )
+    Ok(held
+        .into_iter()
+        .filter(|(_, claims)| *claims)
+        .map(|(record, _)| Claim {
+            ws: record.name().to_owned(),
+            created: record.text("created").map(str::to_owned),
+            paused: marked(record, "iceboxed") || marked(record, "removing"),
+        })
+        .collect())
 }
 
-/// The names `state.json` lists; none when it cannot be read.
-fn listed(meta: &Path) -> Option<BTreeSet<String>> {
-    let state: State =
-        serde_json::from_str(&std::fs::read_to_string(meta.join("state.json")).ok()?).ok()?;
+/// The names `state.json` lists; none without one.
+fn listed(meta: &Path) -> Result<Option<BTreeSet<String>>, StateError> {
+    let Some(state) = read_state(meta)? else {
+        return Ok(None);
+    };
 
-    Some(
-        state
-            .workspaces
-            .iter()
-            .map(|(ws, _)| ws.to_owned())
-            .collect(),
-    )
+    Ok(Some(
+        Workspaces::of(&state)?.fields().keys().cloned().collect(),
+    ))
 }
 
 /// `max-parallel` of the first claimed repo whose worktree exists.
-fn max_parallel(root: &Path, meta: &Path) -> Option<f64> {
-    let state: State =
-        serde_json::from_str(&std::fs::read_to_string(meta.join("state.json")).ok()?).ok()?;
+fn max_parallel(root: &Path, meta: &Path) -> Result<Option<f64>, StateError> {
+    let state = read_state(meta)?;
+    let dirs = records(state.as_ref())?
+        .into_iter()
+        .map(|record| {
+            let claims = record.claims()?;
+
+            Ok(claims
+                .into_iter()
+                .map(move |claim| (record.name(), claim.repo())))
+        })
+        .collect::<Result<Vec<_>, StateError>>()?;
+
+    Ok(configured_parallel(root, dirs.into_iter().flatten()))
+}
+
+fn configured_parallel<'state>(
+    root: &Path,
+    claimed: impl Iterator<Item = (&'state str, &'state str)>,
+) -> Option<f64> {
     let layers = ob_config::load_root_layers(&root.join(ob_config::ROOT_CONFIG_FILE)).ok()?;
 
-    for (ws, claimed) in state.workspaces.iter() {
-        for (repo, _) in claimed.repos.iter() {
+    for (ws, repo) in claimed {
+        {
             let dir: PathBuf = root.join(ws).join(repo);
 
             if dir.exists() {
@@ -369,21 +403,22 @@ fn fold_held(
         },
         false,
     )
-    .map_err(|err| Declined(format!("cannot read state.json: {err}")))?;
+    .map_err(|err| Declined(format!("cannot read {err}")))?;
+    let damaged = |fault: StateError| Declined(fault.to_string());
     let deps = Deps {
         prices: settings.prices.clone(),
         links: Ordered::from_entries(links),
-        max_parallel: max_parallel(root, meta),
+        max_parallel: max_parallel(root, meta).map_err(damaged)?,
         utc_offset_minutes: local_offset_min(),
         usage_gap_ms: settings.usage_interval_seconds.max(USAGE_PASS_MS / 1000.0)
             * 1000.0
             * GAP_INTERVALS,
         working_hours: settings.working_hours.clone(),
         idle_days: settings.idle_days,
-        claims: claims(meta).unwrap_or_default(),
+        claims: claims(meta).map_err(damaged)?,
         work_types: settings.work_types,
         runner_rates: settings.runner_rates,
-        listed: listed(meta),
+        listed: listed(meta).map_err(damaged)?,
         zone: Some(Zone(std::env::var("TZ").ok())),
     };
     let mut views = ob_history::perf::compute_held(logs, parts, &deps, now)
@@ -412,11 +447,7 @@ pub fn snapshot_links(meta: &Path, ws: &str, held: Option<&Value>) -> Result<(),
         true,
     )
     .map(drop)
-    .map_err(|err| {
-        Declined(format!(
-            "cannot read state.json for the links of {ws}: {err}"
-        ))
-    })
+    .map_err(|err| Declined(format!("cannot read the links of {ws}: {err}")))
 }
 
 /// `overbridge review stats`'s reviewer report, priced from the root config at `root`.
@@ -553,7 +584,10 @@ pub(crate) fn serve_ran(
 
     match answer(&opts, &plan, (meta, logs), now, probe) {
         Some((out, err)) => Served { code: 0, out, err },
-        None => Served::failed("cannot read the history files"),
+        None => match read_state(meta) {
+            Err(fault) => Served::failed(&fault.to_string()),
+            Ok(_) => Served::failed("cannot read the history files"),
+        },
     }
 }
 
@@ -605,6 +639,20 @@ fn pr_links(
     }
 }
 
+type Held = (Vec<Claim>, Option<f64>, Option<BTreeSet<String>>);
+
+/// What a view reads from `state.json`: the claims, the queue's size and the listed names.
+fn held(opts: &Options, root: &Path, meta: &Path) -> Result<Held, StateError> {
+    let claims = if opts.idle { claims(meta)? } else { Vec::new() };
+    let max_parallel = if opts.by.as_deref() == Some("queue") {
+        max_parallel(root, meta)?
+    } else {
+        None
+    };
+
+    Ok((claims, max_parallel, listed(meta)?))
+}
+
 /// None when a file it needs cannot be read.
 fn answer(
     opts: &Options,
@@ -626,13 +674,8 @@ fn answer(
     let zoned = queue
         || (settings.working_hours.is_some()
             && matches!(opts.by.as_deref(), Some("usage" | "machine")));
-    let claims = if opts.idle { claims(meta)? } else { Vec::new() };
+    let (claims, max_parallel, listed) = held(opts, root, meta).ok()?;
     let links = pr_links(opts, meta, now, probe)?;
-    let max_parallel = if queue {
-        max_parallel(root, meta)
-    } else {
-        None
-    };
     let utc_offset_minutes = if zoned { (probe.offset)()? } else { 0.0 };
     let deps = Deps {
         prices: settings.prices.clone(),
@@ -647,7 +690,7 @@ fn answer(
         claims,
         work_types: settings.work_types.clone(),
         runner_rates: settings.runner_rates.clone(),
-        listed: listed(meta),
+        listed,
         zone: None,
     };
     let env = Env {
@@ -949,6 +992,23 @@ mod tests {
                 out: String::new(),
                 err: "no history yet\n".into()
             }
+        );
+    }
+
+    #[test]
+    fn a_damaged_state_is_reported() {
+        let meta = tempfile::tempdir().expect("meta");
+        std::fs::write(meta.path().join("state.json"), "not json").expect("state");
+        let faults = [
+            claims(meta.path()).err(),
+            listed(meta.path()).err(),
+            max_parallel(meta.path(), meta.path()).err(),
+        ]
+        .map(|fault| fault.map(|fault| fault.to_string()));
+
+        assert_eq!(
+            faults,
+            [(); 3].map(|()| Some("state.json: expected ident at line 1 column 2".to_owned()))
         );
     }
 }
