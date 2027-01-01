@@ -15,7 +15,7 @@ use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
 
 use ob_env::Env;
-use ob_gh::GhItem;
+use ob_forge::ForgeItem;
 use serde::Serialize;
 use serde_json::{Map, Value};
 
@@ -40,7 +40,7 @@ const CLEARLY_SMALLER_PERCENT: u64 = 80;
 const HARNESS_SUBAGENT_CAP: u64 = 20;
 
 /// A directory, the tracker project and an issue number, to that issue.
-pub type ReadIssue<'run> = dyn Fn(&Path, Option<&str>, u64) -> Option<GhItem> + 'run;
+pub type ReadIssue<'run> = dyn Fn(&Path, Option<&str>, u64) -> Option<ForgeItem> + 'run;
 
 /// A checkout to its disabled skills.
 pub type Disabled<'run> = dyn Fn(&Path) -> Vec<(&'static str, &'static str)> + 'run;
@@ -901,7 +901,7 @@ fn without_body(mut pr: Value) -> (Value, Option<String>) {
 }
 
 /// The issue of the work item, when its id is a number.
-fn issue_of(host: &Host<'_>, top: &Path, config: &Value, item: Option<&str>) -> Option<GhItem> {
+fn issue_of(host: &Host<'_>, top: &Path, config: &Value, item: Option<&str>) -> Option<ForgeItem> {
     let number = item?.parse().ok()?;
 
     (host.issue)(top, project_of(config), number)
@@ -916,7 +916,7 @@ fn write_context(
     io_dir: &Path,
     pr: Option<&Value>,
     body: Option<&str>,
-    issue: Option<&GhItem>,
+    issue: Option<&ForgeItem>,
 ) -> Option<()> {
     let text = context::text(pr, body, issue);
     let path = io_dir.join("context.md");

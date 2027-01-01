@@ -13,7 +13,7 @@ use ob_decor_run::{
     decorators, decorators_run, held_list, held_lists, held_worklist, silence, worklist_facts,
 };
 use ob_diff_panel::{diff, diff_panel, diff_ws, node_args};
-use ob_gh::CiRuns;
+use ob_forge::CiRuns;
 use ob_prlist::Bots;
 use ob_provider::Registry;
 

@@ -1,6 +1,6 @@
 //! The real process boundary of `pr reply|resolve`: `gh`, the workspace's claims and the PR's bundle.
 
-use ob_gh::CiRuns;
+use ob_forge::CiRuns;
 use ob_prlist::Bots;
 use ob_proto::state_view::StateError;
 use ob_workitem::{Cli as _, Proc};

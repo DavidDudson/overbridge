@@ -8,7 +8,8 @@
 
 use std::path::Path;
 
-use ob_gh::{GhItem, LightError, light_items};
+use ob_forge::ForgeItem;
+use ob_gh::{LightError, light_items};
 use ob_proto::state::PrBlocker;
 use ob_watch::{WatchConfig, parse_pr_blocker, pr_blocked_next, seen_of};
 use serde_json::{Map, Value, json};
@@ -275,7 +276,7 @@ enum Read {
     Unread,
     /// GitHub has no such PR.
     Missing,
-    Item(Box<GhItem>),
+    Item(Box<ForgeItem>),
 }
 
 /// Read the PRs `numbers` of `slug` in one light read: `None` for a number GitHub has none of, and `None` overall when the read failed.
@@ -284,7 +285,7 @@ pub(crate) fn read_prs(
     slug: &str,
     numbers: &[u64],
     fresh: bool,
-) -> Option<Vec<(u64, Option<GhItem>)>> {
+) -> Option<Vec<(u64, Option<ForgeItem>)>> {
     try_read_prs(ctx, slug, numbers, fresh).ok()
 }
 
@@ -294,7 +295,7 @@ pub(crate) fn try_read_prs(
     slug: &str,
     numbers: &[u64],
     fresh: bool,
-) -> Result<Vec<(u64, Option<GhItem>)>, LightError> {
+) -> Result<Vec<(u64, Option<ForgeItem>)>, LightError> {
     let repository =
         light_read::read(ctx, slug, (numbers, &[]), fresh).map_err(LightError::from)?;
 
@@ -322,7 +323,7 @@ pub(crate) fn watch_enabled(ctx: &Ctx<'_>) -> Result<bool, Failure> {
 }
 
 /// The PR `on` names, read once; a failure says why it cannot be waited for.
-fn open_pr(ctx: &Ctx<'_>, on: &PrBlocker) -> Result<GhItem, Failure> {
+fn open_pr(ctx: &Ctx<'_>, on: &PrBlocker) -> Result<ForgeItem, Failure> {
     let name = format!("{}#{}", on.slug, on.pr);
     let item = match read_pr(ctx, &on.slug, on.pr) {
         Read::Item(item) => *item,

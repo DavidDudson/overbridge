@@ -8,7 +8,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use ob_gh::{Fetched, GhOut, LogError, LogTarget, Section, gh_run, is_rate_limited};
+use ob_forge::{Fetched, LogError, LogTarget, Section};
+use ob_gh::{GhOut, gh_run, is_rate_limited};
 use ob_termtext::strip_ansi;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -409,7 +410,7 @@ fn fetch_through(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ob_gh::render_sections;
+    use ob_forge::render_sections;
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 

@@ -12,7 +12,7 @@ pub(crate) use self::real::{Real, registered_slug, repo_by_slug, shadowed};
 #[cfg(test)]
 mod tests;
 
-use ob_gh::CiRuns;
+use ob_forge::CiRuns;
 use ob_prlist::Bots;
 use ob_proto::state_view::StateError;
 use ob_tickets::Said;

@@ -5654,6 +5654,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-forge"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-prlist",
+ "regress",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "ob-frame"
 version = "0.1.0-dev"
 dependencies = [
@@ -5680,6 +5690,7 @@ name = "ob-gh"
 version = "0.1.0-dev"
 dependencies = [
  "jiff 1.1.1",
+ "ob-forge",
  "ob-fs",
  "ob-gitrun",
  "ob-ids",
@@ -6168,6 +6179,7 @@ dependencies = [
  "ob-daemon-proto",
  "ob-decor-run",
  "ob-findings",
+ "ob-forge",
  "ob-fs",
  "ob-gh",
  "ob-git",
@@ -6570,6 +6582,7 @@ dependencies = [
 name = "ob-provider-github-actions-run"
 version = "0.1.0-dev"
 dependencies = [
+ "ob-forge",
  "ob-fs",
  "ob-gh",
  "ob-prlist",
@@ -6887,6 +6900,7 @@ dependencies = [
  "ob-config",
  "ob-env",
  "ob-findings",
+ "ob-forge",
  "ob-fs",
  "ob-gh",
  "ob-glob",
@@ -7245,8 +7259,8 @@ dependencies = [
 name = "ob-watch"
 version = "0.1.0-dev"
 dependencies = [
+ "ob-forge",
  "ob-fs",
- "ob-gh",
  "ob-ids",
  "ob-prlist",
  "ob-proto",
@@ -7281,6 +7295,7 @@ dependencies = [
  "ob-diff",
  "ob-diff-panel",
  "ob-findings",
+ "ob-forge",
  "ob-fs",
  "ob-gh",
  "ob-git",
@@ -7345,6 +7360,7 @@ dependencies = [
  "ob-config",
  "ob-config-run",
  "ob-env",
+ "ob-forge",
  "ob-fs",
  "ob-gh",
  "ob-git",
@@ -7461,6 +7477,7 @@ dependencies = [
  "ob-env",
  "ob-findings",
  "ob-finish",
+ "ob-forge",
  "ob-fs",
  "ob-gh",
  "ob-git",

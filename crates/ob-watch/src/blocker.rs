@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use ob_gh::GhItem;
+use ob_forge::ForgeItem;
 use ob_ids::{GithubTarget, GithubUrl, RepoSlug};
 use ob_proto::state::{BlockSeen, Blocked, PrBlocker, State, Workspace};
 use ob_time::parse_utc;
@@ -30,7 +30,7 @@ pub enum BlockRead<'a> {
     /// Read failed, or the reply omitted the number.
     Unread,
     Missing,
-    Item(&'a GhItem),
+    Item(&'a ForgeItem),
 }
 
 /// `owner/name#n`.
@@ -41,7 +41,7 @@ pub fn describe_blocker(blocker: &PrBlocker) -> String {
 
 /// The head with failed CI and the head with a conflict, as `Blocked.seen` records them.
 #[must_use]
-pub fn seen_of(item: &GhItem) -> BlockSeen {
+pub fn seen_of(item: &ForgeItem) -> BlockSeen {
     let head = item.head_sha.clone().unwrap_or_default();
     BlockSeen {
         ci: matches!(item.checks.as_deref(), Some("FAILURE" | "ERROR")).then(|| head.clone()),
@@ -265,7 +265,7 @@ pub fn pr_blocked(
 }
 
 /// By lowercased slug, then PR number: `None` when GitHub has none. Failed or unshown reads are absent.
-pub type BlockReads = BTreeMap<String, BTreeMap<u64, Option<GhItem>>>;
+pub type BlockReads = BTreeMap<String, BTreeMap<u64, Option<ForgeItem>>>;
 
 /// The shell reads each repo once; one workspace's failure never stops the rest.
 pub fn block_actions(
@@ -317,7 +317,7 @@ pub fn block_actions(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ob_gh::ItemKind;
+    use ob_forge::ItemKind;
     use ob_proto::state::Iceboxed;
     use pretty_assertions::assert_eq;
     use rstest::rstest;
@@ -330,8 +330,8 @@ mod tests {
         }
     }
 
-    fn item(state: &str, checks: Option<&str>, mergeable: Option<&str>, head: &str) -> GhItem {
-        GhItem {
+    fn item(state: &str, checks: Option<&str>, mergeable: Option<&str>, head: &str) -> ForgeItem {
+        ForgeItem {
             number: 5,
             kind: ItemKind::Pr,
             repo: "o/r".into(),
@@ -420,7 +420,7 @@ mod tests {
         "o/r#5: its CI failed and it has a merge conflict"
     )]
     fn verdicts(
-        #[case] read: Option<Result<GhItem, ()>>,
+        #[case] read: Option<Result<ForgeItem, ()>>,
         #[case] seen: Option<BlockSeen>,
         #[case] verdict: BlockVerdict,
         #[case] why: &str,

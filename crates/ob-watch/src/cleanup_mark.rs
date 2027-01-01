@@ -147,15 +147,15 @@ pub fn stale_marks(waits: &[MarkWait<'_>], reads: &BlockReads) -> BTreeMap<Strin
 
 #[cfg(test)]
 mod tests {
-    use ob_gh::{GhItem, ItemKind};
+    use ob_forge::{ForgeItem, ItemKind};
     use pretty_assertions::assert_eq;
     use rstest::rstest;
     use serde_json::{Value, json};
 
     use super::*;
 
-    fn item(number: u64, state: &str) -> GhItem {
-        GhItem {
+    fn item(number: u64, state: &str) -> ForgeItem {
+        ForgeItem {
             number,
             kind: ItemKind::Issue,
             repo: "o/r".into(),

@@ -2,7 +2,7 @@
 
 use std::fmt::Write as _;
 
-use ob_gh::{GhItem, ItemComment};
+use ob_forge::{ForgeItem, ItemComment};
 use serde_json::Value;
 
 /// The newest comments shown, each cut to this many characters.
@@ -29,7 +29,7 @@ fn pr_section(pr: &Value, body: Option<&str>) -> Option<String> {
     Some(format!("\n## PR #{number}: {title}\n\n{body}\n"))
 }
 
-fn item_section(item: &GhItem) -> String {
+fn item_section(item: &ForgeItem) -> String {
     let body = item
         .body
         .as_deref()
@@ -53,7 +53,7 @@ fn item_section(item: &GhItem) -> String {
 pub(super) fn text(
     pr: Option<&Value>,
     body: Option<&str>,
-    item: Option<&GhItem>,
+    item: Option<&ForgeItem>,
 ) -> Option<String> {
     let sections: String = pr
         .and_then(|pr| pr_section(pr, body))

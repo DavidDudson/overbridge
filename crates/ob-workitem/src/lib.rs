@@ -425,7 +425,7 @@ pub fn read_issue(
     dir: &std::path::Path,
     project: Option<&str>,
     number: u64,
-) -> Option<ob_gh::GhItem> {
+) -> Option<ob_forge::ForgeItem> {
     let request = ob_gh::GhRequest::Items {
         repo: tracker_repo(project, || ob_cmd::slug_of_dir(dir))?,
         numbers: vec![number],

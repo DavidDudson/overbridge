@@ -18,6 +18,7 @@ name = "obd"
 path = "src/main.rs"
 
 [dependencies]
+ob-forge = { path = "../ob-forge" }
 ob-config-run = { path = "../ob-config-run" }
 ob-env = { path = "../ob-env" }
 ob-termtext = { path = "../ob-termtext" }

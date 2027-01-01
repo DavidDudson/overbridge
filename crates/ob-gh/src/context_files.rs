@@ -4,7 +4,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::bulk::Held;
-use crate::context::{CONTEXT_VERSION, ContextProbe, PrContext};
+use crate::context::ContextProbe;
+use ob_forge::{CONTEXT_VERSION, PrContext};
 
 /// Where the bundles are kept.
 #[must_use]

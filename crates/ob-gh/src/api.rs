@@ -14,13 +14,13 @@ use crate::bulk::{
 };
 use crate::client::{ClientConfig, GhClient};
 use crate::failure::GhFailure;
-use crate::item::GhItem;
 use crate::light::{build_light_queries, light_repository};
 use crate::passthrough::{ApiOut, api_read, read_api, run_gh};
 use crate::query::{
     build_heads_query, build_search_query, heads_object, is_safe_branch, parse_heads, parse_search,
 };
 use crate::rate::{RateGate, system_clock};
+use ob_forge::ForgeItem;
 
 /// Most numbers one items request may name.
 pub(crate) const MAX_NUMBERS: usize = 200;
@@ -196,7 +196,7 @@ pub struct GhReply {
     pub items: Option<BTreeMap<u64, ItemRead>>,
     /// A list read: the items in order.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub list: Option<Vec<GhItem>>,
+    pub list: Option<Vec<ForgeItem>>,
     /// A heads read: the items by branch.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub by_head: Option<Map<String, Value>>,

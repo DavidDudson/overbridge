@@ -1,13 +1,14 @@
 //! `overbridge pr status [<repo>] [--pr n] [--ws name] [--fresh]`: one compact JSON line from the `pr
 //! context` bundle. Always exits 0: a failure is data, as in `skill begin`.
 
-use ob_gh::CiRuns;
+use ob_forge::CiRuns;
 use ob_prlist::Bots;
 use std::collections::BTreeMap;
 use std::path::Path;
 
 use ob_cli::{Env, Git};
-use ob_gh::{PrStatus, StatusFacts, WatchState, status_of};
+use ob_forge::{PrStatus, StatusFacts, WatchState};
+use ob_gh::status_of;
 use regress::Regex;
 use serde::Serialize;
 use serde_json::Value;

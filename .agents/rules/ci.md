@@ -2,6 +2,7 @@
 paths:
   - "crates/ob-work/src/ci/**"
   - "crates/ob-work/src/ship/**"
+  - "crates/ob-forge/src/ci.rs"
   - "crates/ob-gh/src/ci.rs"
   - "crates/ob-gh/src/failed_log.rs"
   - "crates/ob-watch/src/ci.rs"
@@ -9,7 +10,7 @@ paths:
   - "crates/ob-ws/src/precommit.rs"
 ---
 
-- Read CI logs, run ids, rerun words and default-branch status through `ob_gh::CiRuns` / `ob_watch::CiProvider`, implemented in the `ob-provider-*-run` crate; binaries inject it. The GraphQL rollup queries and their parsing stay with the forge.
+- Read CI logs, run ids, rerun words and default-branch status through `ob_forge::CiRuns` / `ob_watch::CiProvider`, implemented in the `ob-provider-*-run` crate; binaries inject it. The GraphQL rollup queries and their parsing stay with the forge.
 - `ci rerun` reruns a failed job at most 2 times per check and commit.
 - Refuse `ci wait`, `gh pr checks --watch` and `gh run watch`; nothing waits on CI.
 - Keep `ship prepare` pure over the `Deps` trait. Goldens live in `tests/golden/ship/<case>.{world.json,out}`.

@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use ob_cli::{Env, Git};
-use ob_gh::{CheckBucket, CheckRow};
+use ob_forge::{CheckBucket, CheckRow};
 use serde_json::{Map, Value, json};
 
 use super::{Host, USAGE, refuse, target_of};

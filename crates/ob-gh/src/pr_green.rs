@@ -9,7 +9,8 @@ use std::path::Path;
 use ob_fs::write_atomic_mode;
 use serde_json::{Map, Value};
 
-use crate::checks::{CheckBucket, Context, newest_per_name, row_of};
+use crate::checks::{Context, newest_per_name, row_of};
+use ob_forge::CheckBucket;
 use ob_time::{iso_text, parse_utc};
 
 /// The file's name under the meta dir.

@@ -2,7 +2,8 @@
 
 use serde_json::{Map, Value};
 
-use crate::item::{COMMENTS_KEPT, ClosedBy, GhItem, ItemComment, ItemKind, ItemRef};
+use crate::item::COMMENTS_KEPT;
+use ob_forge::{ClosedBy, ForgeItem, ItemComment, ItemKind, ItemRef};
 
 const LABELS: &str = "labels(first:20){nodes{name}}";
 const COST: &str = "rateLimit{cost remaining resetAt}";
@@ -128,9 +129,9 @@ pub fn search_text(
 }
 
 /// Items by number; `None` when GitHub has none.
-pub(crate) type ItemsByNumber = Vec<(u64, Option<GhItem>)>;
+pub(crate) type ItemsByNumber = Vec<(u64, Option<ForgeItem>)>;
 /// PRs by branch, in the order asked.
-pub(crate) type ItemsByHead = Vec<(String, Vec<GhItem>)>;
+pub(crate) type ItemsByHead = Vec<(String, Vec<ForgeItem>)>;
 
 /// What a reply carries besides its value: the query's cost and the points left.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -174,7 +175,7 @@ fn truncate_utf16(text: &str, limit: usize) -> String {
     out
 }
 
-fn fill_pr(item: &mut GhItem, node: &Value) {
+fn fill_pr(item: &mut ForgeItem, node: &Value) {
     let own = |key: &str| str_of(node, key).map(str::to_owned);
 
     item.is_draft = node.get("isDraft").and_then(Value::as_bool);
@@ -244,7 +245,7 @@ fn item_refs(node: &Value, key: &str, repo: &str) -> Option<Vec<ItemRef>> {
     )
 }
 
-fn fill_issue(item: &mut GhItem, node: &Value) {
+fn fill_issue(item: &mut ForgeItem, node: &Value) {
     item.parent = obj_of(node, "parent").and_then(|node| item_ref(node, &item.repo));
     item.sub_issues = item_refs(node, "subIssues", &item.repo);
     item.blocked_by = item_refs(node, "blockedBy", &item.repo);
@@ -269,7 +270,7 @@ fn fill_issue(item: &mut GhItem, node: &Value) {
         .map(str::to_owned);
 }
 
-fn fill_comments(item: &mut GhItem, node: &Value) {
+fn fill_comments(item: &mut ForgeItem, node: &Value) {
     if let Some(comments) = obj_of(node, "comments") {
         item.comment_count = Some(
             comments
@@ -297,14 +298,14 @@ fn fill_comments(item: &mut GhItem, node: &Value) {
 
 /// One reply node as an item. `repo` is the fallback when the node does not name its repository.
 #[must_use]
-pub fn map_item(node: &Value, repo: &str) -> Option<GhItem> {
+pub fn map_item(node: &Value, repo: &str) -> Option<ForgeItem> {
     let number = node.get("number").and_then(Value::as_u64)?;
     let pr = str_of(node, "__typename") == Some("PullRequest") || node.get("headRefName").is_some();
     let slug = obj_of(node, "repository")
         .and_then(|node| str_of(node, "nameWithOwner"))
         .unwrap_or(repo);
     let own = |key: &str| str_of(node, key).map(str::to_owned);
-    let mut item = GhItem {
+    let mut item = ForgeItem {
         number,
         kind: if pr { ItemKind::Pr } else { ItemKind::Issue },
         repo: slug.to_owned(),
@@ -472,9 +473,9 @@ pub fn parse_heads(
     heads: &[String],
 ) -> Result<Parsed<ItemsByHead>, String> {
     let (node, data) = repo_node(reply, &|alias| is_indexed('h', alias))?;
-    let mut value: Vec<(String, Vec<GhItem>)> = Vec::new();
+    let mut value: Vec<(String, Vec<ForgeItem>)> = Vec::new();
     for (index, head) in heads.iter().enumerate() {
-        let items: Vec<GhItem> = nodes_of(node.get(format!("h{index}")))
+        let items: Vec<ForgeItem> = nodes_of(node.get(format!("h{index}")))
             .iter()
             .filter_map(|node| map_item(node, repo))
             .collect();
@@ -492,7 +493,7 @@ pub struct SearchResult {
     /// Matches GitHub counted.
     pub total: u64,
     /// The items returned.
-    pub items: Vec<GhItem>,
+    pub items: Vec<ForgeItem>,
 }
 
 /// A search reply.
@@ -517,7 +518,7 @@ pub fn parse_search(reply: &Value, fallback_repo: &str) -> Result<Parsed<SearchR
 
 /// A map keyed like a JSON object, for callers that need the `Map` type.
 #[must_use]
-pub(crate) fn heads_object(heads: &[(String, Vec<GhItem>)]) -> Map<String, Value> {
+pub(crate) fn heads_object(heads: &[(String, Vec<ForgeItem>)]) -> Map<String, Value> {
     heads
         .iter()
         .map(|(key, items)| {

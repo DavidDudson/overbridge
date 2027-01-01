@@ -12,7 +12,7 @@ mod render;
 #[cfg(test)]
 mod tests;
 
-use ob_gh::CiRuns;
+use ob_forge::CiRuns;
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 

@@ -6,7 +6,7 @@ use std::cell::Cell;
 use std::path::{Path, PathBuf};
 
 use ob_cli::{Env, GitCli};
-use ob_gh::{CheckRow, LogTarget};
+use ob_forge::{CheckRow, LogTarget};
 use pretty_assertions::assert_eq;
 use rstest::rstest;
 use serde_json::{Value, json};
@@ -17,7 +17,8 @@ use super::rows::read_rows;
 use super::{Host, Reply, Unreadable, logs::logs_with, run, tail_of};
 use crate::pr_target::Target;
 use crate::{Io, NoServer};
-use ob_gh::{CiRuns, GhOut};
+use ob_forge::CiRuns;
+use ob_gh::GhOut;
 
 struct World {
     value: Value,

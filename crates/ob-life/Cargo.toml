@@ -13,6 +13,7 @@ publish.workspace = true
 name = "ob_life"
 
 [dependencies]
+ob-forge = { path = "../ob-forge" }
 ob-tickets = { path = "../ob-tickets" }
 ob-config-run = { path = "../ob-config-run" }
 ob-decor-run = { path = "../ob-decor-run" }

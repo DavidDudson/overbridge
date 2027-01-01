@@ -2,7 +2,7 @@
 
 use std::sync::LazyLock;
 
-use ob_gh::RunIds;
+use ob_forge::RunIds;
 use regex::Regex;
 use serde_json::Value;
 

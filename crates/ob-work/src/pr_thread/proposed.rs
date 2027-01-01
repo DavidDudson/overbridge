@@ -1,4 +1,4 @@
-use ob_gh::CiRuns;
+use ob_forge::CiRuns;
 use ob_prlist::Bots;
 use std::path::Path;
 

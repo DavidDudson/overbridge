@@ -3,7 +3,8 @@
 //! Pure over [`Facts`] (GitHub via the server or an own store, local branches, claims). A failed step ends
 //! with `{ok:false, step, error, done, next}` and exit 1.
 
-use ob_gh::{GhItem, GhReply, GhRequest, ItemComment, ItemKind, Need, search_text};
+use ob_forge::{ForgeItem, ItemComment, ItemKind};
+use ob_gh::{GhReply, GhRequest, Need, search_text};
 use ob_proto::state_view::StateError;
 use ob_shellview::quoted as shell_quote;
 use serde_json::{Value, json};
@@ -176,12 +177,12 @@ struct Ctx<'run> {
 
 struct PrRead {
     /// PRs of the folder's repo.
-    found: Vec<GhItem>,
+    found: Vec<ForgeItem>,
     /// PRs of the owner's other repos.
-    elsewhere: Vec<GhItem>,
+    elsewhere: Vec<ForgeItem>,
 }
 
-fn pr_json(item: &GhItem) -> Value {
+fn pr_json(item: &ForgeItem) -> Value {
     let mut pr = serde_json::Map::new();
 
     pr.insert("number".to_owned(), json!(item.number));
@@ -204,7 +205,7 @@ fn pr_json(item: &GhItem) -> Value {
     Value::Object(pr)
 }
 
-fn read_item(ctx: &Ctx<'_>, number: Option<u64>) -> Result<(String, Option<GhItem>), Refusal> {
+fn read_item(ctx: &Ctx<'_>, number: Option<u64>) -> Result<(String, Option<ForgeItem>), Refusal> {
     let (title, issue) = match (number, ctx.inputs.slug.as_deref()) {
         (Some(number), Some(slug)) => {
             let reply = ctx.facts.ask(&GhRequest::Items {
@@ -239,7 +240,7 @@ fn read_item(ctx: &Ctx<'_>, number: Option<u64>) -> Result<(String, Option<GhIte
 }
 
 /// Open PRs that close the issue; a full read, so each entry carries its head branch.
-fn read_closing(ctx: &Ctx<'_>, slug: &str, numbers: Vec<u64>) -> Result<Vec<GhItem>, Refusal> {
+fn read_closing(ctx: &Ctx<'_>, slug: &str, numbers: Vec<u64>) -> Result<Vec<ForgeItem>, Refusal> {
     if numbers.is_empty() {
         return Ok(Vec::new());
     }
@@ -302,7 +303,7 @@ impl Name<'_> {
     }
 
     /// Whether `pr` really names the item: a phrase search ignores punctuation.
-    fn named_by(&self, pr: &GhItem) -> bool {
+    fn named_by(&self, pr: &ForgeItem) -> bool {
         let text = format!(
             "{}\n{}\n{}",
             pr.title,
@@ -324,12 +325,16 @@ impl Name<'_> {
 }
 
 /// Open PRs of the owner's other repos that name the item.
-fn read_elsewhere(ctx: &Ctx<'_>, slug: &str, number: Option<u64>) -> Result<Vec<GhItem>, Refusal> {
+fn read_elsewhere(
+    ctx: &Ctx<'_>,
+    slug: &str,
+    number: Option<u64>,
+) -> Result<Vec<ForgeItem>, Refusal> {
     let Some((owner, _)) = slug.split_once('/').filter(|_| ctx.inputs.owner_wide) else {
         return Ok(Vec::new());
     };
     let name = number.map_or(Name::Key(ctx.id), |number| Name::Issue { slug, number });
-    let mut found: Vec<GhItem> = Vec::new();
+    let mut found: Vec<ForgeItem> = Vec::new();
 
     for phrase in name.phrases() {
         let words = format!("user:{owner} -repo:{slug} \"{phrase}\"");
@@ -360,7 +365,7 @@ fn read_elsewhere(ctx: &Ctx<'_>, slug: &str, number: Option<u64>) -> Result<Vec<
 }
 
 /// Put `item` in `found`: replacing the entry with its number, else last (a JavaScript `Map.set`).
-fn put(found: &mut Vec<GhItem>, item: GhItem) {
+fn put(found: &mut Vec<ForgeItem>, item: ForgeItem) {
     match found.iter().position(|held| held.number == item.number) {
         Some(at) => {
             if let Some(slot) = found.get_mut(at) {
@@ -376,7 +381,7 @@ fn read_prs(
     ctx: &Ctx<'_>,
     slug: &str,
     base: &str,
-    (number, issue): (Option<u64>, Option<&GhItem>),
+    (number, issue): (Option<u64>, Option<&ForgeItem>),
 ) -> Result<PrRead, Refusal> {
     let mut found = Vec::new();
     let on_branch = ctx.facts.ask(&GhRequest::Heads {
@@ -501,7 +506,7 @@ fn propose_branch(ctx: &Ctx<'_>, title: &str, base: &str) -> Result<String, Refu
 }
 
 /// Whether `claim` holds the branch of `pr`, a PR of another repo, in a repo of that name.
-fn holds_pr(claim: &Claim, pr: &GhItem) -> bool {
+fn holds_pr(claim: &Claim, pr: &ForgeItem) -> bool {
     pr.head.as_deref() == Some(claim.branch.as_str())
         && pr
             .repo
@@ -549,7 +554,7 @@ fn branches_and_claims(
 }
 
 /// The newest 10 comments, each cut at 2000 characters: the cache keeps more for `gh issues --comments`.
-fn shown_comments(issue: Option<&GhItem>) -> Vec<ItemComment> {
+fn shown_comments(issue: Option<&ForgeItem>) -> Vec<ItemComment> {
     let all = issue
         .and_then(|item| item.comments.as_deref())
         .unwrap_or_default();
@@ -563,7 +568,7 @@ fn shown_comments(issue: Option<&GhItem>) -> Vec<ItemComment> {
 }
 
 /// The JSON of a brief; the key order is the contract the `brief-*` goldens pin.
-fn document(ctx: &Ctx<'_>, issue: Option<&GhItem>, parts: &Parts<'_>) -> Value {
+fn document(ctx: &Ctx<'_>, issue: Option<&ForgeItem>, parts: &Parts<'_>) -> Value {
     let mut out = serde_json::Map::new();
     let heads: Vec<&str> = parts
         .prs
@@ -788,7 +793,7 @@ mod tests {
         #[case] head: &str,
         #[case] named: bool,
     ) {
-        let pr: GhItem = serde_json::from_value(json!({
+        let pr: ForgeItem = serde_json::from_value(json!({
             "number": 1, "kind": "pr", "repo": "acme/lib", "title": title, "state": "OPEN",
             "url": "u", "labels": [], "head": head, "complete": true,
         }))

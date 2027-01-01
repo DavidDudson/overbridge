@@ -11,10 +11,11 @@ use crate::api::{GhReply, GhRequest};
 use crate::bulk::{ItemRead, Need, Source};
 use crate::failure::GhFailure;
 use crate::item::{
-    DEFAULT_FIELDS, GhItem, ITEM_FIELDS, ItemKind, PR_ONLY_FIELDS, STATE_FIELDS, age_text,
-    item_line, linked_lines, pick,
+    DEFAULT_FIELDS, ITEM_FIELDS, PR_ONLY_FIELDS, STATE_FIELDS, age_text, item_line, linked_lines,
+    pick,
 };
 use crate::query::search_text;
+use ob_forge::{ForgeItem, ItemKind};
 
 /// The `overbridge gh` usage text.
 pub(crate) const GH_USAGE: &str = "usage: overbridge gh issues <n|owner/repo#n>... [--repo r] [--fields a,b] [--body] [--json] [--fresh]   issues and PRs together, one query
@@ -240,7 +241,7 @@ fn text_block(node: u64, read: &ItemRead, state: bool, fields: &[String]) -> Str
 }
 
 /// A line each for the asked parent, sub-issues and blockers; another repo's is `owner/name#n`.
-fn link_lines(item: &GhItem, asked: &dyn Fn(&str) -> bool) -> Vec<String> {
+fn link_lines(item: &ForgeItem, asked: &dyn Fn(&str) -> bool) -> Vec<String> {
     let parent = item.parent.iter().map(|link| ("parent", "parent", link));
     let subs = item
         .sub_issues
@@ -270,7 +271,7 @@ fn link_lines(item: &GhItem, asked: &dyn Fn(&str) -> bool) -> Vec<String> {
         .collect()
 }
 
-fn comment_lines(item: &GhItem) -> Vec<String> {
+fn comment_lines(item: &ForgeItem) -> Vec<String> {
     let Some(comments) = &item.comments else {
         return vec!["no comments read: read again with --fresh".into()];
     };
@@ -293,9 +294,9 @@ fn comment_lines(item: &GhItem) -> Vec<String> {
         .collect()
 }
 
-fn unreachable_item() -> &'static GhItem {
-    static EMPTY: std::sync::OnceLock<GhItem> = std::sync::OnceLock::new();
-    EMPTY.get_or_init(|| GhItem {
+fn unreachable_item() -> &'static ForgeItem {
+    static EMPTY: std::sync::OnceLock<ForgeItem> = std::sync::OnceLock::new();
+    EMPTY.get_or_init(|| ForgeItem {
         parent: None,
         sub_issues: None,
         blocked_by: None,
@@ -332,7 +333,7 @@ fn unreachable_item() -> &'static GhItem {
 }
 
 fn list_lines(
-    items: &[GhItem],
+    items: &[ForgeItem],
     as_json: bool,
     fields: &[String],
     age: &str,
@@ -938,7 +939,7 @@ fn print_one<Deps: GhDeps>(run: &Run<'_, Deps>, show: &Show, reply: &GhReply) ->
     }
 }
 
-fn linked_json_row(number: u64, item: Option<&GhItem>) -> Value {
+fn linked_json_row(number: u64, item: Option<&ForgeItem>) -> Value {
     let mut row = Map::new();
     row.insert("number".into(), json!(number));
     if let Some(index) = item {
@@ -954,7 +955,7 @@ fn linked_json_row(number: u64, item: Option<&GhItem>) -> Value {
 }
 
 fn linked_group_lines(numbers: &[u64], reply: &GhReply, as_json: bool) -> Vec<String> {
-    let items: Vec<Option<&GhItem>> = numbers
+    let items: Vec<Option<&ForgeItem>> = numbers
         .iter()
         .map(|number| {
             reply

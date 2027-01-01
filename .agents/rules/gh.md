@@ -7,6 +7,7 @@ paths:
   - "crates/ob-work/src/pr_act.rs"
   - "crates/ob-work/src/gh.rs"
   - "crates/ob-gh/**"
+  - "crates/ob-forge/**"
   - "crates/ob-work/src/pr_context.rs"
   - "crates/ob-work/src/pr_status.rs"
   - "crates/ob-gh/src/context.rs"
@@ -26,6 +27,7 @@ paths:
 ---
 
 - Outside `ob-gh`, spawn `gh` through `ob_gh::GhProcess`, never `Command::new("gh")`: it meters and time-limits each call. A generic runner that is passed `gh` as a program name reports it to `ob_meter::gh::spawned`.
+- Declare the pull request, issue, check and review types engine crates read in `ob-forge`. Never re-export one from `ob-gh`: its exports are the forge port (clients, caches, rate gate).
 - Match `ob_gh::CliError` variants, never `gh`'s message text; add a variant in `ob-gh` for a new kind of failure.
 - Call `POST /gh/invalidate` after any `gh` write or push (`crates/ob-hook/src/gh.rs`, `crates/ob-work/src/pr_act.rs`). Tell a write with `ob_guard::gh_write`; never add a second matcher.
 
@@ -47,7 +49,7 @@ paths:
 - The JSON fixtures under `crates/ob-gh/tests/fixtures/` are the source of truth: edit them by hand and change code to match. Never regenerate them from the code under test.
 - Keep list rows as `serde_json::Value` built key by key in a fixed order and omitted when empty. Row tests compare serialized text, so key order counts.
 - `PrContext` bundle files in `<meta>/pr-context` are layout version 4. Bump the version when the shape changes. Write them atomically at 0600.
-- `failing_checks` in `gates.rs` is duplicated in `ob-watch` because `ob-watch` depends on this crate. Change both together.
+- `failing_checks` in `gates.rs` is duplicated in `ob-watch`. Change both together.
 - A gate pattern comes from the caller (`gate_rows` takes a closure). Do not read the root config here.
 - Compile a gate pattern with `regress` and the flags of `ob_config::gate_flags`, in every caller.
 - `GhBulk` evicts by insertion order and spares immutable entries. `fresh` reads pass `forced` to the transport.
