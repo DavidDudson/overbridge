@@ -849,7 +849,6 @@ mod tests {
     }
 
     #[test]
-    #[expect(clippy::too_many_lines, reason = "one case per place with keys")]
     fn a_pane_has_a_row_for_each_key_it_takes_and_no_other() {
         let cases = [
             (Place::Work, taken(true, work_takes)),
