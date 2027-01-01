@@ -4,6 +4,7 @@
   "description": "One JSON object, tagged by `type`.",
   "oneOf": [
     {
+      "description": "Sent now, or queued until the turn ends.",
       "type": "object",
       "properties": {
         "type": {
@@ -21,6 +22,35 @@
       ]
     },
     {
+      "description": "Interrupts the turn so the oldest queued message goes next.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "send-now"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "description": "Drops the oldest queued message.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "unqueue"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "description": "Stops the turn; what is queued stays until the next send.",
       "type": "object",
       "properties": {
         "type": {
@@ -32,6 +62,34 @@
         "type"
       ],
       "additionalProperties": false
+    },
+    {
+      "description": "Takes hold once no turn runs; a field left out keeps its value, `default` resets it.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "set-model"
+        },
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "effort": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ]
     },
     {
       "type": "object",
@@ -62,6 +120,18 @@
         },
         "verdict": {
           "$ref": "#/$defs/Verdict"
+        },
+        "mode": {
+          "description": "The permission mode an allow moves the session to, as when a plan is approved.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PermissionMode"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "message": {
           "description": "Why it was denied.",
@@ -98,18 +168,26 @@
           "type": "string"
         },
         "answers": {
-          "description": "The chosen label by question text.",
+          "description": "The chosen label, or the user's own words, by question text.",
           "type": "object",
           "additionalProperties": {
             "type": "string"
-          }
+          },
+          "default": {}
+        },
+        "response": {
+          "description": "One reply in words instead of an answer to each question.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
         }
       },
       "additionalProperties": false,
       "required": [
         "type",
-        "request",
-        "answers"
+        "request"
       ]
     }
   ],

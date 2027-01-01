@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
 use gpui::{
@@ -8,8 +8,8 @@ use gpui::{
 use ob_gui_api::metrics::{space, text};
 use ob_gui_api::{Theme, Token};
 use ob_gui_chat::{
-    Block, ChatEvent, EditAt, Sum, Tool, Transcript, edit_at, first_error, own_error, sum, summary,
-    turns,
+    Block, ChatEvent, EditAt, Group, Kind, Pending, Sum, Tool, Transcript, edit_at, first_error,
+    group, own_error, rows, sum, summary, turns,
 };
 use serde::Deserialize;
 
@@ -29,6 +29,9 @@ const AGENT: &str = "Claude Code";
 #[derive(Deserialize)]
 struct Read {
     events: Vec<ChatEvent>,
+    /// The last lines of each running command, by its call.
+    #[serde(default)]
+    tails: HashMap<String, String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -47,6 +50,14 @@ pub(crate) enum Press {
     Turn(String),
 }
 
+/// The last `SHOWN` rows of a turn: cut after grouping, so a long run keeps its first call and its totals.
+fn latest_rows(blocks: &[Block]) -> Vec<Range<usize>> {
+    let mut all = rows(blocks);
+    let older = all.len().saturating_sub(SHOWN);
+
+    all.split_off(older)
+}
+
 /// What a call's closed row says.
 struct Row {
     verb: String,
@@ -58,19 +69,59 @@ struct Row {
 }
 
 impl Row {
+    fn shared(group: &Group, calls: &[Block]) -> Self {
+        let outcome = match (group.running, group.failed) {
+            (true, 0) => Outcome::Live("running".into()),
+            (true, failed) => Outcome::Live(format!("running \u{b7} {failed} failed").into()),
+            (false, 0) => Outcome::Done(None),
+            (false, failed) => Outcome::Failed(format!("{failed} failed").into()),
+        };
+        let verb = match group.kind {
+            Kind::Edit => "Edit",
+            Kind::Read => "Read",
+        };
+
+        Self {
+            verb: verb.to_owned(),
+            reason: group.title.clone(),
+            argument: group.count.clone(),
+            outcome,
+            changed: ((group.added, group.removed) != (0, 0))
+                .then_some((group.added, group.removed)),
+            error: calls
+                .iter()
+                .find_map(|block| match block {
+                    Block::Tool(tool) if tool.failed => Some(Self::of(tool).error),
+                    Block::Tool(_)
+                    | Block::User { .. }
+                    | Block::Assistant { .. }
+                    | Block::Thinking { .. }
+                    | Block::Error { .. } => None,
+                })
+                .unwrap_or_default(),
+        }
+    }
+
     fn of(tool: &Tool) -> Self {
         if tool.name == "REPL" {
             return Self::script(tool);
         }
         let reason = clean(&tool.reason);
         let argument = short_path(&clean(tool.input.lines().next().unwrap_or_default()));
+        let argument = if argument == reason {
+            String::new()
+        } else {
+            argument
+        };
+        let inside = (!tool.children.is_empty()).then(|| counted(tool.children.len(), "call"));
+        let argument: Vec<String> = Some(argument)
+            .filter(|argument| !argument.is_empty())
+            .into_iter()
+            .chain(inside)
+            .collect();
         Self {
             verb: clean(&tool.name),
-            argument: if argument == reason {
-                String::new()
-            } else {
-                argument
-            },
+            argument: argument.join(" \u{b7} "),
             reason,
             outcome: match (&tool.output, tool.failed) {
                 (None, _) => Outcome::Live("running".into()),
@@ -153,6 +204,8 @@ fn first_line(words: &str) -> String {
 pub(crate) struct OrchestratorThread {
     body: String,
     transcript: Transcript,
+    tails: HashMap<String, String>,
+    waiting: Vec<Pending>,
     terminal: bool,
     seen: bool,
     open: HashSet<(String, bool)>,
@@ -209,18 +262,25 @@ impl OrchestratorThread {
         };
         let at_end =
             f32::from(self.scroll.offset().y) + f32::from(self.scroll.max_offset().y) <= 1.;
+        self.waiting = Pending::waiting_questions(&read.events);
         let mut transcript = Transcript::new();
         for event in read.events {
             transcript.apply(event);
         }
         self.seen |= !transcript.blocks().is_empty();
         self.transcript = transcript;
+        self.tails = read.tails;
         self.body = body;
         if at_end {
             self.scroll.scroll_to_bottom();
         }
 
         true
+    }
+
+    /// The questions the session still waits on.
+    pub(crate) fn waiting(&self) -> &[Pending] {
+        &self.waiting
     }
 
     pub(crate) const fn has_thread(&self) -> bool {
@@ -302,11 +362,15 @@ impl OrchestratorThread {
             .then(|| blocks.get(range.clone()))
             .flatten()
             .map(|turn| self.folded((from, key), &sum(turn), theme, shell));
-        let skip = range.len().saturating_sub(SHOWN);
-        let whole = range
-            .skip(skip)
-            .filter(|_| open)
-            .filter_map(|index| self.block(index, blocks.get(index)?, theme, shell));
+        let shown = blocks.get(range).filter(|_| open).unwrap_or_default();
+        let whole = latest_rows(shown).into_iter().filter_map(|row| {
+            let index = from.saturating_add(row.start);
+            let row = shown.get(row)?;
+            match group(row) {
+                Some(group) => Some(self.group(&group, row, theme, shell).into_any_element()),
+                None => self.block(index, row.first()?, theme, shell),
+            }
+        });
 
         folded.into_iter().chain(whole).collect()
     }
@@ -367,19 +431,80 @@ impl OrchestratorThread {
         }
     }
 
+    /// One row over the calls that share it.
+    fn group(
+        &self,
+        group: &Group,
+        calls: &[Block],
+        theme: &Theme,
+        shell: &WeakEntity<Shell>,
+    ) -> ToolCall {
+        let id = format!("group:{}", group.first);
+        let row = Row::shared(group, calls);
+        let mut call = ToolCall::new(
+            SharedString::from(id.clone()),
+            row.verb,
+            row.argument,
+            row.outcome,
+            theme,
+        )
+        .reason(row.reason)
+        .error(row.error)
+        .nested(
+            calls
+                .iter()
+                .skip(calls.len().saturating_sub(SHOWN))
+                .filter_map(|block| self.single(block, theme, shell))
+                .collect(),
+        )
+        // a running group stays one row too
+        .open(self.open.contains(&(id.clone(), true)));
+        if let Some((added, removed)) = row.changed {
+            call = call.changed(added, removed);
+        }
+        let (shell, of) = (shell.clone(), self.of.clone());
+
+        call.on_press(TOOL_CALL_TOGGLE, move |open, _, cx| {
+            let _gone = shell.update(cx, |shell, cx| {
+                shell.in_thread(of.as_deref(), Press::Open(id.clone(), open), cx);
+            });
+        })
+    }
+
+    /// The calls among `blocks`, those of one kind sharing a row.
+    fn calls(&self, blocks: &[Block], theme: &Theme, shell: &WeakEntity<Shell>) -> Vec<ToolCall> {
+        rows(blocks)
+            .into_iter()
+            .filter_map(|row| {
+                let row = blocks.get(row)?;
+                if let Some(group) = group(row) {
+                    return Some(self.group(&group, row, theme, shell));
+                }
+                self.single(row.first()?, theme, shell)
+            })
+            .collect()
+    }
+
+    /// The row of one block that is a call, never shared again: a group nests these.
+    fn single(&self, block: &Block, theme: &Theme, shell: &WeakEntity<Shell>) -> Option<ToolCall> {
+        match block {
+            Block::Tool(tool) => Some(self.call(tool, theme, shell)),
+            Block::User { .. }
+            | Block::Assistant { .. }
+            | Block::Thinking { .. }
+            | Block::Error { .. } => None,
+        }
+    }
+
     fn call(&self, tool: &Tool, theme: &Theme, shell: &WeakEntity<Shell>) -> ToolCall {
         let row = Row::of(tool);
-        let nested = tool
-            .children
-            .iter()
-            .filter_map(|block| match block {
-                Block::Tool(child) => Some(self.call(child, theme, shell)),
-                Block::User { .. }
-                | Block::Assistant { .. }
-                | Block::Thinking { .. }
-                | Block::Error { .. } => None,
-            })
-            .collect();
+        let nested = self.calls(&tool.children, theme, shell);
+        // the calls of a subagent stay under its one row until asked for
+        let subagent = tool.name != "REPL" && !tool.children.is_empty();
+        let output = tool
+            .output
+            .as_deref()
+            .or_else(|| self.tails.get(&tool.id).map(String::as_str));
         let mut call = ToolCall::new(
             SharedString::from(tool.id.clone()),
             row.verb,
@@ -390,7 +515,7 @@ impl OrchestratorThread {
         .reason(row.reason)
         .script(clean(tool.script.as_deref().unwrap_or_default()))
         .error(row.error)
-        .output(clean(tool.output.as_deref().unwrap_or_default()))
+        .output(clean(output.unwrap_or_default()))
         .all(self.all.contains(&tool.id))
         .nested(nested);
         if let Some((added, removed)) = row.changed {
@@ -401,6 +526,9 @@ impl OrchestratorThread {
             && edit_at(self.transcript.blocks(), &tool.id).is_some()
         {
             call = sdk_jump::offer(call, of, &tool.id, shell);
+        }
+        if subagent {
+            call = call.open(false);
         }
         for open in [true, false] {
             if self.open.contains(&(tool.id.clone(), open)) {
@@ -606,6 +734,72 @@ mod tests {
                 row("Run the tests", "make test", "2 lines", ""),
                 row("", "\u{2026}/src/lib.rs", "failed", "not found"),
             ]
+        );
+    }
+
+    #[test]
+    fn a_subagent_row_counts_its_calls_and_a_read_keeps_the_tails() {
+        let events = r#"{"events":[
+            {"type":"tool-start","id":"a","name":"Agent","input":"search"},
+            {"type":"tool-start","id":"r","parent":"a","name":"Read","input":"f"},
+            {"type":"tool-start","id":"g","parent":"a","name":"Grep","input":"fn"}
+        ],"tails":{"a":"line"}}"#;
+        let mut thread = OrchestratorThread::default();
+        thread.apply(Ok(events.to_owned()));
+        let Some(Block::Tool(tool)) = thread.transcript.blocks().first() else {
+            panic!("no call");
+        };
+
+        let row = Row::of(tool);
+
+        assert_eq!(
+            (
+                row.argument.as_str(),
+                thread.tails.get("a").map(String::as_str)
+            ),
+            ("search \u{b7} 2 calls", Some("line"))
+        );
+    }
+
+    #[test]
+    fn a_run_longer_than_the_cap_stays_one_row_from_its_first_call() {
+        let calls: Vec<String> = (0..=SHOWN)
+            .map(|id| format!(r#"{{"type":"tool-start","id":"{id}","name":"Edit","input":"a"}}"#))
+            .collect();
+        let mut thread = OrchestratorThread::default();
+        thread.apply(Ok(format!(r#"{{"events":[{}]}}"#, calls.join(","))));
+
+        let shown = latest_rows(thread.transcript.blocks());
+
+        assert_eq!(shown, vec![0..101]);
+    }
+
+    #[test]
+    fn edits_of_two_files_draw_as_one_row_with_their_totals() {
+        let events = r#"{"events":[
+            {"type":"tool-start","id":"1","name":"Edit","input":"/w/a.rs"},
+            {"type":"detail","id":"1","changed":[3,1]},
+            {"type":"tool-end","id":"1"},
+            {"type":"tool-start","id":"2","name":"Edit","input":"/w/b.rs"},
+            {"type":"detail","id":"2","changed":[2,0]},
+            {"type":"tool-end","id":"2","output":"Exit code 1\nnot found","failed":true}
+        ]}"#;
+        let mut thread = OrchestratorThread::default();
+        thread.apply(Ok(events.to_owned()));
+        let Some(shared) = group(thread.transcript.blocks()) else {
+            panic!("no group");
+        };
+
+        let row = Row::shared(&shared, thread.transcript.blocks());
+
+        assert_eq!(
+            (
+                row.reason.as_str(),
+                row.argument.as_str(),
+                row.changed,
+                row.error.as_str()
+            ),
+            ("Edited 2 files", "2 edits", Some((5, 1)), "not found")
         );
     }
 

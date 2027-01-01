@@ -13,6 +13,7 @@ use ob_cli::{Env, GitCli, Outcome};
 use ob_job::calls::CallRoute;
 
 mod check_queue_cmd;
+mod diff_cmd;
 mod find_cmd;
 mod history_serve;
 mod offered;
@@ -25,10 +26,11 @@ mod worklist_cmd;
 type Handled = Option<i32>;
 
 fn rust_command(args: &[std::ffi::OsString]) -> Handled {
-    let handlers: [fn(&[std::ffi::OsString]) -> Handled; 21] = [
+    let handlers: [fn(&[std::ffi::OsString]) -> Handled; 22] = [
         shell_command,
         fails_on_base,
         check,
+        diff_cmd::run,
         work,
         life,
         request,
@@ -383,6 +385,7 @@ fn check(args: &[std::ffi::OsString]) -> Option<i32> {
             return Some(show_worklist(&env));
         }
         let server = ob_refresh::refresh::Server {
+            bots: providers::BOTS,
             fetch: &worklist_cmd::fetch,
             ready: &worklist_cmd::reach,
             hand: &worklist_cmd::hand,
@@ -518,6 +521,7 @@ fn life_local(
             trackers: providers::TRACKERS,
             items: providers::ITEMS,
             tops: providers::TOP,
+            bots: providers::BOTS,
             before_window: &|| obd_client::ensure_server(&mut std::io::stderr()),
             stdin: &|| {
                 let mut text = String::new();
@@ -803,13 +807,15 @@ fn propose(args: &[std::ffi::OsString]) -> Handled {
         open: &open,
     };
     let quote = |thread: &str| {
-        ob_work::reply_quote(&env, (providers::CI.runs, providers::REPLIES), ws, thread).map(
-            |quoted| ob_propose::Quote {
+        let runs = (providers::CI.runs, providers::REPLIES);
+
+        ob_work::reply_quote(&env, providers::BOTS, runs, ws, thread).map(|quoted| {
+            ob_propose::Quote {
                 place: quoted.place,
                 comments: quoted.comments,
                 holds: quoted.holds,
-            },
-        )
+            }
+        })
     };
     let proposed_reply = words
         .split_first()
@@ -889,7 +895,7 @@ fn propose_ui(args: &[std::ffi::OsString]) -> Handled {
     let apply = |dir: &std::path::Path, diff: &str, mode| ob_propose::apply_diff(dir, diff, mode);
     let send = |reply: &ob_propose::ReplyTarget| {
         ob_work::post_reply(
-            &env,
+            (&env, providers::BOTS),
             (&meta, providers::CI.runs, providers::REPLIES),
             (&ws, epoch_ms()),
             ob_proc::under_agent(),
@@ -1065,6 +1071,7 @@ fn follow_up(filed: &ob_work::Filed<'_>) -> Option<String> {
             trackers: providers::TRACKERS,
             items: providers::ITEMS,
             tops: providers::TOP,
+            bots: providers::BOTS,
             before_window: &|| Ok(()),
             stdin: &String::new,
         },
@@ -1096,12 +1103,15 @@ fn work(args: &[std::ffi::OsString]) -> Option<i32> {
     ));
     let mut serve = || {
         let exit = ob_work::run_filing(
-            &env,
+            (&env, providers::BOTS),
             &words,
             (&server, providers::CI.runs),
-            (providers::PROVIDERS, providers::ITEMS, &|filed| {
-                follow_up(filed)
-            }),
+            (
+                providers::PROVIDERS,
+                providers::REVIEWERS,
+                providers::ITEMS,
+                &|filed| follow_up(filed),
+            ),
             &mut ob_work::Io {
                 now_ms,
                 out: &mut stdout,

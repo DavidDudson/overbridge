@@ -318,7 +318,13 @@ mod tests {
             alive: &|_| false,
         };
 
-        let found = crate::read::view(meta.path(), "find/feat%2F7%20app", probe).expect("view");
+        let found = crate::read::view(
+            meta.path(),
+            "find/feat%2F7%20app",
+            probe,
+            crate::testkit_bots::BOTS,
+        )
+        .expect("view");
 
         assert_eq!(
             found,

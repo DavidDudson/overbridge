@@ -10,6 +10,7 @@ use ob_gui_api::{Key, Modifiers, Pane as _, Size, Theme};
 use ob_gui_diff::FileFocus;
 use ob_gui_diff_gpui::{DiffConfig, DiffPane, OnPick};
 use ob_proto::gui::{FileNote, HunkNote};
+use ob_syntax::Highlights;
 
 const RUNS: usize = 50;
 const FILES: usize = 400;
@@ -174,7 +175,14 @@ fn press(pane: &mut DiffPane, name: &str) {
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let files = parse_diff(&synthetic()?)?;
-    let mut pane = DiffPane::new(files, Theme::darcula(), DiffConfig::default());
+    let mut pane = DiffPane::new(
+        files,
+        Theme::darcula(),
+        DiffConfig {
+            highlights: Highlights::new(&[ob_provider_rust_syntax::HIGHLIGHTS]),
+            ..DiffConfig::default()
+        },
+    );
     pane.resized(Size {
         width: 1600,
         height: VIEWPORT,

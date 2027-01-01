@@ -703,3 +703,68 @@ fn a_finished_check_reopens_the_agent_on_the_check_wake_role_and_leaves_a_live_o
 
     Ok(())
 }
+
+/// Whether `inbox-wake` restarted an agent with an unread event, no waiter and a two day old idle record.
+fn restarts_a_long_idle_agent(focused: bool) -> Res<bool> {
+    let world = world("go")?;
+    let obd = FakeObd::serving(&["/agent/ensure/w1"])?;
+    let home = world.root.join("home").to_string_lossy().into_owned();
+    let meta = world.root.join(".overbridge");
+    let now = now_ms()?;
+    let mut supervisor = std::process::Command::new("sleep").arg("60").spawn()?;
+    let pid = supervisor.id();
+
+    ob_pty::supervise::write_launcher(
+        &meta,
+        "w1",
+        ob_pty::supervise::Launcher { pid, child: pid },
+    )?;
+    std::fs::create_dir_all(meta.join("agent"))?;
+    std::fs::write(
+        meta.join("agent/w1.json"),
+        serde_json::json!({ "state": "idle", "at": now.saturating_sub(172_800_000) }).to_string(),
+    )?;
+    std::fs::create_dir_all(meta.join("inbox"))?;
+    std::fs::write(
+        meta.join("inbox/w1.json"),
+        serde_json::json!({ "events": [{ "id": "a", "category": "check-result", "priority": 3,
+            "atMs": now.saturating_sub(120_000), "summary": "s", "body": "b" }] })
+        .to_string(),
+    )?;
+    if focused {
+        ob_fs::gui_focus::show(&meta, Some("w1"))?;
+    }
+
+    let ran = drive_with(
+        &world,
+        None,
+        &args(&["watch", "effect", "inbox-wake"]),
+        Opts {
+            extra: &[
+                ("HOME", home.as_str()),
+                ("OVERBRIDGE_HOOK_BIN", "/opt/ob-hook"),
+            ],
+            stdin: r#"{"ws":"w1","restart":true}"#,
+            obd: Some(&obd.api),
+            ..Opts::default()
+        },
+    );
+    supervisor.kill()?;
+    supervisor.wait()?;
+    assert_eq!(ran?.code, 0);
+
+    Ok(ob_fs::inbox::waiter_path(&meta, "w1").exists())
+}
+
+#[test]
+fn a_long_idle_agent_with_no_waiter_restarts_unless_its_pane_is_focused() -> Res<()> {
+    assert_eq!(
+        [
+            restarts_a_long_idle_agent(false)?,
+            restarts_a_long_idle_agent(true)?
+        ],
+        [true, false]
+    );
+
+    Ok(())
+}

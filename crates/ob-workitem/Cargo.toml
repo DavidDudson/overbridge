@@ -21,6 +21,7 @@ ob-gh = { path = "../ob-gh" }
 ob-git = { path = "../ob-git" }
 ob-meter = { path = "../ob-meter" }
 ob-proc = { path = "../ob-proc" }
+ob-proto = { path = "../ob-proto" }
 ob-shellview = { path = "../ob-shellview" }
 ob-spawn = { path = "../ob-spawn" }
 serde.workspace = true

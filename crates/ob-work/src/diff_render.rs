@@ -7,7 +7,8 @@ use std::time::Duration;
 
 use ob_config::Approvals;
 use ob_diff::{
-    AnalyzedFile, FocusOptions, Noise, changes, count_changed_lines, full_rows, parse_diff,
+    AnalyzedFile, FocusOptions, Languages, Noise, changes, count_changed_lines, full_rows,
+    parse_diff,
 };
 use ob_turn::diffcache::focused_diff_args;
 use serde_json::Value;
@@ -36,6 +37,7 @@ pub(crate) struct Render<'a> {
     pub(crate) ignore_comments: bool,
     /// Name each file above its rows.
     pub(crate) headers: bool,
+    pub(crate) languages: Languages,
 }
 
 /// What a diff compares: `base` against `target`, or against the worktree when there is none, in `dir`.
@@ -73,7 +75,7 @@ fn header(file: &AnalyzedFile) -> String {
 }
 
 /// The diff's files with nothing hidden, comment edits excepted when `ignore_comments`; none when it cannot be read.
-fn read(raw: &str, ignore_comments: bool) -> Option<Vec<AnalyzedFile>> {
+fn read(raw: &str, ignore_comments: bool, languages: Languages) -> Option<Vec<AnalyzedFile>> {
     let mut keep = HashSet::from(Noise::ALL);
 
     if ignore_comments {
@@ -81,6 +83,7 @@ fn read(raw: &str, ignore_comments: bool) -> Option<Vec<AnalyzedFile>> {
     }
     let options = FocusOptions {
         keep,
+        languages,
         ..FocusOptions::default()
     };
 
@@ -117,7 +120,7 @@ pub(crate) fn render_repo(git: &dyn DiffGit, at: &Place<'_>, render: &Render<'_>
     args.extend(render.paths.iter().map(|path| format!(":(literal){path}")));
     let raw = git.raw(at.dir, &args, RENDER_LIMIT).unwrap_or_default();
     // a diff that cannot be read is shown as git wrote it, never as no changes
-    let Some(files) = read(&raw, render.ignore_comments) else {
+    let Some(files) = read(&raw, render.ignore_comments, render.languages) else {
         return sgr_only(&raw);
     };
     let lines: Vec<String> = files.iter().flat_map(|file| draw(file, render)).collect();
@@ -160,6 +163,12 @@ pub(crate) fn ignores_comments(meta: &Path, ws: &str) -> bool {
 mod tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
+
+    const LANGUAGES: Languages = Languages::new(&[
+        ob_provider_rust::DIFF,
+        ob_provider_typescript::DIFF,
+        ob_provider_languages::DIFF,
+    ]);
 
     use ob_diff::SideRow;
 
@@ -216,6 +225,7 @@ mod tests {
             context: None,
             ignore_comments,
             headers: false,
+            languages: LANGUAGES,
         };
 
         assert_eq!(plain(&render_repo(&Fake, &at, &render)), want);
@@ -238,8 +248,9 @@ mod tests {
             context: None,
             ignore_comments: false,
             headers: false,
+            languages: LANGUAGES,
         };
-        let lines: Vec<String> = read(diff, false)
+        let lines: Vec<String> = read(diff, false, LANGUAGES)
             .unwrap_or_default()
             .iter()
             .flat_map(|file| draw(file, &render))
@@ -251,7 +262,7 @@ mod tests {
     #[test]
     fn a_binary_file_still_says_its_mode_changed() {
         let diff = "diff --git a/x b/x\nold mode 100644\nnew mode 100755\nindex 111..222\nBinary files a/x and b/x differ\n";
-        let rows: Vec<_> = read(diff, false)
+        let rows: Vec<_> = read(diff, false, LANGUAGES)
             .unwrap_or_default()
             .iter()
             .flat_map(|file| full_rows(file).unwrap_or_default())

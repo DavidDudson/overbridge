@@ -61,6 +61,7 @@ fn a_failed_jira_read_keeps_the_projects_last_rows() {
     let dir = tempfile::tempdir().unwrap();
     let values = Values::new(dir.path());
     let ctx = Ctx {
+        bots: ob_prlist::Bots(&[]),
         runner: &Down,
         values: &values,
         vars: &|_| None,
@@ -125,6 +126,7 @@ fn jira_edges_go_stale_only_when_the_walk_fails(
     let values = Values::new(dir.path());
     let runner = Jira { walk_fails };
     let ctx = Ctx {
+        bots: ob_prlist::Bots(&[]),
         runner: &runner,
         values: &values,
         vars: &|_| None,

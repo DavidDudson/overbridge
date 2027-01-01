@@ -137,6 +137,7 @@ fn plans_match_what_typescript_wrote() {
         let fake = move |_: &Path, args: &[&str]| canned(&mode, &pr, args);
         let host = Host {
             providers: ob_provider::Registry::new(&[ob_provider_typescript::PROVIDER]),
+            reviewers: crate::testkit::REVIEWERS,
             gh: &fake,
             named: &named,
             issue: &|_, _, _| None,
@@ -278,6 +279,7 @@ fn the_pr_and_item_text_land_in_the_shared_context_and_stay_out_of_the_plan() {
     };
     let host = Host {
         providers: ob_provider::Registry::new(&[ob_provider_typescript::PROVIDER]),
+        reviewers: crate::testkit::REVIEWERS,
         gh: &gh,
         named: &named,
         issue: &issue,
@@ -331,6 +333,7 @@ fn a_built_in_persona_whose_provider_is_off_is_skipped_with_the_reason() {
     };
     let host = Host {
         providers: ob_provider::Registry::new(&[ob_provider_typescript::PROVIDER]),
+        reviewers: crate::testkit::REVIEWERS,
         gh: &gh,
         named: &named,
         issue: &|_, _, _| None,

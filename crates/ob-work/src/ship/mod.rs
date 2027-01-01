@@ -9,6 +9,7 @@ mod record;
 mod tests;
 
 use ob_cli::{Env, Git};
+use ob_prlist::Bots;
 use ob_provider::Registry;
 use ob_workitem::ItemProviders;
 
@@ -48,7 +49,7 @@ fn positionals<'arg>(args: &[&'arg str]) -> Option<Vec<&'arg str>> {
 pub(crate) fn run(
     env: &Env,
     git: &dyn Git,
-    (providers, items): (Registry, ItemProviders),
+    (providers, bots, items): (Registry, Bots, ItemProviders),
     args: &[&str],
     io: &mut Io<'_>,
 ) -> Exit {
@@ -56,7 +57,7 @@ pub(crate) fn run(
         return refuse(io, USAGE);
     }
 
-    match real::document(env, git, (providers, items)) {
+    match real::document(env, git, (providers, items), bots) {
         Ok(text) => match writeln!(io.out, "{text}") {
             Ok(()) => Exit::Code(0),
             Err(_) => Exit::Code(1),

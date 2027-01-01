@@ -8,6 +8,7 @@
 use crate::live::MachineStore;
 use crate::prlist_store::PrListStore;
 use ob_machine::pass;
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -181,8 +182,7 @@ fn read_facts(meta: &Path, tops: &TopStore) -> Result<Value, String> {
         ob_config::load_root_layers(&file).map_err(|err| format!("{}: {err}", file.display()))?;
     let cfg = layers.to_json();
     let state: State = read_json(&meta.join("state.json"))
-        .ok()
-        .flatten()
+        .map_err(|err| format!("state.json: {err}"))?
         .unwrap_or_else(State::default);
     let wakes_on = cfg.pointer("/checkWake/enabled") == Some(&Value::Bool(true));
     let now = SystemTime::now()
@@ -245,6 +245,8 @@ struct Port<'a> {
     woken: BTreeSet<String>,
     journal: Log,
     heads: Heads,
+    /// The last state that could be read.
+    held: RefCell<State>,
 }
 
 impl Port<'_> {
@@ -473,10 +475,11 @@ impl WatchStore for Port<'_> {
         WatchConfig::from_json(&self.facts.watch)
     }
     fn state(&self) -> State {
-        read_json(&self.state_file())
-            .ok()
-            .flatten()
-            .unwrap_or_else(State::default)
+        // damage read as an empty state would drop every ledger entry kept for a workspace
+        if let Some(read) = crate::state_read::known(&self.run.meta) {
+            self.held.replace(read);
+        }
+        self.held.borrow().clone()
     }
     fn update(&mut self, change: &mut dyn FnMut(&mut State)) {
         let done = update_json(
@@ -545,7 +548,7 @@ impl WatchPrs for Port<'_> {
         })
     }
     fn main_red(&self, slugs: &[String]) -> BTreeMap<String, MainBreak> {
-        read_main_red(slugs, |query| self.graphql(query))
+        read_main_red(crate::providers::BOTS, slugs, |query| self.graphql(query))
     }
     fn cache(&self, ws: &str) -> WsCache {
         self.ws(ws).map_or_else(WsCache::default, |writer| WsCache {
@@ -598,7 +601,7 @@ impl WatchAgents for Port<'_> {
         let Some(root) = self.run.meta.parent() else {
             return false;
         };
-        let state: Option<Value> = read_json(&self.state_file()).ok().flatten();
+        let state = crate::state_read::reported(&self.run.meta);
         state
             .and_then(|text_s| claims_from_state(&text_s, root, ws))
             .is_some_and(|claims| git_clean(&claims, &SystemGit, &self.heads))
@@ -941,9 +944,15 @@ fn tick(run: &WatchRunner, rt: &Handle) -> Beat {
         woken: BTreeSet::new(),
         journal: ob_automation::root_log(run.meta.parent().unwrap_or(&run.meta), &run.meta),
         heads: Heads::default(),
+        held: RefCell::default(),
     };
     port.soft("local-review", "the local review tick");
     port.soft("prs", "the @prs refresh");
+    // damage read as no workspaces would clear their queued checks
+    let Some(read) = crate::state_read::known(&run.meta) else {
+        return Beat::Skipped;
+    };
+    port.held.replace(read);
     let woken = {
         let state = port.state();
         let removing = |record: &Workspace| port.is_removing(record);

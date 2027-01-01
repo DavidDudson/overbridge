@@ -7,6 +7,7 @@
 
 use crate::journal;
 use ob_automation::Note;
+use ob_prlist::Bots;
 use ob_refresh::top_port::TopProviders;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -142,6 +143,7 @@ impl SweepFacts for World<'_> {
 
 /// Refreshes in this process the caches obd did not take.
 struct Refresher<'refresher> {
+    bots: Bots,
     env: &'refresher Env,
     served: BTreeSet<String>,
     tops: TopProviders,
@@ -157,7 +159,7 @@ impl Refresh for Refresher<'_> {
         // a cache that cannot be read again stays as it was
         let obd = self.obd.map(|api| -> &dyn SessionApi { api });
 
-        if let Some(found) = read_again(self.env, ws, self.tops, obd) {
+        if let Some(found) = read_again(self.env, self.bots, ws, self.tops, obd) {
             self.fresh.borrow_mut().insert(ws.to_owned(), found);
         }
     }
@@ -626,6 +628,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<i32, Failure> {
         world.cache_at(ws).ok().flatten()
     });
     let mut refresher = Refresher {
+        bots: ctx.bots,
         env,
         served: serve_refresh(ctx.obd, &overdue),
         tops: ctx.tops,

@@ -5,6 +5,7 @@ mod boxdraw;
 mod cursor;
 mod grid;
 mod hint;
+mod incoming;
 mod keys;
 mod palette;
 mod pane;

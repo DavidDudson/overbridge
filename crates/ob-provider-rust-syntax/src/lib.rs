@@ -1,6 +1,6 @@
 //! The grammar of Rust files and what its nodes mean.
 
-use ob_syntax::{ItemRules, Kind, Language, Module, Shape};
+use ob_syntax::{Highlight, ItemRules, Kind, Language, Module, Shape};
 
 const ITEMS: ItemRules = ItemRules {
     joint: "::",
@@ -34,3 +34,12 @@ pub const RUST: Language = Language {
     grammar: || tree_sitter_rust::LANGUAGE.into(),
     items: &ITEMS,
 };
+
+pub const HIGHLIGHTS: &[Highlight] = &[Highlight {
+    name: "rust",
+    extensions: ob_provider_rust::EXTENSIONS,
+    grammar: || tree_sitter_rust::LANGUAGE.into(),
+    queries: &[tree_sitter_rust::HIGHLIGHTS_QUERY],
+    injections: "",
+    injected: None,
+}];

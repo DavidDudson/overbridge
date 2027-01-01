@@ -1,4 +1,5 @@
 use ob_gh::CiRuns;
+use ob_prlist::Bots;
 use std::path::Path;
 
 use ob_cli::{Env, GitCli};
@@ -70,7 +71,7 @@ fn quote(
         )
     })?;
 
-    if host.is_review(ws) {
+    if host.is_review(ws).map_err(|why| why.to_string())? {
         return Err(
             "this is a review environment: nothing is posted to GitHub from here".to_owned(),
         );
@@ -250,6 +251,7 @@ fn held_quote(
 )]
 pub fn reply_quote(
     env: &Env,
+    bots: Bots,
     (runs, replies): (CiRuns, &'static [ReplyProvider]),
     ws: &str,
     id: &str,
@@ -260,6 +262,7 @@ pub fn reply_quote(
         return Err(ob_config::COMMENT_REFUSAL.to_owned());
     }
     let host = Real {
+        bots,
         env,
         git: &GitCli,
         server: &NoServer,
@@ -271,13 +274,14 @@ pub fn reply_quote(
 
 #[must_use]
 pub fn post_reply(
-    env: &Env,
+    (env, bots): (&Env, Bots),
     (meta, runs, replies): (&Path, CiRuns, &'static [ReplyProvider]),
     (ws, now_ms): (&str, u64),
     under_agent: bool,
     (id, body, seen): (&str, &str, &[(String, String)]),
 ) -> Option<String> {
     let host = Real {
+        bots,
         env,
         git: &GitCli,
         server: &NoServer,
@@ -308,6 +312,7 @@ mod tests {
     use std::collections::BTreeSet;
 
     use ob_gh::GhOut;
+    use ob_proto::state_view::StateError;
     use pretty_assertions::assert_eq;
     use rstest::rstest;
     use serde_json::json;
@@ -387,8 +392,8 @@ mod tests {
             }])
         }
 
-        fn is_review(&self, _ws: &str) -> bool {
-            false
+        fn is_review(&self, _ws: &str) -> Result<bool, StateError> {
+            Ok(false)
         }
 
         fn refresh(&self, _slug: &str, _pr: u64) -> String {

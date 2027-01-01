@@ -67,6 +67,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     let ending = ending_now(ctx, name, cause);
     let review = held_key(&meta, name);
     let mut io = RemoveIo {
+        bots: ctx.bots,
         err: &mut *ctx.err,
         var: ctx.var,
         obd: ctx.obd.map(|api| -> &dyn crate::SessionApi { api }),

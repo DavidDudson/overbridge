@@ -27,6 +27,12 @@ const WORK: WorkListProviders = &[
 ];
 
 /// A `gh` that answers from the files `top-pr-gh/gh` reads.
+/// The bots the binaries link.
+const BOTS: ob_prlist::Bots = ob_prlist::Bots(&[
+    ob_provider_copilot_run::BOT,
+    ob_provider_coderabbit_run::BOT,
+]);
+
 struct FileGh {
     dir: PathBuf,
 }
@@ -208,6 +214,7 @@ fn check(fixture: &str, out: &str, ws: &str) {
     let worklist = || held(&env);
     let kept = |name: &str| previous(&env, name);
     let ports = Ports {
+        bots: BOTS,
         gh: &gh,
         worklist: &worklist,
         held: &kept,
@@ -283,6 +290,7 @@ fn served(
     };
     let kept = |name: &str| previous(&env, name);
     let ports = Ports {
+        bots: BOTS,
         gh: &gh,
         worklist: &|| held(&env),
         held: &kept,
@@ -373,6 +381,7 @@ fn the_no_pr_refresh_writes_what_typescript_writes(
 
     let handed = std::cell::RefCell::new(String::new());
     let server = Server {
+        bots: BOTS,
         fetch: &|| held(&env),
         ready: &|| Ok(()),
         hand: &|_| Ok(0),
@@ -430,6 +439,7 @@ fn a_refresh_records_each_claimed_pr_in_the_outcome_record() {
         dir: golden().join("top-pr-gh"),
     };
     let ports = Ports {
+        bots: BOTS,
         gh: &gh,
         worklist: &|| None,
         held: &|_| None,
@@ -489,6 +499,7 @@ fn a_rule_needing_the_work_list_keeps_the_last_class_while_it_is_unknown() {
 
     let kept = |name: &str| previous(&env, name);
     let ports = Ports {
+        bots: BOTS,
         gh: &gh,
         worklist: &|| None,
         held: &kept,
@@ -516,6 +527,7 @@ fn a_list_refresh_saves_nothing_when_the_held_list_cannot_be_read() {
     let mut logged = Vec::new();
 
     let server = Server {
+        bots: BOTS,
         fetch: &|| None,
         ready: &|| Ok(()),
         hand: &|_| Ok(0),
@@ -555,6 +567,7 @@ fn a_command_it_does_not_serve_is_left_to_typescript() {
     let args = ["top".to_owned(), "refresh".to_owned()];
 
     let server = Server {
+        bots: BOTS,
         fetch: &|| None,
         ready: &|| Ok(()),
         hand: &|_| Ok(0),
@@ -586,6 +599,7 @@ fn a_top_refresh_saves_nothing_when_the_held_data_cannot_be_read() {
     let mut logged = Vec::new();
 
     let server = Server {
+        bots: BOTS,
         fetch: &|| None,
         ready: &|| Ok(()),
         hand: &|_| Ok(0),

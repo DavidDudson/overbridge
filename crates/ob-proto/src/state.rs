@@ -5,7 +5,6 @@
 
 use std::collections::BTreeMap;
 
-use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::extra::Extra;
@@ -108,7 +107,8 @@ open_enum! {
 }
 
 /// What a claim was moved from by a re-bind.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ReboundFrom {
     pub branch: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -121,7 +121,8 @@ pub struct ReboundFrom {
 pub const TASK_BRANCH_PREFIX: &str = "task/";
 
 /// A repo's branch and PR claimed by a workspace.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Claim {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -138,7 +139,8 @@ pub struct Claim {
 }
 
 /// A background removal in flight.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Removing {
     /// ISO time the removal started.
     pub since: String,
@@ -151,7 +153,8 @@ pub struct Removing {
 }
 
 /// A workspace the sweep judged removable and has not started removing yet; `heads` is each repo's HEAD at the time.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct MarkedForRemoval {
     pub cause: CleanupCause,
     pub heads: BTreeMap<String, String>,
@@ -162,7 +165,8 @@ pub struct MarkedForRemoval {
 }
 
 /// A repo whose worktree `icebox --drop-worktree` removed.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct DroppedRepo {
     pub repo: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -172,7 +176,8 @@ pub struct DroppedRepo {
 }
 
 /// A workspace that another one waits on, with its claim as it was when the block was set.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct WorkspaceBlocker {
     pub ws: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -186,7 +191,8 @@ pub struct WorkspaceBlocker {
 }
 
 /// A PR a workspace waits on, whoever opened it: `slug` is its `owner/name`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct PrBlocker {
     pub slug: String,
     pub pr: u64,
@@ -195,7 +201,8 @@ pub struct PrBlocker {
 }
 
 /// A blocker that went without merging: when (ISO) and why.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct BlockGone {
     pub at: String,
     pub why: String,
@@ -204,7 +211,8 @@ pub struct BlockGone {
 }
 
 /// The head a PR blocker already had failed CI or a conflict on when the block was set.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct BlockSeen {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ci: Option<String>,
@@ -216,7 +224,8 @@ pub struct BlockSeen {
 
 /// What an iceboxed workspace waits on. A workspace block sets `on`, a PR block sets `on_pr` (stored as
 /// `onPr`, never `on`, because a build that predates PR blocks reads `on.ws` and would mark it gone).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Blocked {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -237,7 +246,8 @@ pub struct Blocked {
 /// One condition a workspace waits for; the first one met wakes it.
 ///
 /// `slug` and `number` name a PR or issue, `repo` a registered repo, with `workflow` and `branch` (a branch or tag) for a workflow run. `at` is epoch ms; `percent` is the CPU average to stay under for `window` ms.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Wait {
     pub kind: WaitKind,
     /// ISO time it was registered.
@@ -263,7 +273,8 @@ pub struct Wait {
 }
 
 /// A paused workspace: no tab, no processes, claims kept.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Iceboxed {
     pub since: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -440,7 +451,8 @@ impl Iceboxed {
 }
 
 /// A review environment: a workspace opened to review someone else's PR.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ReviewEnv {
     /// The GitHub `owner/name` of the PR under review.
     pub slug: String,
@@ -454,7 +466,8 @@ pub struct ReviewEnv {
 }
 
 /// An admin workspace.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct AdminMark {
     pub since: String,
     #[serde(flatten)]
@@ -462,7 +475,8 @@ pub struct AdminMark {
 }
 
 /// The agent's recommendation to remove its workspace; `heads` is each repo's HEAD at the time.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct CleanupMark {
     pub reason: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -497,7 +511,8 @@ open_enum! {
 }
 
 /// A task's resolution, with the reason for anything but `done`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Resolution {
     pub result: TaskResult,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -508,7 +523,8 @@ pub struct Resolution {
 }
 
 /// What triage made of one review comment.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "result", rename_all = "camelCase")]
 pub enum CommentOutcome {
     /// Task `task` fixes it.
@@ -520,7 +536,8 @@ pub enum CommentOutcome {
 }
 
 /// One posted review comment a triage task holds.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct TaskComment {
     /// GitHub node id.
@@ -535,7 +552,8 @@ pub struct TaskComment {
 }
 
 /// One entry of a workspace's task list. The title and note are agent text: keep them out of history, stats and perf.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Task {
     pub id: u64,
@@ -563,7 +581,8 @@ pub struct Task {
 }
 
 /// A spot of a diff the agent marked as the riskiest.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RiskMark {
     pub repo: String,
     pub file: String,
@@ -576,7 +595,8 @@ pub struct RiskMark {
 }
 
 /// The agent's mark that the work is ready for the user's local review.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct LocalReviewMark {
     pub summary: String,
     pub at: String,
@@ -609,7 +629,8 @@ pub fn review_approved(state: &serde_json::Value, ws: &str, since: Option<&str>)
 }
 
 /// Env and args an agent starts with.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct AgentLaunch {
     pub env: BTreeMap<String, String>,
     pub args: Vec<String>,
@@ -618,9 +639,10 @@ pub struct AgentLaunch {
 }
 
 /// One workspace's record.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
-#[schemars(rename = "WorkspaceState")]
+#[cfg_attr(feature = "schema", schemars(rename = "WorkspaceState"))]
 pub struct Workspace {
     /// ISO time it was created; unset on a record written by an older build.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -669,7 +691,8 @@ pub struct Workspace {
 }
 
 /// A workspace's opt-in to language servers: when (ISO) it was given.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct LspOptIn {
     pub since: String,
     #[serde(flatten)]
@@ -677,7 +700,8 @@ pub struct LspOptIn {
 }
 
 /// What a watched PR's triggers last fired for, so each fires once.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct WatchFired {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -698,7 +722,8 @@ pub struct WatchFired {
 }
 
 /// A PR overbridge watches after its workspace finished.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct WatchEntry {
     pub repo: String,
@@ -739,7 +764,8 @@ pub struct WatchEntry {
 }
 
 /// One finished removal, kept in state so every sidebar can list it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct CleanupRecord {
     pub ws: String,
@@ -756,7 +782,8 @@ pub struct CleanupRecord {
 }
 
 /// The last nudge of an idle workspace's PR or stack.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct NudgeRecord {
     pub hash: String,
@@ -776,7 +803,8 @@ pub struct NudgeRecord {
 }
 
 /// The whole `state.json`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct State {
     pub version: u64,

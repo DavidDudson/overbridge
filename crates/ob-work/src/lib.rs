@@ -14,6 +14,7 @@ use ob_decor_run::{
 };
 use ob_diff_panel::{diff, diff_panel, diff_ws, node_args};
 use ob_gh::CiRuns;
+use ob_prlist::Bots;
 use ob_provider::Registry;
 
 mod ahead;
@@ -60,8 +61,11 @@ pub mod skill;
 mod skills;
 mod stack_policy;
 mod stack_verify;
+mod state;
 mod sync_main;
 mod task;
+#[cfg(test)]
+mod testkit_bots;
 mod view;
 mod viewer;
 mod whip_plan;
@@ -69,6 +73,7 @@ mod whoami;
 
 pub use ob_cmd::{Exit, Io, NoServer, Server, private};
 pub use ob_findings::{Undecided, refusal, undecided, undecided_anywhere};
+pub use ob_review::Reviewers;
 pub use ob_workitem::{
     Filed, ItemFacts, ItemNames, ItemProvider, ItemProviders, NameFault, OnFiled, TrackerWrite,
     branch_stamp, sync_tracker,
@@ -154,10 +159,10 @@ pub const ROUTES: &[&[&str]] = &[
 
 /// [`run_with`], telling `on_filed` of an item `item create` files.
 pub fn run_filing(
-    env: &Env,
+    (env, bots): (&Env, Bots),
     args: &[String],
     (server, runs): (&dyn Server, CiRuns),
-    (providers, items, on_filed): (Registry, ItemProviders, &OnFiled<'_>),
+    (providers, reviewers, items, on_filed): (Registry, Reviewers, ItemProviders, &OnFiled<'_>),
     io: &mut Io<'_>,
 ) -> Exit {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -168,29 +173,41 @@ pub fn run_filing(
 
             ob_workitem::run(env, &GitCli, seams, rest, io)
         }
-        _ => run_with(env, args, server, (providers, runs, items), io),
+        _ => run_linked(
+            (env, bots),
+            args,
+            server,
+            (providers, reviewers, runs, items),
+            io,
+        ),
     }
 }
 
 /// Run `args` (the words from the command name on) with no server to ask.
 pub fn run(
-    env: &Env,
+    (env, bots): (&Env, Bots),
     args: &[String],
     ports: (Registry, CiRuns, ItemProviders),
     io: &mut Io<'_>,
 ) -> Exit {
-    run_with(env, args, &NoServer, ports, io)
+    run_with((env, bots), args, &NoServer, ports, io)
 }
 
 /// `prs act`, run from HOME when the working folder is gone.
-fn prs_act(env: &Env, server: &dyn Server, runs: CiRuns, rest: &[&str], io: &mut Io<'_>) -> Exit {
+fn prs_act(
+    (env, bots): (&Env, Bots),
+    server: &dyn Server,
+    runs: CiRuns,
+    rest: &[&str],
+    io: &mut Io<'_>,
+) -> Exit {
     let cwd = if env.cwd.exists() {
         env.cwd.clone()
     } else {
         std::path::PathBuf::from(std::env::var("HOME").unwrap_or_default())
     };
     pr_act::run(
-        env,
+        (env, bots),
         &pr_act::GhProc {
             cwd: &cwd,
             limit: pr_act::LIMIT,
@@ -202,17 +219,19 @@ fn prs_act(env: &Env, server: &dyn Server, runs: CiRuns, rest: &[&str], io: &mut
 }
 
 fn pr_action(
-    env: &Env,
+    (env, bots): (&Env, Bots),
     server: &dyn Server,
     runs: CiRuns,
     asked: (&str, &[&str]),
     io: &mut Io<'_>,
 ) -> Exit {
     match asked {
-        ("receipts", rest) => pr_receipts::run(env, &GitCli, (server, runs), rest, io),
+        ("receipts", rest) => pr_receipts::run(env, &GitCli, (server, runs, bots), rest, io),
         ("body", rest) => pr_body::run(rest, &mut std::io::stdin(), io),
-        ("request-reviews", rest) => pr_request_reviews::run(env, &GitCli, server, rest, io),
-        _ => pr_thread::run(env, &GitCli, (server, runs), asked, io),
+        ("request-reviews", rest) => {
+            pr_request_reviews::run((env, bots), &GitCli, server, rest, io)
+        }
+        _ => pr_thread::run((env, bots), &GitCli, (server, runs), asked, io),
     }
 }
 
@@ -220,7 +239,7 @@ fn pr_action(
 fn review_plan(
     env: &Env,
     server: &dyn Server,
-    (providers, items): (Registry, ItemProviders),
+    (providers, reviewers, items): (Registry, Reviewers, ItemProviders),
     rest: &[&str],
     io: &mut Io<'_>,
 ) -> Exit {
@@ -241,15 +260,28 @@ fn review_plan(
         disabled: &disabled,
     };
 
-    ob_review::run_plan(env, providers, rest, io, &reads)
+    ob_review::run_plan(env, (providers, reviewers), rest, io, &reads)
 }
 
-/// Run `args` (the words from the command name on), asking `server` what a command reads from it.
+/// Run `args` (the words from the command name on), asking `server` what a command reads from it, with no
+/// reviewer outside the panel.
 pub fn run_with(
-    env: &Env,
+    (env, bots): (&Env, Bots),
     args: &[String],
     server: &dyn Server,
     (providers, runs, items): (Registry, CiRuns, ItemProviders),
+    io: &mut Io<'_>,
+) -> Exit {
+    let ports = (providers, Reviewers::default(), runs, items);
+
+    run_linked((env, bots), args, server, ports, io)
+}
+
+fn run_linked(
+    (env, bots): (&Env, Bots),
+    args: &[String],
+    server: &dyn Server,
+    (providers, reviewers, runs, items): (Registry, Reviewers, CiRuns, ItemProviders),
     io: &mut Io<'_>,
 ) -> Exit {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -260,13 +292,19 @@ pub fn run_with(
         ["gh", "pr" | "stack", ..] => Exit::Fallback,
         ["gh", rest @ ..] => gh::run(env, &GitCli, server, rest, io),
         ["pr", "checks", rest @ ..] => pr_checks::run(env, &GitCli, server, rest, io),
-        ["pr", "context", rest @ ..] => pr_context::run(env, &GitCli, (server, runs), rest, io),
-        ["pr", "status", rest @ ..] => pr_status::run(env, &GitCli, (server, runs), rest, io),
+        ["pr", "context", rest @ ..] => {
+            pr_context::run((env, bots), &GitCli, (server, runs), rest, io)
+        }
+        ["pr", "status", rest @ ..] => {
+            pr_status::run((env, bots), &GitCli, (server, runs), rest, io)
+        }
         [
             "pr",
             sub @ ("reply" | "resolve" | "receipts" | "body" | "request-reviews"),
             rest @ ..,
-        ] if !pr_thread::shadowed(env, sub) => pr_action(env, server, runs, (sub, rest), io),
+        ] if !pr_thread::shadowed(env, sub) => {
+            pr_action((env, bots), server, runs, (sub, rest), io)
+        }
         ["plan", "page", rest @ ..] => plan_page::run(env, rest, io),
         ["shot", rest @ ..] => shot::run(env, rest, io),
         ["item", rest @ ..] => match rest {
@@ -288,9 +326,11 @@ pub fn run_with(
         ["review", "approve", ws, since] if !ws.starts_with('-') && !since.starts_with('-') => {
             Exit::Fallback
         }
-        ["review", "plan", rest @ ..] => review_plan(env, server, (providers, items), rest, io),
-        ["review", rest @ ..] => ob_review::run(env, providers, rest, io),
-        ["ship", rest @ ..] => ship::run(env, &GitCli, (providers, items), rest, io),
+        ["review", "plan", rest @ ..] => {
+            review_plan(env, server, (providers, reviewers, items), rest, io)
+        }
+        ["review", rest @ ..] => ob_review::run(env, (providers, reviewers), rest, io),
+        ["ship", rest @ ..] => ship::run(env, &GitCli, (providers, bots, items), rest, io),
         ["stack", "policy", rest @ ..] => stack_policy::run(env, rest, io),
         ["stack", rest @ ..] => stack_verify::run(env, rest, io),
         ["decorators", rest @ ..] => {
@@ -299,7 +339,7 @@ pub fn run_with(
         ["diff", "focus", rest @ ..] => diff::run(env, rest, io),
         ["diff", "open", rest @ ..] => diff_open::run(env, &diff_open::Desktop, rest, io),
         ["diff", "panel", rest @ ..] => diff_panel::run(env, rest, io),
-        ["diff", rest @ ..] => diff_show::run(env, &diff_git::Proc, rest, io),
+        ["diff", rest @ ..] => diff_show::run(env, &diff_git::Proc, (rest, providers.diff()), io),
         ["local-review", "clear", rest @ ..] => ob_review::clear_local(env, rest, io),
         ["app", rest @ ..] => app::run(env, &app::System, app::starter(), rest, io),
         ["artifacts", rest @ ..] => artifacts::run(env, &artifacts::Host::from_process(), rest, io),
@@ -309,17 +349,7 @@ pub fn run_with(
         ["init", rest @ ..] => registry::init(env, rest, io),
         ["repo", "add", rest @ ..] => registry::repo_add(env, rest, io),
         ["repo", "unlock", rest @ ..] => repo_unlock::run(env, rest, io),
-        ["repo", "ls" | "list"] => match ob_cli::run(env, &GitCli, args) {
-            ob_cli::Outcome::Done(text) => match write!(io.out, "{text}") {
-                Ok(()) => Exit::Code(0),
-                Err(_) => Exit::Code(1),
-            },
-            ob_cli::Outcome::Fallback | ob_cli::Outcome::Logged { .. } => Exit::Code(1),
-            ob_cli::Outcome::Failed(message) => {
-                drop(writeln!(io.err, "overbridge: {message}"));
-                Exit::Code(1)
-            }
-        },
+        ["repo", "ls" | "list"] => repo_list(env, args, io),
         ["repo", ..] => {
             drop(writeln!(
                 io.err,
@@ -330,11 +360,11 @@ pub fn run_with(
         ["scratch-tree", rest @ ..] => scratch_tree::run(env, rest, io),
         ["render", rest @ ..] => media::run(env, &media::System, media::Kind::Render, rest, io),
         ["frames", rest @ ..] => media::run(env, &media::System, media::Kind::Frames, rest, io),
-        ["prs", "triage", rest @ ..] => prs_triage::run(env, server, rest, io),
-        ["prs", "act", rest @ ..] => prs_act(env, server, runs, rest, io),
+        ["prs", "triage", rest @ ..] => prs_triage::run(env, bots, server, rest, io),
+        ["prs", "act", rest @ ..] => prs_act((env, bots), server, runs, rest, io),
         ["explore", rest @ ..] => explore_sync::run(env, rest, io),
         ["sync-main", rest @ ..] => sync_main::run(env, rest, io),
-        ["view", rest @ ..] => view::run(env, server, rest, io),
+        ["view", rest @ ..] => view::run(env, bots, server, rest, io),
         ["whip", "plan", rest @ ..] => whip_plan::run(env, server, rest, io),
         ["lsp", rest @ ..] => lsp::run(env, server, rest, io),
         ["phase", rest @ ..] => phase::run(env, rest, io),
@@ -354,6 +384,21 @@ pub fn run_with(
     }
 }
 
+/// `repo ls`, answered by `ob-cli`.
+fn repo_list(env: &Env, args: &[String], io: &mut Io<'_>) -> Exit {
+    match ob_cli::run(env, &GitCli, args) {
+        ob_cli::Outcome::Done(text) => match write!(io.out, "{text}") {
+            Ok(()) => Exit::Code(0),
+            Err(_) => Exit::Code(1),
+        },
+        ob_cli::Outcome::Fallback | ob_cli::Outcome::Logged { .. } => Exit::Code(1),
+        ob_cli::Outcome::Failed(message) => {
+            drop(writeln!(io.err, "overbridge: {message}"));
+            Exit::Code(1)
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -369,7 +414,7 @@ mod tests {
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let words = ["review", "approve", "w1", "2026-12-01T10:00:00Z"].map(str::to_owned);
         let exit = run(
-            &env,
+            (&env, testkit_bots::BOTS),
             &words,
             (Registry::new(&[]), CI.runs, &[]),
             &mut Io {
@@ -438,7 +483,12 @@ mod tests {
             let args: Vec<String> = route.iter().map(|ws| (*ws).to_owned()).collect();
 
             assert_eq!(
-                run(&env, &args, (Registry::new(&[]), CI.runs, &[]), &mut io),
+                run(
+                    (&env, testkit_bots::BOTS),
+                    &args,
+                    (Registry::new(&[]), CI.runs, &[]),
+                    &mut io,
+                ),
                 Exit::Fallback,
                 "{route:?}"
             );

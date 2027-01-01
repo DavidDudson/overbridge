@@ -14,10 +14,16 @@ use crate::run::{Decision, RunCtx, judge, resolve_program, run_now, safe_path};
 use crate::store::{NewRequest, Record, audit_line, create_request, find_grant};
 use ob_request::argv_key;
 
+/// A handed command waits on a person at a browser, so it gets longer than one the agent asked to run itself. Under
+/// the daemon's limit on an action's child.
+const SIGN_IN_SECONDS: i64 = 540;
+
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Submit {
     pub(crate) argv: Vec<String>,
     pub(crate) why: String,
+    /// Set on `for-you`: why the user must be the one to run it.
+    pub(crate) why_you: Option<String>,
     pub(crate) reaches: Option<String>,
     pub(crate) undo: Option<String>,
     pub(crate) cwd: Option<String>,
@@ -25,8 +31,9 @@ pub(crate) struct Submit {
     pub(crate) wait_seconds: Option<i64>,
 }
 
-const FLAGS: [&str; 7] = [
+const FLAGS: [&str; 8] = [
     "--why",
+    "--why-you",
     "--reaches",
     "--undo",
     "--cwd",
@@ -111,9 +118,13 @@ fn whole(name: &'static str, text: &str, min: i64) -> Result<i64, CommandError> 
         })
 }
 
-const OPTIONS: [Opt; 7] = [
+const OPTIONS: [Opt; 8] = [
     Opt {
         name: "--why",
+        value: true,
+    },
+    Opt {
+        name: "--why-you",
         value: true,
     },
     Opt {
@@ -194,6 +205,7 @@ pub(crate) fn parse_submit(args: &[String]) -> Result<Submit, CommandError> {
 
         Ok((!text.is_empty()).then_some(text))
     };
+    let why_you = claim("--why-you")?;
     let (reaches, undo) = (claim("--reaches")?, claim("--undo")?);
     let timeout_seconds = parsed
         .value("--timeout")
@@ -211,6 +223,7 @@ pub(crate) fn parse_submit(args: &[String]) -> Result<Submit, CommandError> {
     Ok(Submit {
         argv: command,
         why,
+        why_you,
         reaches,
         undo,
         cwd: parsed.value("--cwd").map(str::to_owned),
@@ -309,6 +322,27 @@ fn run_if_approved(record: &Record, cwd: &str, facts: &Facts<'_>) -> Option<Repl
 /// The error is a command line the parser refuses or a store that cannot be written.
 pub(crate) fn submit(args: &[String], facts: &Facts<'_>) -> Result<Reply, CommandError> {
     let asked = parse_submit(args)?;
+
+    if asked.why_you.is_some() {
+        return Err(CommandError::Stray("--why-you".to_owned()));
+    }
+
+    file_request(&asked, facts)
+}
+
+/// `for-you`: a command the agent hands to the user. It never runs on a standing approval, and the agent waits
+/// until it is settled.
+pub(crate) fn hand_over(args: &[String], facts: &Facts<'_>) -> Result<Reply, CommandError> {
+    let asked = parse_submit(args)?;
+
+    if asked.why_you.is_none() {
+        return Err(CommandError::WhyYouMissing);
+    }
+
+    file_request(&asked, facts)
+}
+
+fn file_request(asked: &Submit, facts: &Facts<'_>) -> Result<Reply, CommandError> {
     let ctx: &RunCtx<'_> = facts.runner;
     let Some(ws) = facts.ws else {
         return Ok(refused(
@@ -323,11 +357,14 @@ pub(crate) fn submit(args: &[String], facts: &Facts<'_>) -> Result<Reply, Comman
             "overbridge request: {cwd} is not inside workspace {ws}"
         )));
     }
+    let longest = if asked.why_you.is_some() {
+        ctx.timeout_seconds.max(SIGN_IN_SECONDS)
+    } else {
+        ctx.timeout_seconds
+    };
     let timeout_seconds = asked
         .timeout_seconds
-        .map_or(ctx.timeout_seconds, |asked_for| {
-            asked_for.min(ctx.timeout_seconds)
-        });
+        .map_or(longest, |asked_for| asked_for.min(longest));
     let first = asked.argv.first().map_or("", String::as_str);
     let dirs = safe_path((ctx.env)("PATH").as_deref(), ctx.root);
     let verdict = resolve_program(first, &dirs, ctx.real).map_or_else(
@@ -365,6 +402,7 @@ pub(crate) fn submit(args: &[String], facts: &Facts<'_>) -> Result<Reply, Comman
             session: origin.as_ref().and_then(|found| found.session.as_deref()),
             turn: origin.as_ref().map(|found| found.turn.as_str()),
             why: &asked.why,
+            why_you: asked.why_you.as_deref(),
             reaches: asked.reaches.as_deref(),
             undo: asked.undo.as_deref(),
             taint: &taint,
@@ -384,14 +422,15 @@ pub(crate) fn submit(args: &[String], facts: &Facts<'_>) -> Result<Reply, Comman
         return Ok(outcome_reply(&record, (facts.now)()));
     }
 
-    if let Some(ran) = run_if_approved(&record, &cwd, facts) {
+    let patience = if asked.why_you.is_some() {
+        // until it expires unanswered, or the run it got times out
+        (ctx.limits.expiry_ms / 1000).saturating_add(timeout_seconds)
+    } else if let Some(ran) = run_if_approved(&record, &cwd, facts) {
         return Ok(ran);
-    }
-    let waited = wait_for(
-        facts,
-        &record.id,
-        asked.wait_seconds.unwrap_or(DEFAULT_WAIT_SECONDS),
-    );
+    } else {
+        DEFAULT_WAIT_SECONDS
+    };
+    let waited = wait_for(facts, &record.id, asked.wait_seconds.unwrap_or(patience));
 
     Ok(outcome_reply(&waited.unwrap_or(record), (facts.now)()))
 }
@@ -419,6 +458,7 @@ mod tests {
         Submit {
             argv: words("argv"),
             why: parsed["why"].as_str().expect("why").to_owned(),
+            why_you: None,
             reaches: None,
             undo: None,
             cwd: parsed["cwd"].as_str().map(str::to_owned),

@@ -166,7 +166,7 @@ fn again(ws: &str, cx: &Context<'_, Shell>) -> OnAgain {
 
     Rc::new(move |id, _, cx| {
         let _gone = weak.update(cx, |shell, cx| {
-            if let Err(why) = shell.actions.post(&inbox_retry_call(&asked, id)) {
+            if let Err(why) = shell.reach.actions.post(&inbox_retry_call(&asked, id)) {
                 shell.report(why);
             }
             cx.notify();

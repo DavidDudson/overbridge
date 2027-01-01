@@ -9,6 +9,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ob_cli::Env;
 use ob_history::store;
+use ob_prlist::Bots;
 use ob_proc::tree::is_orchestration_tab;
 use ob_refresh::top_port::TopProviders;
 use ob_units::Millis;
@@ -36,6 +37,7 @@ type Record = Map<String, Value>;
 
 /// What a removal prints to and drives.
 pub struct RemoveIo<'io> {
+    pub bots: Bots,
     /// Where the log lines and what the hooks print go.
     pub err: &'io mut dyn Write,
     /// Reads an environment variable.
@@ -269,6 +271,7 @@ fn remove_listed(
 
     if matches!(plan.guard, Guard::Check) {
         refuse_unsaved(
+            io.bots,
             &Site {
                 env,
                 ws,

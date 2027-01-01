@@ -110,7 +110,9 @@ pub(super) fn place(this: &mut Shell, window: &Window, cx: &Context<'_, Shell>) 
     let ws = found.map(|(ws, _)| ws);
     if let Some(ws) = &ws {
         // the pane cap can drop the pane while another screen shows
-        if this.reviews.agent.running() && !this.terminals.has(&session_id(ws, PaneKind::Claude)) {
+        if this.reviews.agent.running()
+            && !this.panes.terminals.has(&session_id(ws, PaneKind::Claude))
+        {
             this.reviews.agent.changed();
         }
         look(this, ws, cx);
@@ -135,7 +137,8 @@ fn on_screen(this: &Shell) -> bool {
 /// The review workspace's own tab draws the same pane.
 fn own_tab_draws(this: &Shell, pane: &FocusHandle, cx: &Context<'_, Shell>) -> bool {
     this.controller.workspaces().focused().is_some_and(|ws| {
-        this.terminals
+        this.panes
+            .terminals
             .focus_handle(&session_id(ws, PaneKind::Claude), cx)
             .as_ref()
             == Some(pane)
@@ -146,7 +149,8 @@ fn own_tab_draws(this: &Shell, pane: &FocusHandle, cx: &Context<'_, Shell>) -> b
 pub(super) fn hand_on_keys(this: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
     let on = on_screen(this);
     let now = this.reviews.agent.shown().filter(|_| on).and_then(|ws| {
-        this.terminals
+        this.panes
+            .terminals
             .focus_handle(&session_id(ws, PaneKind::Claude), cx)
     });
     let held = std::mem::replace(&mut this.reviews.agent.held, now.clone());
@@ -163,7 +167,7 @@ fn look(this: &mut Shell, ws: &str, cx: &Context<'_, Shell>) {
     if !this.reviews.agent.due(ws) {
         return;
     }
-    let check = this.terminals.running_check(ws);
+    let check = this.panes.terminals.running_check(ws);
     let ws = ws.to_owned();
     cx.spawn(async move |this, cx| {
         let running = cx.background_executor().spawn(async move { check() }).await;
@@ -184,10 +188,12 @@ fn found(this: &mut Shell, ws: &str, running: bool, cx: &mut Context<'_, Shell>)
     }
     let id = session_id(ws, PaneKind::Claude);
     if !running {
-        this.terminals.drop_dead(ws);
-    } else if !this.terminals.replace_agent(ws, cx) && (first || !this.terminals.has(&id)) {
+        this.panes.terminals.drop_dead(ws);
+    } else if !this.panes.terminals.replace_agent(ws, cx)
+        && (first || !this.panes.terminals.has(&id))
+    {
         // only picking the review again retries a failed attach
-        this.terminals.ensure(ws, PaneKind::Claude, cx);
+        this.panes.terminals.ensure(ws, PaneKind::Claude, cx);
     }
     cx.notify();
     // a change that landed while this check ran
@@ -203,11 +209,12 @@ pub(super) fn beside(
     cx: &Context<'_, Shell>,
 ) -> AnyElement {
     let Some(ws) = ws else {
-        this.terminals.hide_all();
+        this.panes.terminals.hide_all();
         return main;
     };
     let id = session_id(&ws, PaneKind::Claude);
     let keyboard = this
+        .panes
         .terminals
         .focus_handle(&id, cx)
         .is_some_and(|handle| handle.contains_focused(window, cx));
@@ -244,11 +251,11 @@ pub(super) fn beside(
 
 fn panel_content(this: &mut Shell, ws: &str, id: &str, cx: &Context<'_, Shell>) -> AnyElement {
     if let Some(view) = super::sdk_view::area(this, ws, cx) {
-        this.terminals.hide_all();
+        this.panes.terminals.hide_all();
         return view;
     }
-    if this.terminals.has(id) {
-        return this.terminals.view(id).unwrap_or_else(|why| {
+    if this.panes.terminals.has(id) {
+        return this.panes.terminals.view(id).unwrap_or_else(|why| {
             div()
                 .p(px(f32::from(space::S8)))
                 .text_color(rgb(this.theme.color(Token::StatusFailed).hex()))
@@ -256,9 +263,9 @@ fn panel_content(this: &mut Shell, ws: &str, id: &str, cx: &Context<'_, Shell>) 
                 .into_any_element()
         });
     }
-    this.terminals.hide_all();
+    this.panes.terminals.hide_all();
     if this.reviews.agent.answered() {
-        return agent_start::empty_pane(this, ws, cx);
+        return agent_start::empty_pane(&this.panes.starts, &this.theme, ws, cx);
     }
     div()
         .p(px(f32::from(space::S8)))

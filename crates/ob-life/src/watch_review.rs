@@ -200,6 +200,7 @@ impl ReviewPort for World<'_, '_> {
         Self::build(ctx, open, prompt).map_err(|failure| {
             // a half-opened environment would hold its name and a slot, and no tick would retry it: undo all of it
             let mut io = RemoveIo {
+                bots: ctx.bots,
                 err: &mut *ctx.err,
                 var: ctx.var,
                 obd: ctx.obd.map(|api| -> &dyn crate::SessionApi { api }),

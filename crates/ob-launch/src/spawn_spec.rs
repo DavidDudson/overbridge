@@ -76,6 +76,8 @@ const STREAM_FLAGS: [&str; 10] = [
     "stdio",
 ];
 
+const PREVIEW_FORMAT: &str = "CLAUDE_CODE_QUESTION_PREVIEW_FORMAT";
+
 /// The thread draws a call as one line that leads with why it was made.
 const REASONS: &str = "Give every Bash, REPL and Agent call a `description`: a few plain words on \
 why you make the call, not what the command is.";
@@ -126,6 +128,13 @@ pub fn chat_spec(
     let mut launch = first_launch_in(site, ws, &extra, process_env)
         .map_err(|fault| Failure::say(fault.to_string()))?;
     launch.cmd = guarded(site.var, ws, with_reasons(launch.cmd));
+    // without it an agent over pipes sends no option previews
+    if !process_env.contains_key(PREVIEW_FORMAT) {
+        launch
+            .env
+            .entry(PREVIEW_FORMAT.to_owned())
+            .or_insert_with(|| "markdown".to_owned());
+    }
 
     Ok(launch)
 }

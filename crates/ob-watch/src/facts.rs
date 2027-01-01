@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 use std::fmt;
 
-use ob_prlist::is_rabbit_check;
+use ob_prlist::Bots;
 use serde::de::{MapAccess, Visitor};
 use serde::ser::SerializeMap as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -157,22 +157,22 @@ impl CheckContext {
     }
 }
 
-pub(crate) fn rabbit_failed(contexts: &[CheckContext]) -> bool {
+pub(crate) fn advisory_failed(bots: Bots, contexts: &[CheckContext]) -> bool {
     contexts
         .iter()
         .filter(|check| check.failed())
         .filter_map(|check| check.name.as_ref().or(check.context.as_ref()))
-        .any(|name| is_rabbit_check(name))
+        .any(|name| bots.is_advisory(name))
 }
 
 /// The sorted names of the failed checks in `contexts`: a completed check run that failed, or a commit status in error.
 #[must_use]
-pub fn failing_checks(contexts: &[CheckContext]) -> Vec<String> {
+pub fn failing_checks(bots: Bots, contexts: &[CheckContext]) -> Vec<String> {
     contexts
         .iter()
         .filter(|check| check.failed())
         .filter_map(|check| check.name.as_ref().or(check.context.as_ref()))
-        .filter(|name| !name.is_empty() && !is_rabbit_check(name))
+        .filter(|name| !name.is_empty() && !bots.is_advisory(name))
         .cloned()
         .collect::<BTreeSet<_>>()
         .into_iter()
@@ -183,6 +183,7 @@ pub fn failing_checks(contexts: &[CheckContext]) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testkit_bots::BOTS;
     use pretty_assertions::assert_eq;
 
     fn run(name: &str, status: &str, conclusion: &str) -> CheckContext {
@@ -213,7 +214,10 @@ mod tests {
             status("ci/deploy", "ERROR"),
             status("ci/ok", "SUCCESS"),
         ];
-        assert_eq!(failing_checks(&contexts), ["ci/deploy", "lint", "test"]);
+        assert_eq!(
+            failing_checks(BOTS, &contexts),
+            ["ci/deploy", "lint", "test"]
+        );
     }
 
     #[test]
@@ -221,7 +225,7 @@ mod tests {
         let contexts: Vec<_> = (0..14)
             .map(|index| run(&format!("c{index:02}"), "COMPLETED", "FAILURE"))
             .collect();
-        let names = failing_checks(&contexts);
+        let names = failing_checks(BOTS, &contexts);
         assert_eq!(names.len(), MAX_FAILING);
         assert_eq!(names.last().map(String::as_str), Some("c09"));
     }

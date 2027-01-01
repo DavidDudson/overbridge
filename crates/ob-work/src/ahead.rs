@@ -6,6 +6,7 @@ use std::path::Path;
 
 use ob_cli::Env;
 use ob_cli::natural;
+use ob_proto::state_view::StateError;
 use serde_json::{Map, Value, json};
 
 use crate::git::AheadGit;
@@ -147,35 +148,29 @@ fn row(
 
 /// The rows, and a line for each worktree that was skipped. Err when the workspace state cannot be read.
 fn rows(env: &Env, git: &dyn AheadGit) -> Result<(Vec<Row>, Vec<String>), String> {
-    let unreadable = || "cannot read the workspace state".to_owned();
-    let text =
-        std::fs::read_to_string(env.meta().join("state.json")).map_err(|_gone| unreadable())?;
-    let state: Value = serde_json::from_str(&text).map_err(|_bad| unreadable())?;
-    let workspaces = state
-        .get("workspaces")
-        .and_then(Value::as_object)
-        .ok_or_else(unreadable)?;
-    let mut names: Vec<&String> = workspaces.keys().collect();
+    let damaged = |why: StateError| why.to_string();
+    let state = crate::state::load(&env.meta())
+        .map_err(damaged)?
+        .ok_or_else(|| "cannot read the workspace state".to_owned())?;
+    let mut records = crate::state::records(&state).map_err(damaged)?;
 
-    names.sort_by(|left, right| natural::compare(left, right));
+    records.sort_by(|left, right| natural::compare(left.name(), right.name()));
     let (mut out, mut skipped) = (Vec::new(), Vec::new());
 
-    for ws in names {
-        let Some(entry) = workspaces.get(ws).and_then(Value::as_object) else {
-            continue;
-        };
-
-        if entry.get("iceboxed").is_some_and(|value| !value.is_null()) {
+    for record in records {
+        if record
+            .fields()
+            .get("iceboxed")
+            .is_some_and(|value| !value.is_null())
+        {
             continue;
         }
-        let Some(repos) = entry.get("repos").and_then(Value::as_object) else {
-            continue;
-        };
+        let ws = record.name();
 
-        for (repo, claim) in repos {
-            let pr = claim.get("pr").and_then(Value::as_u64);
+        for claim in record.claims().map_err(damaged)? {
+            let repo = claim.repo();
 
-            match row(env, git, ws, repo, pr) {
+            match row(env, git, ws, repo, claim.pr().map_err(damaged)?) {
                 Ok(Some(found)) => out.push(found),
                 Ok(None) => {}
                 Err(Unreadable(why)) => skipped.push(format!("ahead: skipped {ws}/{repo}: {why}")),
@@ -386,7 +381,7 @@ mod tests {
 
         assert_eq!(
             render(&env, &fake("3"), false).err().as_deref(),
-            Some("cannot read the workspace state")
+            Some("state.json: expected ident at line 1 column 2")
         );
     }
 

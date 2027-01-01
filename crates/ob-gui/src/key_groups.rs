@@ -206,6 +206,8 @@ const REQUESTS: &[Row] = &[
     row(&["d"], "Deny"),
     row(&["N"], "Deny with a note; enter sends it"),
     row(&["e"], "Edit an asked command; enter keeps it"),
+    row(&["o"], "Open a handed command's sign-in page"),
+    row(&["s"], "Stop a handed command"),
     row(&["y"], "Confirm"),
     row(&["escape"], "Cancel"),
     CLOSE,
@@ -351,6 +353,10 @@ const ARTIFACTS: &[Row] = &[
     row(&["c"], "Click a paragraph to comment on it"),
     row(&["ctrl-enter"], "Send the comments to the agent"),
     row(
+        &["y"],
+        "Approve the waiting plan, after sending your comments",
+    ),
+    row(
         &["escape"],
         "Drop the comment, stop picking, or show the agent",
     ),
@@ -385,7 +391,7 @@ const COMPOSER: &[Row] = &[
     row(&["escape"], "Clear"),
 ];
 
-const FINISHED: &[Row] = &[DOWN, UP, CLOSE];
+const FINISHED: &[Row] = &[DOWN, UP, row(&["d"], "Open the whole diff"), CLOSE];
 const ARMADA: &[Row] = &[DOWN, UP, row(&["s"], "Show the summary or the work"), CLOSE];
 const REPOS: &[Row] = &[CLOSE];
 const AUDIT: &[Row] = &[CLOSE];
@@ -494,7 +500,7 @@ fn window(leader: Option<&str>) -> Group {
     rows.push(binding(
         ANSWER,
         "1-9".to_owned(),
-        "Answer the orchestrator's question",
+        "Answer a question in the thread",
     ));
     if let Some(leader) = leader {
         rows.push(binding(
@@ -749,7 +755,9 @@ mod tests {
             comments.key(&id, &typed, Some(name).filter(|name| name.len() == 1));
         }
 
-        comments.key(&id, key, None) != Pressed::Ignored || Mode::of_key(key).is_some()
+        comments.key(&id, key, None) != Pressed::Ignored
+            || Mode::of_key(key).is_some()
+            || crate::artifact_comments::approves(key)
     }
 
     fn held_takes(key: &Key) -> bool {

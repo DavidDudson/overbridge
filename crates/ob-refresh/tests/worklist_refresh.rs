@@ -18,6 +18,11 @@ mod parity {
         ob_provider_github_issues_run::WORK,
         ob_provider_jira_run::WORK,
     ];
+    /// The bots the binaries link.
+    const BOTS: ob_prlist::Bots = ob_prlist::Bots(&[
+        ob_provider_copilot_run::BOT,
+        ob_provider_coderabbit_run::BOT,
+    ]);
 
     fn fixture() -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/refresh")
@@ -128,6 +133,7 @@ mod parity {
             env,
             &Committed,
             &Ports {
+                bots: BOTS,
                 runner: &Scripts,
                 vars: &|key| {
                     vars.iter()
@@ -205,6 +211,7 @@ mod parity {
             &env,
             &Committed,
             &Ports {
+                bots: BOTS,
                 runner: &Scripts,
                 vars: &|key| (key == "GH_CONFIG_DIR").then(|| config.to_str().unwrap().to_owned()),
                 now: &|| 1_800_000_000_000,
@@ -239,6 +246,7 @@ mod parity {
             &env,
             &Committed,
             &Ports {
+                bots: BOTS,
                 runner: &Unused,
                 vars: &|_| None,
                 now: &|| 1_800_000_000_000,

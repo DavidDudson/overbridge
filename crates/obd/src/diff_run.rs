@@ -3,6 +3,7 @@
 //! The diff host and the hunk patch are in `ob-worktree`, the pure hunk index in `ob_proto::gui`. A hunk is applied by the `diff-patch` action, a command the
 //! daemon runs; this module reads.
 
+use ob_proto::state_view::{Claim, Record, Workspaces};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -24,6 +25,7 @@ use crate::daemon::reply;
 use crate::diff_cache::{NotesCache, Source};
 use crate::diff_items::add_items;
 use crate::diff_notes::notes_of;
+use crate::diff_verdicts::{judge, key_notes};
 use crate::handler::Reply;
 use crate::prlist_store::PrListStore;
 use crate::upstream::{Body, full};
@@ -147,16 +149,20 @@ impl DiffHandle {
             };
             repo.notes = self.notes.notes(source, || analysed(source));
         }
+        judge(&crate::files::meta_dir(root), ws, view);
     }
 }
 
 /// The notes of a repo's diff, and whether git answered for every part of them.
 fn analysed(source: Source<'_>) -> (Option<DiffNotes>, bool) {
-    let mut notes = notes_of(source.diff, source.settings.clone());
+    let mut notes = notes_of(source.diff, source.settings);
     let git = SystemGit::new(GIT_LIMIT);
     let whole = notes
         .as_mut()
-        .is_none_or(|notes| add_items(source.dir, source.diff, notes, &git));
+        .is_none_or(|notes| add_items((source.dir, source.diff, source.settings), notes, &git));
+    if let Some(notes) = notes.as_mut() {
+        key_notes(source.diff, notes);
+    }
     (notes, whole)
 }
 
@@ -208,13 +214,13 @@ fn edits_in(text: &str, ws_dir: &Path) -> Option<Edits> {
 }
 
 fn risk_marks(root: &Path, ws: &str, edited: &Edited<'_>) -> Vec<Risk> {
-    let Ok(text) = std::fs::read_to_string(crate::files::meta_dir(root).join("state.json")) else {
+    let Some(state) = crate::state_read::reported(&crate::files::meta_dir(root)) else {
         return Vec::new();
     };
-    let Ok(state) = serde_json::from_str::<Value>(&text) else {
-        return Vec::new();
-    };
-    let Some(record) = state.get("workspaces").and_then(|all| all.get(ws)) else {
+    let Ok(Some(record)) = Workspaces::of(&state)
+        .and_then(|all| all.record(ws))
+        .inspect_err(|error| crate::state_read::report(error))
+    else {
         return Vec::new();
     };
     current_risks(
@@ -225,11 +231,11 @@ fn risk_marks(root: &Path, ws: &str, edited: &Edited<'_>) -> Vec<Risk> {
 }
 
 fn current_risks(
-    record: &Value,
+    record: Record<'_>,
     head_of: &dyn Fn(&str) -> Option<String>,
     edited: &dyn Fn(&str, &str) -> bool,
 ) -> Vec<Risk> {
-    let Some(mark) = record.get("localReview") else {
+    let Some(mark) = record.fields().get("localReview") else {
         return Vec::new();
     };
     let Some(risks) = mark
@@ -239,11 +245,12 @@ fn current_risks(
         return Vec::new();
     };
     let stale = |repo: &str| {
+        // a claim that cannot be read counts as shipped: its marks are not known to hold
         let shipped = record
-            .get("repos")
-            .and_then(|repos| repos.get(repo))
-            .and_then(|claim| claim.get("pr"))
-            .is_some_and(|pr| !pr.is_null());
+            .claim(repo)
+            .and_then(|claim| claim.map(Claim::pr).transpose())
+            .inspect_err(|error| crate::state_read::report(error))
+            .map_or(true, |pr| pr.flatten().is_some());
         let marked = mark
             .get("heads")
             .and_then(|heads| heads.get(repo))
@@ -533,7 +540,7 @@ mod tests {
         });
 
         let found = current_risks(
-            &record,
+            Record::of("w", &record).expect("record"),
             &|repo| Some(if repo == "moved" { "bbb\n" } else { "aaa\n" }.to_owned()),
             &|_, file| file == "edited.rs",
         );

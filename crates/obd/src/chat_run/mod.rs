@@ -16,11 +16,16 @@ use tokio::io::{AsyncBufReadExt as _, AsyncWriteExt as _, BufReader, Lines};
 use tokio::process::{Child, ChildStdin, ChildStdout, Command};
 use tokio::sync::{Notify, mpsc, watch};
 use tokio::task::{JoinError, JoinSet};
+use tokio::time::MissedTickBehavior;
 
 use crate::chat_prompts::{Rest, mark};
+use crate::chat_tail::{output_file, tail};
 
 /// The most events a session holds; older ones are dropped.
 const HELD: usize = 20_000;
+
+/// How often a running command's output is looked at.
+const TAIL_EVERY: Duration = Duration::from_secs(1);
 
 /// The most lines that wait for an agent that is not reading.
 const QUEUED: usize = 256;
@@ -62,20 +67,25 @@ pub struct Events {
     pub running: bool,
     /// The cursor to read from next.
     pub next: usize,
+    /// The messages that wait for the turn to end.
+    pub queued: Vec<String>,
+    pub turning: bool,
     pub events: Vec<ChatEvent>,
+    /// The last lines of each running command, by its call.
+    pub tails: BTreeMap<String, String>,
 }
 
 /// What keeps a session from being left now.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Held {
     Turn,
+    /// A stop left messages queued, which leaving would drop.
+    Queued,
     Prompt,
 }
 
 #[derive(Default)]
 struct Log {
-    /// A message was sent or heard and its turn has not ended.
-    turning: bool,
     stream: LiveStream,
     events: Vec<ChatEvent>,
     /// The cursor of the first held event.
@@ -92,22 +102,6 @@ impl Log {
     fn push(&mut self, events: Vec<ChatEvent>) {
         for closed in events.iter().filter_map(closed) {
             self.kept.retain(|kept| request(kept) != Some(closed));
-        }
-        for event in &events {
-            match event {
-                ChatEvent::User { .. }
-                | ChatEvent::Assistant { .. }
-                | ChatEvent::Thinking { .. }
-                | ChatEvent::ToolStart { .. } => self.turning = true,
-                ChatEvent::TurnEnd { .. } => self.turning = false,
-                ChatEvent::ToolEnd { .. }
-                | ChatEvent::Detail { .. }
-                | ChatEvent::Session { .. }
-                | ChatEvent::PermissionRequest { .. }
-                | ChatEvent::Question { .. }
-                | ChatEvent::RequestClosed { .. }
-                | ChatEvent::Error { .. } => {}
-            }
         }
         self.events.extend(events);
         let over = self.events.len().saturating_sub(HELD);
@@ -136,6 +130,9 @@ fn keep(kept: &mut Vec<ChatEvent>, event: ChatEvent) {
     let session = matches!(event, ChatEvent::Session { .. });
     if session {
         kept.retain(|kept| !matches!(kept, ChatEvent::Session { .. }));
+    }
+    if let Some(done) = closed(&event) {
+        kept.retain(|kept| request(kept) != Some(done));
     }
     if session || request(&event).is_some() {
         kept.push(event);
@@ -208,6 +205,10 @@ impl Told {
 
 struct Session {
     cwd: PathBuf,
+    /// The agent's temporary folder, where its commands' output goes.
+    tmp: Option<PathBuf>,
+    /// The last lines of each running command, by its call, as last read.
+    tails: Mutex<BTreeMap<String, String>>,
     log: Mutex<Log>,
     /// Lines for the agent's stdin; `None` once it is asked to stop.
     input: Mutex<Option<mpsc::Sender<String>>>,
@@ -216,10 +217,51 @@ struct Session {
 }
 
 impl Session {
-    fn say(&self, line: String) -> bool {
-        lock(&self.input)
-            .as_ref()
-            .is_some_and(|input| input.try_send(line).is_ok())
+    /// The output file of each running command, by its call.
+    fn outputs(&self) -> Vec<(String, PathBuf)> {
+        let Some(tmp) = self.tmp.as_deref() else {
+            return Vec::new();
+        };
+        // copied out so no file is looked for under the lock
+        let (id, commands) = {
+            let log = lock(&self.log);
+            let Some(id) = log.stream.session_id() else {
+                return Vec::new();
+            };
+            let commands: Vec<(String, String)> = log
+                .stream
+                .commands()
+                .map(|(call, task)| (call.to_owned(), task.to_owned()))
+                .collect();
+            let id = id.to_owned();
+            drop(log);
+            (id, commands)
+        };
+        let uid = rustix::process::getuid().as_raw();
+
+        commands
+            .into_iter()
+            .filter_map(|(call, task)| Some((call, output_file(tmp, uid, &id, &task)?)))
+            .collect()
+    }
+
+    /// The size of each running command's output and its last lines. Reads files.
+    fn look(&self) -> (Vec<(String, u64)>, BTreeMap<String, String>) {
+        let outputs = self.outputs();
+        let sizes = outputs
+            .iter()
+            .filter_map(|(call, path)| Some((call.clone(), path.metadata().ok()?.len())))
+            .collect();
+        let tails = outputs
+            .into_iter()
+            .filter_map(|(call, path)| Some((call, tail(&path)?)))
+            .collect();
+
+        (sizes, tails)
+    }
+
+    fn has_commands(&self) -> bool {
+        lock(&self.log).stream.commands().next().is_some()
     }
 
     fn running(&self) -> bool {
@@ -479,10 +521,16 @@ impl ChatHandle {
             let from = invocation.clone();
             // a resumed agent does not say again what was said before
             log.push(tokio::task::spawn_blocking(move || history(&from)).await?);
-            log.turning = false;
         }
+        let tmp = invocation
+            .env
+            .get("CLAUDE_CODE_TMPDIR")
+            .map(PathBuf::from)
+            .or_else(|| self.meta.as_ref().map(|meta| meta.join("tmp").join(ws)));
         let session = Arc::new(Session {
             cwd: invocation.cwd.clone(),
+            tmp,
+            tails: Mutex::default(),
             log: Mutex::new(log),
             input: Mutex::new(Some(input)),
             group,
@@ -504,19 +552,31 @@ impl ChatHandle {
         let input = lock(&session.input)
             .clone()
             .ok_or(CommandError::NoSession)?;
-        // held first, so a refused write leaves the request waiting
-        let room = input.try_reserve().map_err(|error| match error {
-            mpsc::error::TrySendError::Full(()) => CommandError::Stuck,
-            mpsc::error::TrySendError::Closed(()) => CommandError::NoSession,
-        })?;
-        let sends = matches!(command, ChatCommand::Send { .. });
         let mut log = lock(&session.log);
+        // held first, so a refused write leaves the request waiting
+        let room = log
+            .stream
+            .writes(&command)
+            .then(|| input.try_reserve())
+            .transpose()
+            .map_err(|error| match error {
+                mpsc::error::TrySendError::Full(()) => CommandError::Stuck,
+                mpsc::error::TrySendError::Closed(()) => CommandError::NoSession,
+            })?;
         let (line, events) = log.stream.command(command)?;
-        room.send(line);
-        log.turning |= sends;
+        if let Some(room) = room
+            && !line.is_empty()
+        {
+            room.send(line);
+        }
         log.push(events.clone());
         drop(log);
-        self.told(ws).said(&session, &events, Rest::Busy);
+        // the queue may have changed with nothing said
+        if events.is_empty() {
+            (self.publish)(&key(ws));
+        } else {
+            self.told(ws).said(&session, &events, Rest::Busy);
+        }
 
         Ok(())
     }
@@ -525,12 +585,19 @@ impl ChatHandle {
     #[must_use]
     pub fn events(&self, ws: &str, from: usize) -> Option<Events> {
         let session = self.session(ws)?;
+        let running = session.running();
+        let mut tails = lock(&session.tails).clone();
         let log = lock(&session.log);
+        // a command that ended since the last read has no tail
+        tails.retain(|call, _| running && log.stream.commands().any(|(id, _)| id == call));
 
         Some(Events {
-            running: session.running(),
+            running,
             next: log.next(),
+            queued: log.stream.queued().map(str::to_owned).collect(),
+            turning: session.running() && log.stream.turning(),
             events: log.since(from),
+            tails,
         })
     }
 
@@ -543,7 +610,11 @@ impl ChatHandle {
             return Some(Held::Prompt);
         }
 
-        log.turning.then_some(Held::Turn)
+        if log.stream.turning() {
+            return Some(Held::Turn);
+        }
+
+        log.stream.queued().next().map(|_| Held::Queued)
     }
 
     /// Ends `ws`'s agent, a starting one too; `false` when none ran.
@@ -670,6 +741,33 @@ async fn write(mut stdin: ChildStdin, mut queue: mpsc::Receiver<String>) {
     }
 }
 
+/// Logs what one line of the agent's output says and tells the views.
+fn hear(session: &Session, told: &Told, line: &str) {
+    let input = lock(&session.input).clone();
+    // reserved before hearing, so nothing leaves the queue with no room for it
+    let room = input.as_ref().and_then(|input| input.try_reserve().ok());
+    let mut log = lock(&session.log);
+    log.stream.reading(room.is_some());
+    let commands = log.stream.commands().count();
+    let mut heard = log.stream.hear(line);
+    let ended = log.stream.commands().count() < commands;
+    // said under the lock, so no interrupt gets in ahead of what was queued
+    match (heard.reply, room) {
+        (Some(reply), Some(room)) => room.send(reply),
+        (Some(_), None) => heard.events.push(ChatEvent::Error {
+            text: "the agent is not reading; a reply was not sent".to_owned(),
+        }),
+        (None, _) => {}
+    }
+    log.push(heard.events.clone());
+    drop(log);
+    told.said(session, &heard.events, Rest::Busy);
+    // an ended command logs nothing, yet its tail must leave the view
+    if ended && heard.events.is_empty() {
+        (told.publish)(&key(&told.ws));
+    }
+}
+
 async fn read(
     session: Arc<Session>,
     mut lines: Lines<BufReader<ChildStdout>>,
@@ -678,15 +776,31 @@ async fn read(
 ) {
     let ending = Ending(session);
     let session = &ending.0;
-    while let Ok(Some(line)) = lines.next_line().await {
-        let mut log = lock(&session.log);
-        let heard = log.stream.hear(&line);
-        log.push(heard.events.clone());
-        drop(log);
-        if let Some(reply) = heard.reply {
-            session.say(reply);
+    // ticks only while a command runs
+    let mut tick = tokio::time::interval(TAIL_EVERY);
+    tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
+    let mut sizes = Vec::new();
+    loop {
+        tokio::select! {
+            line = lines.next_line() => {
+                let Ok(Some(line)) = line else { break };
+                hear(session, &told, &line);
+            }
+            _ = tick.tick(), if session.has_commands() => {
+                let looked = Arc::clone(session);
+                let looked = tokio::task::spawn_blocking(move || {
+                    crate::meter::tally("chat-tail", || looked.look())
+                });
+                let Ok((now, tails)) = looked.await else {
+                    continue;
+                };
+                *lock(&session.tails) = tails;
+                if now != sizes {
+                    sizes = now;
+                    (told.publish)(&key(&told.ws));
+                }
+            }
         }
-        told.said(session, &heard.events, Rest::Busy);
     }
     let status = child.wait().await;
     let asked = lock(&session.input).take().is_none();

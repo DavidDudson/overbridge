@@ -43,6 +43,8 @@ mod review_rows;
 mod reviewers;
 mod rows;
 mod status;
+#[cfg(test)]
+mod testkit_bots;
 
 #[cfg(test)]
 mod testkit;

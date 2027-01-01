@@ -94,12 +94,23 @@ fn claims_are_read_from_the_state_of_every_workspace() {
     };
 
     assert_eq!(
-        real.claims(),
+        real.claims().unwrap(),
         [Claim {
             ws: "ws-a".to_owned(),
             repo: "app".to_owned(),
             branch: "feat/1-x".to_owned(),
         }]
+    );
+
+    std::fs::write(
+        env.meta().join("state.json"),
+        r#"{"workspaces":{"ws-a":{"repos":{"app":null}}}}"#,
+    )
+    .unwrap();
+
+    assert_eq!(
+        real.claims().map_err(|fault| fault.to_string()),
+        Err("state.json: workspaces.ws-a.repos.app is null, not a mapping".to_owned())
     );
 }
 

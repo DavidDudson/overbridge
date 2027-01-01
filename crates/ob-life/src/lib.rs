@@ -5,6 +5,7 @@
 
 #![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]
 
+use ob_prlist::Bots;
 use ob_provider::Registry;
 use ob_refresh::top_port::TopProviders;
 use std::io::Write;
@@ -63,6 +64,7 @@ mod pr_record;
 mod progress_facts;
 mod relaunch;
 mod release;
+mod restart;
 mod review_approve;
 mod review_dismiss;
 mod rm;
@@ -94,6 +96,8 @@ mod start_branch;
 mod start_many;
 mod state;
 mod tab;
+#[cfg(test)]
+mod testkit_bots;
 mod thaw;
 mod top_sweep;
 mod up;
@@ -137,6 +141,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["go"],
     &["tab"],
     &["thaw"],
+    &["restart"],
     &["next"],
     &["icebox"],
     &["pause"],
@@ -181,6 +186,7 @@ pub struct Io<'io> {
     pub items: ob_work::ItemProviders,
     /// The linked trackers' top item reads.
     pub tops: TopProviders,
+    pub bots: Bots,
 }
 
 impl std::fmt::Debug for Io<'_> {
@@ -193,6 +199,7 @@ impl std::fmt::Debug for Io<'_> {
 
 /// What every command needs besides its arguments: where it runs, when, where it prints.
 pub(crate) struct Ctx<'ctx> {
+    pub(crate) bots: Bots,
     pub(crate) env: &'ctx Env,
     pub(crate) now_ms: u64,
     pub(crate) out: &'ctx mut dyn Write,
@@ -232,6 +239,7 @@ pub(crate) fn journal(ctx: &Ctx<'_>) -> ob_automation::Log {
 /// The context a command runs in over `env` and `io`.
 pub(crate) fn ctx_of<'ctx>(env: &'ctx Env, io: &'ctx mut Io<'_>) -> Ctx<'ctx> {
     Ctx {
+        bots: io.bots,
         env,
         now_ms: io.now_ms,
         out: &mut *io.out,
@@ -334,6 +342,7 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
         ["go", rest @ ..] => go::run(&mut ctx, rest),
         ["tab", rest @ ..] => tab::run(&mut ctx, rest),
         ["thaw", rest @ ..] => thaw::run(&mut ctx, rest),
+        ["restart", rest @ ..] => restart::run(&mut ctx, rest),
         ["next", ..] => next::run(&mut ctx),
         ["icebox", rest @ ..] => icebox::run(&mut ctx, rest),
         ["pause", rest @ ..] => icebox::pause(&mut ctx, rest),

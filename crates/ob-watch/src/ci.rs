@@ -3,11 +3,13 @@
 use std::collections::BTreeMap;
 
 use ob_gh::CiRuns;
+use ob_prlist::Bots;
 
 use crate::mainred::MainRead;
 
 /// Reads the default branches; see [`CiProvider::main_status`].
 pub type MainStatuses = fn(
+    bots: Bots,
     slugs: &[String],
     graphql: &mut dyn FnMut(&str) -> String,
 ) -> Option<BTreeMap<String, MainRead>>;

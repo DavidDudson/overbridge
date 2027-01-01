@@ -1,6 +1,5 @@
 //! The per-workspace files the agent hook keeps under `<meta>/agent`.
 
-use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::extra::Extra;
@@ -20,9 +19,10 @@ open_enum! {
 }
 
 /// `agent/<ws>.json`: the agent's state, as the hook last wrote it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
-#[schemars(rename = "AgentFile")]
+#[cfg_attr(feature = "schema", schemars(rename = "AgentFile"))]
 pub struct File {
     pub state: AgentState,
     /// Epoch ms of the write; the reader judges staleness by it.
@@ -51,7 +51,8 @@ pub struct File {
 }
 
 /// `agent/<ws>.turn.json`: the last turn's receipt, kept so the sidebar never scans history.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct TurnSummary {
     #[serde(default, skip_serializing_if = "Option::is_none")]

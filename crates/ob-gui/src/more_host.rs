@@ -151,16 +151,33 @@ pub(super) fn picker_press(
             this.focus_overlay(window, cx);
             ask_orchestrator_restart(this, call, window, cx);
         }
-        Some(call) => send_model(this, &call),
-        None => {}
+        Some(call) if send_model(this, &call) && this.sdk.running(&ws) => {
+            tell_session(this, &ws, &call, cx);
+        }
+        Some(_) | None => {}
     }
     cx.notify();
 }
 
-fn send_model(this: &mut Shell, call: &ActionCall) {
-    if let Err(message) = this.actions.post(call) {
-        this.report(message);
+/// Whether obd took the choice.
+fn send_model(this: &mut Shell, call: &ActionCall) -> bool {
+    match this.reach.actions.post(call) {
+        Ok(()) => true,
+        Err(message) => {
+            this.report(message);
+            false
+        }
     }
+}
+
+/// The running session takes the choice too, from its next turn, and keeps the conversation.
+fn tell_session(this: &mut Shell, ws: &str, call: &ActionCall, cx: &mut Context<'_, Shell>) {
+    let Some(settings) = this.settings_of(ws) else {
+        return;
+    };
+    let (model, effort) = agent_picker::changes(settings, call);
+    let body = serde_json::json!({"type": "set-model", "model": model, "effort": effort});
+    super::sdk_view::tell(this, ws, &body, cx);
 }
 
 fn ask_orchestrator_restart(
@@ -295,7 +312,7 @@ pub(super) fn more_rows(this: &Shell, ws: &str) -> Vec<MoreRow> {
 }
 
 pub(super) fn read_menu(this: &Shell, ws: &str, cx: &Context<'_, Shell>) {
-    let Some(daemon) = this.daemon.clone() else {
+    let Some(daemon) = this.reach.daemon.clone() else {
         return;
     };
     let ws = ws.to_owned();
@@ -402,7 +419,7 @@ pub(super) fn more_action(
         More::AddRepo => act_dialogs::add_repo(this, ws, window, cx),
         More::Ready => match pr_merge::draft_call(&header_host::header(this)) {
             Ok(call) => {
-                if let Err(message) = this.actions.post(&call) {
+                if let Err(message) = this.reach.actions.post(&call) {
                     this.report(message);
                 }
             }
@@ -434,7 +451,7 @@ pub(super) fn more_action(
 fn clean_up_press(this: &mut Shell, ws: &str, window: &Window, cx: &mut Context<'_, Shell>) {
     if more_menu::armed(this.more.cleanup_armed.as_ref(), ws, Instant::now()) {
         this.more.cleanup_armed = None;
-        if let Err(message) = this.actions.post(&cleanup_call(ws)) {
+        if let Err(message) = this.reach.actions.post(&cleanup_call(ws)) {
             this.report(message);
         }
         return;

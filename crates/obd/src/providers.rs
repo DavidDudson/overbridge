@@ -1,5 +1,7 @@
 //! The providers `obd` links, in the order output follows.
 
+use ob_lang::Languages as DiffLanguages;
+use ob_prlist::Bots;
 use ob_provider::Registry;
 use ob_refresh::worklist_port::WorkListProviders;
 use ob_syntax::Languages;
@@ -18,6 +20,20 @@ pub const PROVIDERS: Registry = Registry::new(&[
     ob_provider_copilot::PROVIDER,
     ob_provider_coderabbit::PROVIDER,
     ob_provider_git_hooks::PROVIDER,
+])
+.with_diff(DIFF);
+
+/// How each language's diff is read.
+pub const DIFF: DiffLanguages = DiffLanguages::new(&[
+    ob_provider_rust::DIFF,
+    ob_provider_typescript::DIFF,
+    ob_provider_languages::DIFF,
+]);
+
+/// The review bots, in the order rows and counts list them.
+pub const BOTS: Bots = Bots(&[
+    ob_provider_copilot_run::BOT,
+    ob_provider_coderabbit_run::BOT,
 ]);
 
 pub const CI: CiProvider = ob_provider_github_actions_run::CI;
@@ -38,6 +54,13 @@ pub const LANGUAGES: Languages = Languages::new(&[
     ob_provider_typescript_syntax::TYPESCRIPT,
     ob_provider_typescript_syntax::TSX,
 ]);
+
+/// The extensions the window colours, one list per provider, without linking its grammars.
+pub const COLOURED: &[&[&[&str]]] = &[
+    ob_provider_rust::COLOURED,
+    ob_provider_typescript::COLOURED,
+    ob_provider_languages::COLOURED,
+];
 
 #[cfg(test)]
 mod tests {

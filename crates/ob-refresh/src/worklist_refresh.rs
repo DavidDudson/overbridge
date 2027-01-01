@@ -6,6 +6,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
 use ob_config::{ConfigError, RootLayers, load_root_layers, parse_yaml, resolve_config};
+use ob_prlist::Bots;
 use ob_proto::gui::LevelMapping;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -1022,9 +1023,15 @@ fn now_ms() -> i64 {
 }
 
 #[must_use]
-pub fn read_now(env: &Env, git: &dyn Git, providers: WorkListProviders) -> Option<Value> {
+pub fn read_now(
+    env: &Env,
+    bots: Bots,
+    git: &dyn Git,
+    providers: WorkListProviders,
+) -> Option<Value> {
     let values = Values::new(&env.meta());
     let ctx = Ctx {
+        bots,
         runner: &CommandRunner,
         values: &values,
         vars: &|key| std::env::var(key).ok(),
@@ -1036,6 +1043,7 @@ pub fn read_now(env: &Env, git: &dyn Git, providers: WorkListProviders) -> Optio
 }
 
 pub struct Ports<'a> {
+    pub bots: Bots,
     pub runner: &'a dyn Runner,
     pub vars: &'a dyn Fn(&str) -> Option<String>,
     pub now: &'a dyn Fn() -> i64,
@@ -1057,6 +1065,7 @@ impl std::fmt::Debug for Ports<'_> {
 /// The line to log comes back with the exit instead of through a callback.
 pub fn run_with(env: &Env, git: &dyn Git, ports: &Ports<'_>) -> (Exit, Option<String>) {
     let Ports {
+        bots,
         runner,
         vars,
         now,
@@ -1071,6 +1080,7 @@ pub fn run_with(env: &Env, git: &dyn Git, ports: &Ports<'_>) -> (Exit, Option<St
     }
     let values = Values::new(&env.meta()).forced(forced);
     let ctx = Ctx {
+        bots,
         runner,
         values: &values,
         vars,
@@ -1120,6 +1130,7 @@ pub fn run(
         }
     }
     let ports = Ports {
+        bots: server.bots,
         runner: &CommandRunner,
         vars: &|key_k| std::env::var(key_k).ok(),
         now: &now_ms,

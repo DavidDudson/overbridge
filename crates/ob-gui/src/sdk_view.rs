@@ -6,19 +6,27 @@ use std::time::Duration;
 
 use gpui::{
     AnyElement, Context, InteractiveElement as _, IntoElement as _, ParentElement as _,
-    Styled as _, div, px, rgb,
+    Styled as _, Task, Window, div, px, rgb,
 };
-use ob_gui_api::Token;
 use ob_gui_api::control_ids::{SDK_VIEW_START, SDK_VIEW_TOGGLE};
 use ob_gui_api::metrics::space;
+use ob_gui_api::{Key, KeyOutcome};
+use ob_gui_api::{Pane as _, Token};
+use ob_gui_chat::PromptPane;
 use ob_gui_views::{FetchError, ViewKey};
 use serde::Deserialize;
 
-use super::{PAD, Shell, agent_start};
+use super::{PAD, Shell, agent_start_glue};
+
+#[path = "sdk_composer.rs"]
+mod composer;
 use crate::controls::button::{Button, Variant};
 use crate::daemon::Daemon;
 use crate::orchestrator_thread::OrchestratorThread;
 use crate::terminals::Terminals;
+
+#[path = "sdk_ask.rs"]
+mod ask_view;
 
 /// Taking over waits for the terminal agent to leave and for `claude` to start.
 const LIMIT: Duration = Duration::from_secs(90);
@@ -35,24 +43,68 @@ enum Session {
 #[derive(Deserialize)]
 struct Read {
     state: Session,
+    #[serde(default)]
+    queued: Vec<String>,
+    #[serde(default)]
+    turning: bool,
+    #[serde(default)]
+    events: Vec<Said>,
+}
+
+/// The one thing the message box reads from the events: the mode a session says.
+#[derive(Deserialize)]
+struct Said {
+    #[serde(rename = "type")]
+    kind: String,
+    #[serde(default)]
+    mode: Option<String>,
 }
 
 #[derive(Default)]
 struct Pane {
     thread: OrchestratorThread,
     session: Session,
+    ask: PromptPane,
+    /// Per waiting request, so a refused answer finds its words again.
+    fields: BTreeMap<String, ask_view::Fields>,
+    queued: Vec<String>,
+    turning: bool,
+    mode: Option<String>,
+    errors: usize,
+    refused: usize,
+    inputs: Option<composer::Inputs>,
 }
 
 impl Pane {
     fn apply(&mut self, body: Result<String, String>) -> bool {
-        let session = body
+        let read = body
             .as_deref()
             .ok()
-            .and_then(|body| serde_json::from_str::<Read>(body).ok())
-            .map_or(self.session, |read| read.state);
-        let moved = std::mem::replace(&mut self.session, session) != session;
+            .and_then(|body| serde_json::from_str::<Read>(body).ok());
+        let moved = read.is_some_and(|read| {
+            self.errors = read
+                .events
+                .iter()
+                .filter(|said| said.kind == "error")
+                .count();
+            let mode = read
+                .events
+                .into_iter()
+                .rfind(|said| said.kind == "session")
+                .and_then(|said| said.mode);
+            self.queued = read.queued;
+            self.turning = read.turning;
+            self.mode = mode;
+            std::mem::replace(&mut self.session, read.state) != read.state
+        });
 
-        self.thread.apply(body) || moved
+        let drawn = self.thread.apply(body);
+        let asked = self.ask.sync(self.thread.waiting());
+        let waiting = self.thread.waiting();
+        self.fields
+            .retain(|id, _| waiting.iter().any(|pending| pending.id == *id));
+
+        drawn || asked || moved
     }
 }
 
@@ -63,9 +115,33 @@ pub(super) struct SdkViews {
     chosen: BTreeSet<String>,
     panes: BTreeMap<String, Pane>,
     switching: BTreeSet<String>,
+    turns: Turns,
+    /// Whose questions this frame draws; only they take number keys.
+    drawn: Option<String>,
 }
 
 impl SdkViews {
+    #[cfg(test)]
+    pub(super) fn picked(&self, ws: &str, question: usize, option: usize) -> bool {
+        self.panes
+            .get(ws)
+            .and_then(|pane| pane.ask.form())
+            .is_some_and(|form| form.picked(question, option))
+    }
+
+    #[cfg(test)]
+    pub(super) fn write(&mut self, ws: &str, question: usize, text: &str) {
+        if let Some(pane) = self.panes.get_mut(ws) {
+            pane.ask.write(question, text);
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn own_field(&self, ws: &str, question: usize, cx: &gpui::App) -> Option<String> {
+        let pane = self.panes.get(ws)?;
+        pane.fields.get(pane.ask.front()?)?.text(question, cx)
+    }
+
     pub(super) fn new(offered: bool, chosen: BTreeSet<String>) -> Self {
         Self {
             offered,
@@ -97,8 +173,65 @@ impl SdkViews {
             .map(String::as_str)
     }
 
+    pub(super) fn running(&self, ws: &str) -> bool {
+        self.shows(ws)
+            && self
+                .panes
+                .get(ws)
+                .is_some_and(|pane| pane.session == Session::Running)
+    }
+
+    /// A command was refused, so what was picked may not be what runs.
+    fn refused(&mut self, ws: &str) {
+        if let Some(pane) = self.panes.get_mut(ws) {
+            pane.refused = pane.refused.saturating_add(1);
+        }
+    }
+
+    fn keep(&mut self, ws: &str, inputs: composer::Inputs) {
+        if let Some(pane) = self.panes.get_mut(ws) {
+            pane.inputs = Some(inputs);
+        }
+    }
+
     pub(super) fn thread_mut(&mut self, ws: &str) -> Option<&mut OrchestratorThread> {
         self.panes.get_mut(ws).map(|pane| &mut pane.thread)
+    }
+
+    #[cfg(test)]
+    pub(super) fn answers(&self, ws: &str) -> Option<BTreeMap<String, String>> {
+        self.panes.get(ws)?.ask.form()?.answers()
+    }
+
+    /// Changes what is picked for `ws`'s questions.
+    fn asked(&mut self, ws: &str, change: impl FnOnce(&mut PromptPane)) {
+        if let Some(pane) = self.panes.get_mut(ws) {
+            change(&mut pane.ask);
+        }
+    }
+}
+
+/// One workspace's commands reach obd one at a time, in the order they were made.
+#[derive(Default)]
+struct Turns(BTreeMap<String, async_channel::Receiver<()>>);
+
+impl Turns {
+    fn take<T, F: FnOnce() -> T>(
+        &mut self,
+        ws: &str,
+        work: F,
+    ) -> impl Future<Output = T> + use<T, F> {
+        let (done, gone) = async_channel::bounded::<()>(1);
+        let before = self.0.insert(ws.to_owned(), gone);
+
+        async move {
+            if let Some(before) = before {
+                let _closed = before.recv().await;
+            }
+            let out = work();
+            drop(done);
+            out
+        }
     }
 }
 
@@ -109,6 +242,10 @@ fn ask(daemon: &Daemon, token: &str, ws: &str, sdk: bool) -> Result<(), String> 
     } else {
         ("stop", r#"{"idle":true}"#)
     };
+    post(daemon, token, ws, verb, body)
+}
+
+fn post(daemon: &Daemon, token: &str, ws: &str, verb: &str, body: &str) -> Result<(), String> {
     let reply = daemon
         .post_as_human(&format!("/chat/{ws}/{verb}"), token, body)
         .map_err(|error| error.to_string())?;
@@ -122,11 +259,154 @@ fn ask(daemon: &Daemon, token: &str, ws: &str, sdk: bool) -> Result<(), String> 
         .unwrap_or_else(|| format!("status {}", reply.status)))
 }
 
-fn switch(shell: &mut Shell, ws: &str, sdk: bool, cx: &mut Context<'_, Shell>) {
-    let Some(daemon) = shell.daemon.as_ref().map(|daemon| daemon.within(LIMIT)) else {
+/// Asks `ws`'s session to do `body` off the window's thread; none, with why reported, when it cannot.
+fn post_command(
+    shell: &mut Shell,
+    ws: &str,
+    body: &serde_json::Value,
+    cx: &Context<'_, Shell>,
+) -> Option<Task<Result<(), String>>> {
+    let daemon = shell.reach.daemon.clone()?;
+    let Some(token) = shell.reach.actions.human_token() else {
+        shell.report("Not sent: no human token, so only a person's window may steer a session");
+        return None;
+    };
+    let (ws, body) = (ws.to_owned(), body.to_string());
+
+    let sent = shell.sdk.turns.take(&ws.clone(), move || {
+        post(&daemon, &token, &ws, "command", &body)
+    });
+
+    Some(cx.background_executor().spawn(sent))
+}
+
+/// [`post_command`] that only reports a refusal.
+pub(super) fn tell(
+    shell: &mut Shell,
+    ws: &str,
+    body: &serde_json::Value,
+    cx: &mut Context<'_, Shell>,
+) {
+    let Some(asked) = post_command(shell, ws, body, cx) else {
+        shell.sdk.refused(ws);
+        cx.notify();
         return;
     };
-    let Some(token) = shell.actions.human_token() else {
+    let ws = ws.to_owned();
+    cx.spawn(async move |this, cx| {
+        let Err(why) = asked.await else { return };
+        this.update(cx, |shell, cx| {
+            shell.sdk.refused(&ws);
+            shell.report(format!("{ws}: {why}"));
+            cx.notify();
+        })
+        .unwrap_or_default();
+    })
+    .detach();
+}
+
+/// Changes `ws`'s questions and sends whatever that answered.
+fn answer(
+    shell: &mut Shell,
+    ws: &str,
+    change: impl FnOnce(&mut PromptPane),
+    cx: &mut Context<'_, Shell>,
+) {
+    shell.sdk.asked(ws, change);
+    let replies: Vec<_> = shell
+        .sdk
+        .panes
+        .get_mut(ws)
+        .into_iter()
+        .flat_map(|pane| std::iter::from_fn(|| pane.ask.take_reply()))
+        .collect();
+    for reply in replies {
+        let Some(command) = reply.command() else {
+            continue;
+        };
+        let daemon = shell.reach.daemon.clone();
+        let token = shell.reach.actions.human_token();
+        let (ws, id, body) = (ws.to_owned(), reply.id, command.to_string());
+        cx.spawn(async move |this, cx| {
+            let asked = ws.clone();
+            let sent = cx
+                .background_executor()
+                .spawn(async move {
+                    let daemon = daemon.ok_or("no server")?;
+                    let token = token.ok_or("no human token: only a person's window may answer")?;
+                    post(&daemon, &token, &asked, "command", &body)
+                })
+                .await;
+            if let Err(why) = sent {
+                this.update(cx, |shell, cx| unsent(shell, &ws, &id, &why, cx))
+                    .unwrap_or_default();
+            }
+        })
+        .detach();
+    }
+    cx.notify();
+}
+
+fn unsent(shell: &mut Shell, ws: &str, id: &str, why: &str, cx: &mut Context<'_, Shell>) {
+    shell.report(format!("{ws}: answer not sent: {why}"));
+    if let Some(pane) = shell.sdk.panes.get_mut(ws) {
+        pane.ask.forget(id);
+        pane.ask.sync(pane.thread.waiting());
+    }
+    cx.notify();
+}
+
+/// Makes the text fields of the shown workspace's questions, which needs the window.
+pub(super) fn prepare(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
+    shell.sdk.drawn = None;
+    let Some(ws) = shell.controller.panel_workspace().map(str::to_owned) else {
+        return;
+    };
+    let Some(pane) = shell.sdk.panes.get_mut(&ws) else {
+        return;
+    };
+    let Some(id) = pane.ask.front().map(str::to_owned) else {
+        return;
+    };
+    let Some(form) = pane.ask.form() else {
+        return;
+    };
+    pane.fields
+        .entry(id)
+        .or_insert_with(|| ask_view::Fields::new(&ws, form.questions().len(), window, cx))
+        .show(&form, window, cx);
+}
+
+/// A number key picks in the shown workspace's current question.
+pub(super) fn ask_key(shell: &mut Shell, key: &Key, cx: &mut Context<'_, Shell>) -> bool {
+    let number = key.name.parse::<usize>().is_ok_and(|number| number > 0);
+    let Some(ws) = shell.controller.panel_workspace().map(str::to_owned) else {
+        return false;
+    };
+    if !number || shell.sdk.drawn.as_ref() != Some(&ws) {
+        return false;
+    }
+    let taken =
+        shell.sdk.panes.get_mut(&ws).is_some_and(|pane| {
+            pane.ask.form().is_some() && pane.ask.key(key) == KeyOutcome::Consumed
+        });
+    if taken {
+        cx.notify();
+    }
+
+    taken
+}
+
+fn switch(shell: &mut Shell, ws: &str, sdk: bool, cx: &mut Context<'_, Shell>) {
+    let Some(daemon) = shell
+        .reach
+        .daemon
+        .as_ref()
+        .map(|daemon| daemon.within(LIMIT))
+    else {
+        return;
+    };
+    let Some(token) = shell.reach.actions.human_token() else {
         shell.report("Not switched: no human token, so only a person's window may switch");
         cx.notify();
         return;
@@ -136,7 +416,7 @@ fn switch(shell: &mut Shell, ws: &str, sdk: bool, cx: &mut Context<'_, Shell>) {
     }
     if sdk {
         // held before asking, so nothing starts a terminal agent beside the chat session
-        shell.terminals.hold(ws);
+        shell.panes.terminals.hold(ws);
     }
     cx.notify();
     let ws = ws.to_owned();
@@ -177,8 +457,8 @@ fn switched(
     match next {
         After::Stay => {}
         After::Terminal => {
-            shell.terminals.release(ws);
-            agent_start::start(shell, ws, cx);
+            shell.panes.terminals.release(ws);
+            agent_start_glue::start(shell, ws, cx);
         }
         After::SdkView => refresh(shell, ws, cx),
     }
@@ -252,7 +532,7 @@ pub(super) fn changed(shell: &mut Shell, ws: &str, cx: &Context<'_, Shell>) {
 
 /// The header's button to the other view.
 pub(super) fn toggle(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> Option<AnyElement> {
-    if !shell.sdk.offered || shell.daemon.is_none() {
+    if !shell.sdk.offered || shell.reach.daemon.is_none() {
         return None;
     }
     let sdk = !shell.sdk.shows(ws);
@@ -321,6 +601,29 @@ pub(super) fn area(shell: &mut Shell, ws: &str, cx: &Context<'_, Shell>) -> Opti
             .child(start)
     });
 
+    shell.sdk.drawn = Some(ws.to_owned());
+    let questions = ask_view::render(
+        ws,
+        &pane.ask,
+        pane.ask.front().and_then(|id| pane.fields.get(id)),
+        &shell.theme,
+        &cx.weak_entity(),
+    );
+
+    let dock = (pane.session == Session::Running).then(|| {
+        composer::Dock {
+            ws: ws.to_owned(),
+            shell: cx.weak_entity(),
+            theme: shell.theme.clone(),
+            inputs: pane.inputs.clone(),
+            queued: pane.queued.clone(),
+            turning: pane.turning,
+            mode: pane.mode.clone(),
+            failures: pane.errors.saturating_add(pane.refused),
+        }
+        .into_any_element()
+    });
+
     Some(
         div()
             .debug_selector(|| "sdk-view-pane".to_owned())
@@ -329,7 +632,9 @@ pub(super) fn area(shell: &mut Shell, ws: &str, cx: &Context<'_, Shell>) -> Opti
             .flex_col()
             .children(thread.map(|thread| div().flex_1().min_h_0().child(thread)))
             .children(empty)
+            .children(questions)
             .children(footer)
+            .children(dock)
             .into_any_element(),
     )
 }
@@ -445,6 +750,39 @@ mod tests {
         assert!(
             views.chosen().contains("w1"),
             "kept for when it is offered again"
+        );
+    }
+
+    #[gpui::test(iterations = 20)]
+    fn commands_leave_in_the_order_they_were_made(cx: &gpui::TestAppContext) {
+        let mut turns = Turns::default();
+        let left = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+
+        let _sent = [1, 2, 3].map(|order| {
+            let left = std::sync::Arc::clone(&left);
+            cx.background_executor
+                .spawn(turns.take("w1", move || left.lock().expect("unpoisoned").push(order)))
+        });
+        cx.background_executor.run_until_parked();
+
+        assert_eq!(*left.lock().expect("unpoisoned"), [1, 2, 3]);
+    }
+
+    #[test]
+    fn a_pane_takes_the_queue_the_turn_and_the_latest_mode_from_a_read() {
+        let mut pane = Pane::default();
+
+        pane.apply(Ok(
+            r#"{"state":"running","turning":true,"queued":["next"],"events":[
+            {"type":"session","id":"s","model":"m","mode":"default"},
+            {"type":"error","text":"no"},
+            {"type":"session","id":"s","model":"m","mode":"plan"}]}"#
+                .to_owned(),
+        ));
+
+        assert_eq!(
+            (pane.queued, pane.turning, pane.mode, pane.errors),
+            (vec!["next".to_owned()], true, Some("plan".to_owned()), 1)
         );
     }
 

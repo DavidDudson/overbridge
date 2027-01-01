@@ -1,5 +1,7 @@
 //! The providers `ob` links, in the order output follows.
 
+use ob_lang::Languages;
+use ob_prlist::Bots;
 use ob_provider::Registry;
 use ob_refresh::top_port::TopProviders;
 use ob_refresh::worklist_link::LinkProviders;
@@ -7,6 +9,7 @@ use ob_refresh::worklist_port::WorkListProviders;
 use ob_tickets::{ReplyProvider, StatusProvider};
 use ob_watch::CiProvider;
 use ob_work::ItemProviders;
+use ob_work::Reviewers;
 
 pub const PROVIDERS: Registry = Registry::new(&[
     ob_provider_rust::PROVIDER,
@@ -20,6 +23,20 @@ pub const PROVIDERS: Registry = Registry::new(&[
     ob_provider_copilot::PROVIDER,
     ob_provider_coderabbit::PROVIDER,
     ob_provider_git_hooks::PROVIDER,
+])
+.with_diff(DIFF);
+
+/// How each language's diff is read.
+pub const DIFF: Languages = Languages::new(&[
+    ob_provider_rust::DIFF,
+    ob_provider_typescript::DIFF,
+    ob_provider_languages::DIFF,
+]);
+
+/// The review bots, in the order rows and counts list them.
+pub const BOTS: Bots = Bots(&[
+    ob_provider_copilot_run::BOT,
+    ob_provider_coderabbit_run::BOT,
 ]);
 
 pub const CI: CiProvider = ob_provider_github_actions_run::CI;
@@ -50,6 +67,12 @@ pub const TRACKERS: &[StatusProvider] = &[
     ob_provider_github_issues_run::STATUS,
     ob_provider_jira_run::STATUS,
 ];
+
+/// The reviewers outside the panel, in the order output follows.
+pub const REVIEWERS: Reviewers = Reviewers {
+    comments: &[ob_provider_copilot_run::REVIEWER],
+    local: &[ob_provider_coderabbit_run::REVIEWER],
+};
 
 #[cfg(test)]
 mod tests {

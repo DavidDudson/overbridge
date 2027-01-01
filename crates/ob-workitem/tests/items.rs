@@ -16,6 +16,7 @@ use std::process::Command;
 use ob_env::Env;
 use ob_gh::{GhReply, GhRequest, Need, parse_reply};
 use ob_git::worktree::Cli as GitCli;
+use ob_proto::state_view::StateError;
 use pretty_assertions::assert_eq;
 use rstest::rstest;
 use serde_json::Value;
@@ -383,8 +384,8 @@ impl Facts for World {
         self.text("branches")
     }
 
-    fn claims(&self) -> Vec<Claim> {
-        self.0["claims"]
+    fn claims(&self) -> Result<Vec<Claim>, StateError> {
+        Ok(self.0["claims"]
             .as_array()
             .unwrap()
             .iter()
@@ -393,7 +394,7 @@ impl Facts for World {
                 repo: claim["repo"].as_str().unwrap().to_owned(),
                 branch: claim["branch"].as_str().unwrap().to_owned(),
             })
-            .collect()
+            .collect())
     }
 }
 

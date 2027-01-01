@@ -1,6 +1,5 @@
 //! What a workspace wrote for the user: the `artifacts` views.
 
-use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::Figure;
@@ -127,7 +126,8 @@ pub fn artifact_lines(
 }
 
 /// One artifact.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ArtifactRow {
     /// Unique within its workspace.
     pub id: String,
@@ -154,7 +154,8 @@ pub struct ArtifactRow {
 }
 
 /// A file and line of a repo of the workspace, and what a check said there.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ArtifactProblem {
     /// The repo folder.
     pub repo: String,
@@ -164,7 +165,8 @@ pub struct ArtifactProblem {
 }
 
 /// `artifacts[/<ws>[/<id>]]`: newest first.
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Artifacts {
     pub artifacts: Vec<ArtifactRow>,
 }

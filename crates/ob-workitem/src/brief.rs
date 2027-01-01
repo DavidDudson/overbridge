@@ -4,6 +4,7 @@
 //! with `{ok:false, step, error, done, next}` and exit 1.
 
 use ob_gh::{GhItem, GhReply, GhRequest, ItemComment, ItemKind, Need, search_text};
+use ob_proto::state_view::StateError;
 use ob_shellview::quoted as shell_quote;
 use serde_json::{Value, json};
 
@@ -43,7 +44,10 @@ pub trait Facts {
     /// Local and origin branch names.
     fn branches(&self) -> Vec<String>;
     /// Every claim in this overbridge root.
-    fn claims(&self) -> Vec<Claim>;
+    ///
+    /// # Errors
+    /// The state is damaged.
+    fn claims(&self) -> Result<Vec<Claim>, StateError>;
 }
 
 /// `branch.unique`: stamp a proposed branch name only on a collision, on every proposal, or never.
@@ -428,6 +432,12 @@ fn read_prs(
     Ok(PrRead { found, elsewhere })
 }
 
+impl From<StateError> for Refusal {
+    fn from(fault: StateError) -> Self {
+        Self(fault.to_string())
+    }
+}
+
 fn strip_origin(branch: &str) -> &str {
     branch.strip_prefix("origin/").unwrap_or(branch)
 }
@@ -438,9 +448,10 @@ fn propose_branch(ctx: &Ctx<'_>, title: &str, base: &str) -> Result<String, Refu
         .branches()
         .iter()
         .any(|branch| strip_origin(branch) == base);
+    let claims = ctx.facts.claims()?;
     let known = BranchFacts {
         exists,
-        claimed: ctx.facts.claims().iter().any(|claim| {
+        claimed: claims.iter().any(|claim| {
             claim.branch == base
                 && ctx
                     .inputs
@@ -449,9 +460,7 @@ fn propose_branch(ctx: &Ctx<'_>, title: &str, base: &str) -> Result<String, Refu
                     .is_none_or(|repo| *repo == claim.repo)
         }),
     };
-    let for_item = ctx
-        .facts
-        .claims()
+    let for_item = claims
         .into_iter()
         .find(|claim| ctx.provider.id_from_branch(&claim.branch) == ctx.id);
 
@@ -502,7 +511,11 @@ fn holds_pr(claim: &Claim, pr: &GhItem) -> bool {
 }
 
 /// Local branches that name the item, and the claims on a branch the brief knows of.
-fn branches_and_claims(ctx: &Ctx<'_>, proposed: &str, prs: &PrRead) -> (Vec<String>, Vec<Claim>) {
+fn branches_and_claims(
+    ctx: &Ctx<'_>,
+    proposed: &str,
+    prs: &PrRead,
+) -> Result<(Vec<String>, Vec<Claim>), Refusal> {
     let mut named: Vec<String> = Vec::new();
 
     for branch in ctx.facts.branches() {
@@ -522,7 +535,7 @@ fn branches_and_claims(ctx: &Ctx<'_>, proposed: &str, prs: &PrRead) -> (Vec<Stri
         .collect();
     let held = ctx
         .facts
-        .claims()
+        .claims()?
         .into_iter()
         .filter(|claim| {
             claim.branch == proposed
@@ -532,7 +545,7 @@ fn branches_and_claims(ctx: &Ctx<'_>, proposed: &str, prs: &PrRead) -> (Vec<Stri
         })
         .collect();
 
-    (named, held)
+    Ok((named, held))
 }
 
 /// The newest 10 comments, each cut at 2000 characters: the cache keeps more for `gh issues --comments`.
@@ -721,7 +734,12 @@ pub(crate) fn build(
         &done,
         propose_branch(&ctx, &title, &base),
     )?;
-    let (named, held) = branches_and_claims(&ctx, &proposed, &prs);
+    let (named, held) = guarded(
+        "claim",
+        "overbridge status --all",
+        &done,
+        branches_and_claims(&ctx, &proposed, &prs),
+    )?;
 
     done.push("claim");
     let lineage = guarded(

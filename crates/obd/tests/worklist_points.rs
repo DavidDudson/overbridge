@@ -117,6 +117,7 @@ fn a_second_refresh_reads_no_pr_detail() -> Result<(), points::Failure> {
             &env,
             &Cli,
             &Ports {
+                bots: obd::providers::BOTS,
                 runner: &github,
                 vars: &|_| None,
                 now: &|| clock.get(),

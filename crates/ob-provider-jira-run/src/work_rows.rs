@@ -815,6 +815,7 @@ mod tests {
         let vars = |_: &str| None;
         let now = || 1_000;
         let ctx = Ctx {
+            bots: ob_prlist::Bots(&[]),
             runner: &runner,
             values: &values,
             vars: &vars,
@@ -859,6 +860,7 @@ mod tests {
             calls: RefCell::new(Vec::new()),
         };
         let ctx = Ctx {
+            bots: ob_prlist::Bots(&[]),
             runner: &runner,
             values: &values,
             vars: &|_| None,
@@ -902,6 +904,7 @@ mod tests {
         };
         let (vars, now) = (|_: &str| None, || 1_000);
         let ctx = Ctx {
+            bots: ob_prlist::Bots(&[]),
             runner: &runner,
             values: &values,
             vars: &vars,
@@ -999,6 +1002,7 @@ mod tests {
             calls: RefCell::new(Vec::new()),
         };
         let ctx = Ctx {
+            bots: ob_prlist::Bots(&[]),
             runner: &runner,
             values: &values,
             vars: &|_| None,
@@ -1029,6 +1033,7 @@ mod tests {
             calls: RefCell::new(Vec::new()),
         };
         let ctx = Ctx {
+            bots: ob_prlist::Bots(&[]),
             runner: &runner,
             values: &values,
             vars: &|_| None,

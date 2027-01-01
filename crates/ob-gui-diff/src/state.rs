@@ -19,8 +19,8 @@ use crate::copy::rows_text;
 use crate::edited::{Spot, edited_line, remembered};
 use crate::findings::Findings;
 use crate::focus::{
-    Choices, FileFocus, Opened, hidden, hides_change, reason_in, reasons, safe_to_skip, shown,
-    unpadded, why_hidden,
+    Choices, FileFocus, Opened, first_in, hidden, hides_change, reason_in, reasons, routine,
+    safe_to_skip, shown, unpadded, verdicts, why_hidden,
 };
 use crate::fold::{Own, pad, places};
 use crate::items::item_label;
@@ -136,6 +136,7 @@ pub struct DiffState {
     item_names: bool,
     signatures: Signatures,
     highlight: Highlight,
+    matters: bool,
     risks: Risks,
     /// `None` until the renderer has measured itself: no row wraps.
     columns: Option<Columns>,
@@ -177,6 +178,7 @@ impl DiffState {
             threads: Threads::default(),
             toggled_threads: HashSet::new(),
             threads_hidden: false,
+            matters: false,
             item_names: false,
             signatures: Signatures::default(),
             highlight: Highlight::default(),
@@ -217,6 +219,7 @@ impl DiffState {
         next.item_names = self.item_names;
         next.signatures = self.signatures;
         next.highlight = self.highlight;
+        next.matters = self.matters;
         next.columns = self.columns;
         next.since_view = self.since_view;
         next.viewing = Viewing::carrying(self.opened_viewed());
@@ -560,7 +563,13 @@ impl DiffState {
         let note = &self.focus.get(id.file)?.as_ref()?.note;
         let hunk = self.files.get(id.file)?.hunks.get(id.hunk)?;
         let left_out = from..from.saturating_add(lines);
-        safe_to_skip(reason_in(hunk, note.hunks.get(id.hunk)?, left_out)?)
+        let note = note.hunks.get(id.hunk)?;
+        let judged_routine = || {
+            first_in(hunk, note, left_out.clone(), |block| {
+                (self.matters && routine(block)).then_some("An agent judged these changes routine")
+            })
+        };
+        reason_in(hunk, note, left_out.clone()).map_or_else(judged_routine, safe_to_skip)
     }
 
     #[must_use]
@@ -587,6 +596,7 @@ impl DiffState {
             self.threads_hidden,
             self.item_names,
             self.signatures,
+            self.matters,
         );
         let next = (
             prefs.everything,
@@ -594,6 +604,7 @@ impl DiffState {
             prefs.threads_hidden,
             prefs.item_names,
             prefs.signatures,
+            prefs.matters,
         );
         if next != now {
             (
@@ -602,6 +613,7 @@ impl DiffState {
                 self.threads_hidden,
                 self.item_names,
                 self.signatures,
+                self.matters,
             ) = next;
             self.relayout(height);
         }
@@ -611,6 +623,53 @@ impl DiffState {
     pub fn toggle_everything(&mut self, height: usize) {
         self.everything = !self.everything;
         self.relayout(height);
+    }
+
+    #[must_use]
+    pub const fn matters(&self) -> bool {
+        self.matters
+    }
+
+    /// No change while everything is drawn.
+    pub fn toggle_matters(&mut self, height: usize) {
+        if !self.everything {
+            self.matters = !self.matters;
+            self.relayout(height);
+        }
+    }
+
+    /// The change blocks an agent judged routine, whether or not they are left out.
+    #[must_use]
+    pub fn routine_count(&self) -> usize {
+        self.focus
+            .iter()
+            .flatten()
+            .flat_map(|focus| &focus.note.hunks)
+            .flat_map(|hunk| &hunk.blocks)
+            .filter(|block| routine(block))
+            .count()
+    }
+
+    /// Why the blocks of a hunk matter, while only those that do are drawn.
+    #[must_use]
+    pub fn hunk_verdicts(&self, id: HunkId) -> Vec<String> {
+        if self.everything || !self.matters {
+            return Vec::new();
+        }
+
+        self.focus
+            .get(id.file)
+            .and_then(Option::as_ref)
+            .and_then(|focus| focus.note.hunks.get(id.hunk))
+            .map_or_default(verdicts)
+    }
+
+    fn holds_noise(&self, id: HunkId) -> bool {
+        self.focus
+            .get(id.file)
+            .and_then(Option::as_ref)
+            .and_then(|focus| focus.note.hunks.get(id.hunk))
+            .is_some_and(|note| note.blocks.iter().any(|block| block.reason.is_some()))
     }
 
     /// No change while everything is drawn.
@@ -1889,6 +1948,7 @@ impl DiffState {
             Choices {
                 relaxed: self.relaxed,
                 signatures: self.signatures,
+                matters: self.matters,
             },
             &self.opened_lines,
         );
@@ -1925,7 +1985,7 @@ impl DiffState {
             .iter()
             .enumerate()
             .flat_map(|(file, diff)| (0..diff.hunks.len()).map(move |hunk| HunkId { file, hunk }))
-            .filter(|&id| hides_change(&self.files, &mask, id))
+            .filter(|&id| hides_change(&self.files, &mask, id) && self.holds_noise(id))
             .collect();
         for (file, shown) in mask.iter_mut().enumerate() {
             if self.is_open(file)

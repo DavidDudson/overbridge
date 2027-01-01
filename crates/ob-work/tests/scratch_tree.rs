@@ -11,6 +11,12 @@ use ob_cli::Env;
 use ob_work::{Exit, Io, run};
 use pretty_assertions::assert_eq;
 
+/// The bots the binaries link.
+const BOTS: ob_prlist::Bots = ob_prlist::Bots(&[
+    ob_provider_copilot_run::BOT,
+    ob_provider_coderabbit_run::BOT,
+]);
+
 /// What one run printed.
 struct Ran {
     code: i32,
@@ -33,7 +39,7 @@ fn drive(world: &World, name: Option<&str>, cwd: &Path, words: &[&str]) -> Res<R
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let now_ms = u64::try_from(SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis())?;
     let exit = run(
-        &env,
+        (&env, BOTS),
         &args,
         (ob_provider::Registry::new(&[]), CI.runs, &[]),
         &mut Io {

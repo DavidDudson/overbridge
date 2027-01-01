@@ -79,6 +79,7 @@ fn a_reply_of_the_wrong_shape_fails_its_source_with_a_note_and_keeps_its_repo_fo
     let dir = tempfile::tempdir().unwrap();
     let values = Values::new(dir.path());
     let ctx = Ctx {
+        bots: ob_prlist::Bots(&[]),
         runner: &Odd,
         values: &values,
         vars: &|_| None,
@@ -125,6 +126,7 @@ fn a_failed_hierarchy_read_keeps_the_board_rows() {
     let dir = tempfile::tempdir().unwrap();
     let values = Values::new(dir.path());
     let ctx = Ctx {
+        bots: ob_prlist::Bots(&[]),
         runner: &Down,
         values: &values,
         vars: &|_| None,
@@ -198,6 +200,7 @@ fn read_chain(runner: Chain, facts: bool) -> Read {
     let dir = tempfile::tempdir().unwrap();
     let values = Values::new(dir.path());
     let ctx = Ctx {
+        bots: ob_prlist::Bots(&[]),
         runner: &runner,
         values: &values,
         vars: &|_| None,

@@ -16,7 +16,7 @@
       ["F11", "Armada"],
       ["Ctrl-K", "Command palette"],
       ["?", "Keyboard shortcuts"],
-      ["1-9", "Answer the orchestrator's question"],
+      ["1-9", "Answer a question in the thread"],
       ["Ctrl-Space", "Prefix for top button keys"],
       ["Ctrl-Space b", "Show or hide the browser"],
       ["esc", "Take the browser back from the agent, with its page focused"],
@@ -201,6 +201,8 @@
       ["d", "Deny"],
       ["N", "Deny with a note; enter sends it"],
       ["e", "Edit an asked command; enter keeps it"],
+      ["o", "Open a handed command's sign-in page"],
+      ["s", "Stop a handed command"],
       ["y", "Confirm"],
       ["esc", "Cancel"],
       ["q", "Close"]
@@ -289,6 +291,7 @@
     "rows": [
       ["j down", "Move down"],
       ["k up", "Move up"],
+      ["d", "Open the whole diff"],
       ["q", "Close"]
     ]
   },
@@ -478,6 +481,7 @@
     "rows": [
       ["c", "Click a paragraph to comment on it"],
       ["Ctrl-Enter", "Send the comments to the agent"],
+      ["y", "Approve the waiting plan, after sending your comments"],
       ["esc", "Drop the comment, stop picking, or show the agent"],
       ["C", "Cinema: hide the agent"],
       ["F", "Full: only a small bar stays"]

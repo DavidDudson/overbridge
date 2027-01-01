@@ -30,7 +30,6 @@ ob-proc = { path = "../ob-proc" }
 ob-provider = { path = "../ob-provider" }
 ob-proto = { path = "../ob-proto" }
 ob-shellview = { path = "../ob-shellview" }
-ob-spawn = { path = "../ob-spawn" }
 ob-stacks = { path = "../ob-stacks" }
 ob-termtext = { path = "../ob-termtext" }
 ob-time = { path = "../ob-time" }

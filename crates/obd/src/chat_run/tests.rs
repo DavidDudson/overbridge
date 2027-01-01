@@ -51,6 +51,75 @@ async fn heard(chat: &ChatHandle, from: usize, want: usize) -> Vec<ChatEvent> {
 }
 
 #[tokio::test]
+async fn a_running_commands_last_lines_are_read_and_announced() {
+    let tmp = tempfile::tempdir().unwrap();
+    let uid = rustix::process::getuid().as_raw();
+    let tasks = tmp.path().join(format!("claude-{uid}/-w/s1/tasks"));
+    std::fs::create_dir_all(&tasks).unwrap();
+    std::fs::write(tasks.join("k1.output"), "one\ntwo\n").unwrap();
+    let init = r#"{"type":"system","subtype":"init","session_id":"s1","model":"m","permissionMode":"default"}"#;
+    let started = r#"{"type":"system","subtype":"task_started","task_type":"local_bash","task_id":"k1","tool_use_id":"t1"}"#;
+    let ended = r#"{"type":"system","subtype":"task_notification","task_id":"k1"}"#;
+    let flag = tmp.path().join("end");
+    let end = flag.display();
+    let script = format!(
+        r#"while IFS= read -r line; do
+case "$line" in
+*get_settings*) printf '%s\n' '{GUARDED}' ;;
+*'"type":"user"'*)
+  printf '%s\n' '{init}' '{started}'
+  while [ ! -e '{end}' ]; do sleep 0.05; done
+  printf '%s\n' '{ended}' ;;
+esac
+done"#
+    );
+    let scratch = tmp.path().display().to_string();
+    let launch: Launch = Arc::new(move |_ws, _fresh| {
+        Ok(AgentInvocation {
+            cmd: ["sh", "-c", &script].map(str::to_owned).to_vec(),
+            cwd: PathBuf::from("."),
+            env: std::iter::once(("CLAUDE_CODE_TMPDIR".to_owned(), scratch.clone())).collect(),
+            launch_env: Vec::new(),
+        })
+    });
+    let (told, mut heard) = mpsc::unbounded_channel();
+    let chat = ChatHandle::new(
+        launch,
+        Arc::new(move |key| {
+            let _gone = told.send(key.to_owned());
+        }),
+    );
+    chat.start("w1", true).await.unwrap();
+
+    chat.command(
+        "w1",
+        ChatCommand::Send {
+            text: "go".to_owned(),
+        },
+    )
+    .unwrap();
+    let tails = || chat.events("w1", 0).unwrap().tails;
+    while tails().is_empty() {
+        heard.recv().await.unwrap();
+    }
+
+    assert_eq!(
+        tails(),
+        BTreeMap::from([("t1".to_owned(), "one\ntwo".to_owned())])
+    );
+
+    std::fs::write(&flag, "").unwrap();
+    // the ended command is announced, though it logs nothing
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while !tails().is_empty() {
+            heard.recv().await.unwrap();
+        }
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
 async fn a_session_takes_a_message_and_streams_what_comes_of_it() {
     let chat = fake(GUARDED);
     chat.start("w1", false).await.unwrap();
@@ -66,6 +135,7 @@ async fn a_session_takes_a_message_and_streams_what_comes_of_it() {
     let allow = ChatCommand::PermissionReply {
         request: "r1".to_owned(),
         verdict: Verdict::Allow,
+        mode: None,
         message: None,
         command: None,
     };
@@ -109,6 +179,7 @@ async fn a_session_is_held_while_a_prompt_waits_and_free_once_its_turn_ends() {
     let allow = ChatCommand::PermissionReply {
         request: "r1".to_owned(),
         verdict: Verdict::Allow,
+        mode: None,
         message: None,
         command: None,
     };
@@ -118,6 +189,39 @@ async fn a_session_is_held_while_a_prompt_waits_and_free_once_its_turn_ends() {
     assert_eq!(
         (idle, working.is_some(), asked, chat.held("w1")),
         (None, true, Some(Held::Prompt), None)
+    );
+}
+
+#[tokio::test]
+async fn a_message_queued_mid_turn_is_read_back_and_said_once_the_turn_ends() {
+    let chat = fake(GUARDED);
+    chat.start("w1", false).await.unwrap();
+    let send = |text: &str| ChatCommand::Send {
+        text: text.to_owned(),
+    };
+    chat.command("w1", send("one")).unwrap();
+    heard(&chat, 0, 2).await;
+    chat.command("w1", send("two")).unwrap();
+    let queued = chat.events("w1", 0).unwrap().queued;
+    let allow = ChatCommand::PermissionReply {
+        request: "r1".to_owned(),
+        verdict: Verdict::Allow,
+        mode: None,
+        message: None,
+        command: None,
+    };
+    chat.command("w1", allow).unwrap();
+    let after = heard(&chat, 2, 3).await;
+
+    assert_eq!(
+        (queued, after.get(2), chat.events("w1", 0).unwrap().queued),
+        (
+            vec!["two".to_owned()],
+            Some(&ChatEvent::User {
+                text: "two".to_owned()
+            }),
+            Vec::new()
+        )
     );
 }
 
@@ -220,4 +324,25 @@ async fn an_ended_session_closes_what_waited_and_a_restart_keeps_the_cursor() {
             3
         )
     );
+}
+
+#[test]
+fn a_dropped_request_that_has_closed_is_not_kept() {
+    let mut kept = Vec::new();
+
+    keep(
+        &mut kept,
+        ChatEvent::Question {
+            request: "r1".to_owned(),
+            questions: serde_json::json!([]),
+        },
+    );
+    keep(
+        &mut kept,
+        ChatEvent::RequestClosed {
+            request: "r1".to_owned(),
+        },
+    );
+
+    assert_eq!(kept, []);
 }

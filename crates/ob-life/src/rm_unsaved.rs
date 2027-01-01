@@ -2,6 +2,7 @@
 
 use crate::hosted::SessionApi;
 use crate::state::record_in;
+use ob_prlist::Bots;
 use std::cell::Cell;
 use std::io::Write;
 use std::path::Path;
@@ -110,6 +111,7 @@ pub(crate) fn work_list(obd: Option<&dyn SessionApi>) -> Option<Value> {
 /// `err`.
 pub(crate) fn read_again(
     env: &Env,
+    bots: Bots,
     ws: &str,
     tops: TopProviders,
     obd: Option<&dyn SessionApi>,
@@ -117,8 +119,8 @@ pub(crate) fn read_again(
     let unread = Cell::new(false);
     let found = ob_refresh::top_refresh::read_live(
         env,
+        (bots, tops),
         &["--ws", ws],
-        tops,
         &|| work_list(obd),
         &|held| {
             let answer =
@@ -148,12 +150,13 @@ pub(crate) fn read_again(
 }
 
 pub(crate) fn refresh(
+    bots: Bots,
     site: &Site<'_>,
     tops: TopProviders,
     obd: Option<&dyn SessionApi>,
     err: &mut dyn Write,
 ) -> Option<Record> {
-    read_again(site.env, site.ws, tops, obd).or_else(|| {
+    read_again(site.env, bots, site.ws, tops, obd).or_else(|| {
         drop(writeln!(
             err,
             "could not read the PRs of {} again. Using what was cached",
@@ -189,6 +192,7 @@ fn named_leftovers(site: &Site<'_>, git: &Git, top: Option<&Record>) -> String {
 
 /// Fail when removing the workspace would lose uncommitted, unpushed or unmerged work.
 pub(crate) fn refuse_unsaved(
+    bots: Bots,
     site: &Site<'_>,
     tops: TopProviders,
     obd: Option<&dyn SessionApi>,
@@ -211,7 +215,7 @@ pub(crate) fn refuse_unsaved(
     }
 
     if !no_unsaved_work(site, &git, held_top(obd, site.ws).as_ref()) {
-        let again = refresh(site, tops, obd, err);
+        let again = refresh(bots, site, tops, obd, err);
 
         if !no_unsaved_work(site, &git, again.as_ref()) {
             return Err(failed(format!(

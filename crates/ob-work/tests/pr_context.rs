@@ -14,6 +14,12 @@ use ob_cli::Env;
 use ob_work::{Exit, Io, Server, run_with};
 use pretty_assertions::assert_eq;
 
+/// The bots the binaries link.
+const BOTS: ob_prlist::Bots = ob_prlist::Bots(&[
+    ob_provider_copilot_run::BOT,
+    ob_provider_coderabbit_run::BOT,
+]);
+
 /// A server that answers `GET` with one canned reply and records the paths asked.
 struct Canned {
     reply: Option<(u16, String)>,
@@ -75,7 +81,7 @@ fn printed(env: &Env, server: &Canned, args: &[&str]) -> (Exit, String, String) 
     let words: Vec<String> = args.iter().map(|word| (*word).to_owned()).collect();
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let exit = run_with(
-        env,
+        (env, BOTS),
         &words,
         server,
         (ob_provider::Registry::new(&[]), CI.runs, &[]),

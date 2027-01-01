@@ -14,7 +14,9 @@ use ob_bindings::{
 };
 use ob_fs::SystemPace;
 use ob_proc::tree::{is_orchestration_tab, runs_agent};
-use ob_proto::state::State;
+use ob_proto::state::Workspace;
+use ob_proto::state_view::{self, StateError, Workspaces};
+use serde_json::Value;
 use sha1::{Digest as _, Sha1};
 
 // The footer shows one line.
@@ -90,29 +92,43 @@ pub fn digest(binding: &KeyBinding) -> String {
     ob_fs::hex(&Sha1::digest(parts.to_string().as_bytes()))
 }
 
-#[must_use]
-pub fn row_target(root: &Path, id: &str, url: &str, repo: &str, repos: &[String]) -> BindingTarget {
-    let claims = claims(&root.join(".overbridge"));
+/// # Errors
+/// `state.json` is damaged.
+pub fn row_target(
+    root: &Path,
+    id: &str,
+    url: &str,
+    repo: &str,
+    repos: &[String],
+) -> Result<BindingTarget, StateError> {
+    let claims = claims(&root.join(".overbridge"))?;
 
-    ticket_target(id, url, repo, workspace_for_item(&claims, id, repos))
+    Ok(ticket_target(
+        id,
+        url,
+        repo,
+        workspace_for_item(&claims, id, repos),
+    ))
 }
 
 /// A PR's target names the workspace that claims its branch.
-#[must_use]
+///
+/// # Errors
+/// `state.json` is damaged.
 pub fn pr_row_target(
     root: &Path,
     number: u64,
     url: &str,
     repo: &str,
     branch: &str,
-) -> BindingTarget {
+) -> Result<BindingTarget, StateError> {
     let name = repo.rsplit('/').next().unwrap_or(repo);
-    let ws = claims(&root.join(".overbridge"))
+    let ws = claims(&root.join(".overbridge"))?
         .into_iter()
         .find(|claim| claim.repo == name && claim.branch == branch)
         .map(|claim| claim.ws);
 
-    ob_bindings::pr_target(number, url, repo, ws.as_deref())
+    Ok(ob_bindings::pr_target(number, url, repo, ws.as_deref()))
 }
 
 #[derive(Debug)]
@@ -242,29 +258,58 @@ fn spawn(
     Ok((command.spawn()?, stderr))
 }
 
-fn state(meta: &Path) -> Option<State> {
-    serde_json::from_str(&std::fs::read_to_string(meta.join("state.json")).ok()?).ok()
+/// The state; none when there is no file.
+fn state(meta: &Path) -> Result<Option<Value>, StateError> {
+    state_view::read(std::fs::read_to_string(meta.join("state.json")))
 }
 
-fn claims(meta: &Path) -> Vec<ClaimedBranch> {
-    let Some(state) = state(meta) else {
-        return Vec::new();
+/// Every claimed branch of the workspaces not being removed, ordered by workspace then repo.
+fn claims(meta: &Path) -> Result<Vec<ClaimedBranch>, StateError> {
+    let Some(state) = state(meta)? else {
+        return Ok(Vec::new());
+    };
+    let mut claims = Workspaces::of(&state)?
+        .all()?
+        .into_iter()
+        .filter(|record| record.fields().get("removing").is_none_or(Value::is_null))
+        .map(|record| {
+            record
+                .claims()?
+                .into_iter()
+                .filter_map(|claim| {
+                    claim
+                        .branch()
+                        .map(|branch| {
+                            Some(ClaimedBranch {
+                                ws: record.name().to_owned(),
+                                repo: claim.repo().to_owned(),
+                                branch: branch?.to_owned(),
+                            })
+                        })
+                        .transpose()
+                })
+                .collect::<Result<Vec<_>, _>>()
+        })
+        .collect::<Result<Vec<_>, StateError>>()?
+        .concat();
+
+    claims.sort_by(|left, right| (&left.ws, &left.repo).cmp(&(&right.ws, &right.repo)));
+
+    Ok(claims)
+}
+
+fn workspace(meta: &Path, name: &str) -> Result<Option<Workspace>, StateError> {
+    let Some(state) = state(meta)? else {
+        return Ok(None);
     };
 
-    state
-        .workspaces
-        .iter()
-        .filter(|(_, workspace)| workspace.removing.is_none())
-        .flat_map(|(ws, workspace)| {
-            workspace.repos.iter().filter_map(move |(repo, claim)| {
-                Some(ClaimedBranch {
-                    ws: ws.clone(),
-                    repo: repo.clone(),
-                    branch: claim.branch.clone()?,
-                })
-            })
+    Workspaces::of(&state)?
+        .record(name)?
+        .map(|record| {
+            serde_json::from_value(Value::Object(record.fields().clone()))
+                .map_err(StateError::Syntax)
         })
-        .collect()
+        .transpose()
 }
 
 fn send(
@@ -293,9 +338,10 @@ fn send(
             return failed(label, &format!("{to} runs no agent"));
         }
     } else {
-        let state = state(&meta);
-        let Some(workspace) = state.as_ref().and_then(|state| state.workspaces.get(&to)) else {
-            return failed(label, &format!("there is no workspace {to}"));
+        let workspace = match workspace(&meta, &to) {
+            Ok(Some(workspace)) => workspace,
+            Ok(None) => return failed(label, &format!("there is no workspace {to}")),
+            Err(fault) => return failed(label, &fault.to_string()),
         };
 
         if workspace.iceboxed.is_some() {
@@ -363,6 +409,54 @@ mod tests {
     }
 
     #[test]
+    fn a_damaged_state_is_reported_by_targets_and_sends() {
+        let root = tempfile::tempdir().unwrap();
+        let meta = root.path().join(".overbridge");
+        std::fs::create_dir_all(&meta).unwrap();
+        let host = Host {
+            root: root.path(),
+            own: &[],
+        };
+
+        for (text, fault) in [
+            (
+                "{",
+                "state.json: EOF while parsing an object at line 1 column 1",
+            ),
+            (
+                r#"{"workspaces":{"a":{"repos":{"app":"x"}}}}"#,
+                "state.json: workspaces.a.repos.app is a string, not a mapping",
+            ),
+        ] {
+            std::fs::write(meta.join("state.json"), text).unwrap();
+
+            let ticket = row_target(root.path(), "12", "", "acme/app", &[]);
+            let pr = pr_row_target(root.path(), 1, "", "acme/app", "12-x");
+
+            assert_eq!(
+                (
+                    ticket.map_err(|why| why.to_string()).err(),
+                    pr.map_err(|why| why.to_string()).err()
+                ),
+                (Some(fault.to_owned()), Some(fault.to_owned()))
+            );
+        }
+
+        std::fs::write(meta.join("state.json"), "{").unwrap();
+        let binding = binding(None, Some("/ticket-sync"), Some("a"));
+
+        let got = send(host, &binding, &BindingTarget::default(), None);
+
+        assert_eq!(
+            (got.ok, got.message.as_str()),
+            (
+                false,
+                "sync: state.json: EOF while parsing an object at line 1 column 1"
+            )
+        );
+    }
+
+    #[test]
     fn a_run_is_told_the_row_and_reports_its_first_error_line() {
         let root = tempfile::tempdir().unwrap();
         let host = Host {
@@ -374,7 +468,7 @@ mod tests {
             None,
             None,
         );
-        let target = row_target(root.path(), "12", "", "acme/app", &[]);
+        let target = row_target(root.path(), "12", "", "acme/app", &[]).unwrap();
 
         let Started::Running(running) = start(host, &run, &target, None) else {
             panic!("a run starts a child");
