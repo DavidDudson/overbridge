@@ -318,6 +318,7 @@ fn pick_content(
     shell.diff.column.reveal(side);
     shell.diff.column.blur();
     shell.focus_turns(false);
+    super::popout_host::sync(shell, cx);
     shell.save_layout(cx);
     match content {
         Content::Findings => findings_glue::take_keys(shell, window, cx),

@@ -18,7 +18,7 @@ use ob_gui_views::{FetchError, PlanApprovals, ViewKey, artifact_link_call};
 use ob_proto::gui::{ArtifactCategory, ArtifactKind, ArtifactLine, ArtifactRow};
 
 use super::popout_host::{self, Panel};
-use super::{Cover, Overlay, PAD, Shell, header_row, split_view, view_mode_host};
+use super::{Cover, Overlay, PAD, Shell, content_host, header_row, split_view, view_mode_host};
 use crate::artifact_comments::Comments;
 use crate::artifacts::Model;
 use crate::click_log::Press as _;
@@ -185,15 +185,29 @@ pub(super) fn chord(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_,
     }
 }
 
+/// The header's plan icon: closes the Plan side, unless something lies over it.
+fn press_plan(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
+    let peeking = shell
+        .controller
+        .workspaces()
+        .focused()
+        .is_some_and(|ws| shell.diff.over.peek.state.open(ws).is_some());
+    if peeking || shell.layers.overlay != Overlay::None {
+        show_plan(shell, window, cx);
+    } else {
+        toggle(shell, Content::Plan, window, cx);
+    }
+}
+
 /// Brings the Plan side up, leaving it where it is when it already shows.
 pub(super) fn show_plan(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
     shell.layers.cover = Cover::None;
     shell.diff.column.enlarged = None;
-    if shell.open_tab().is_some() {
-        shell.layers.overlay = Overlay::None;
+    let ws = shell.controller.workspaces().focused().map(str::to_owned);
+    if let Some(ws) = &ws {
+        content_host::uncover(shell, ws, cx);
     }
-    let ws = shell.controller.workspaces().focused();
-    if ws.is_some_and(|ws| !showing(shell, ws, Content::Plan)) {
+    if ws.is_some_and(|ws| !showing(shell, &ws, Content::Plan)) {
         toggle(shell, Content::Plan, window, cx);
     } else {
         shell.artifacts.model.pick_current_plan();
@@ -226,7 +240,7 @@ fn plan_button(shell: &Shell, cx: &Context<'_, Shell>) -> Option<AnyElement> {
     let button = IconButton::new("header-plan", Content::Plan.icon(), "Plan", &shell.theme)
         .on(showing(shell, ws, Content::Plan))
         .on_press(HEADER_PLAN, move |_, window, cx| {
-            let _gone = weak.update(cx, |shell, cx| toggle(shell, Content::Plan, window, cx));
+            let _gone = weak.update(cx, |shell, cx| press_plan(shell, window, cx));
         });
 
     Some(

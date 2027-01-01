@@ -1185,6 +1185,7 @@ fn a_plan_offers_approval_only_while_its_document_waits(cx: &mut TestAppContext)
 
     // The Plan side draws the same plan and its buttons, in the artifacts' place.
     shell.update_in(cx, |shell, window, cx| {
+        shell.layers.overlay = Overlay::Composer;
         artifacts_host::show_plan(shell, window, cx);
     });
     offered(cx, waiting);
