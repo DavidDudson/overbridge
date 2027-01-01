@@ -117,6 +117,9 @@ pub(crate) fn next_state(event: &str, input: &Value, current: Option<State>) -> 
         "PreToolUse" => (current != Some(State::Waiting)).then_some(State::Busy),
         "UserPromptSubmit" | "PostToolUse" | "PostToolUseFailure" => Some(State::Busy),
         "Stop" => Some(State::Done),
+        // Esc closes the dialog; a subagent's interrupt leaves the main agent's open
+        "Interrupt" => (current == Some(State::Waiting) && str_field(input, "agent_id").is_none())
+            .then_some(State::Idle),
         "SessionEnd" => (!continuing_end(str_field(input, "reason"))).then_some(State::End),
         "PermissionRequest" => Some(State::Waiting),
         _ => None,
@@ -450,6 +453,9 @@ mod tests {
     #[case("Notification", json!({"message": "WAITING FOR YOUR INPUT."}), Some(State::Done), None)]
     #[case("Notification", json!({"message": "needs a decision"}), Some(State::Done), Some(State::Waiting))]
     #[case("PermissionRequest", json!({}), None, Some(State::Waiting))]
+    #[case("Interrupt", json!({}), Some(State::Waiting), Some(State::Idle))]
+    #[case("Interrupt", json!({"agent_id": "a1"}), Some(State::Waiting), None)]
+    #[case("Interrupt", json!({}), Some(State::Busy), None)]
     #[case("Stop", json!({}), None, Some(State::Done))]
     fn next(
         #[case] event: &str,

@@ -689,6 +689,26 @@ fn prompt_bookkeeping(call: &Hook<'_>, ports: &Ports<'_>, timer: &mut Timer) {
     }
 }
 
+/// Keeps the card waiting on a held question, whatever the turn did meanwhile; whether it did.
+fn keep_held_question(meta: &Path, ws: &str, event: &str, now: u64) -> bool {
+    let held = matches!(event, "Stop" | "Interrupt") && unanswered::on_screen(meta, ws);
+
+    if held {
+        drop(record_state(
+            meta,
+            ws,
+            State::Waiting,
+            now,
+            &Activity {
+                tool: Some("AskUserQuestion"),
+                ..Activity::default()
+            },
+        ));
+    }
+
+    held
+}
+
 fn state(call: &Hook<'_>, (timer, ports): (&mut Timer, &Ports<'_>)) {
     let Hook {
         meta,
@@ -704,24 +724,12 @@ fn state(call: &Hook<'_>, (timer, ports): (&mut Timer, &Ports<'_>)) {
 
     calls::record(meta, ws, event, input, now);
 
-    // the card keeps waiting on a held question, whatever the turn did meanwhile
-    if event == "Stop" && unanswered::on_screen(meta, ws) {
-        drop(record_state(
-            meta,
-            ws,
-            State::Waiting,
-            now,
-            &Activity {
-                tool: Some("AskUserQuestion"),
-                ..Activity::default()
-            },
-        ));
-
+    if keep_held_question(meta, ws, event, now) {
         return;
     }
 
     let shown = calls::shown(meta, ws, &subagent_ids(meta, ws, now), now);
-    let current = if matches!(event, "Notification" | "PreToolUse") {
+    let current = if matches!(event, "Notification" | "PreToolUse" | "Interrupt") {
         read_state(meta, ws, now)
     } else {
         None

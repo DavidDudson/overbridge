@@ -13,6 +13,7 @@ use crate::unanswered;
 use serde_json::Value;
 
 use crate::env::Env;
+use crate::calls;
 use crate::state::{Activity, State, open_question, read_state, record_state};
 use crate::util::str_field;
 
@@ -167,6 +168,9 @@ pub fn wait(waiting: &Waiter<'_>, pace: &impl Pace) -> Option<String> {
             .ok()?
         } {
             // a woken turn fires no prompt hook, so say here that it is working; an open question holds the events back
+            // locked, so a question asked between the look and the write is not written over
+            let _lock = calls::lock(meta, ws);
+
             if open_question(meta, ws, now()).is_none() {
                 drop(record_state(
                     meta,
