@@ -191,7 +191,7 @@ pub(super) fn area(shell: &mut Shell, cx: &Context<'_, Shell>) -> Option<AnyElem
     }
     sync(shell);
     let picked = shell.picked_layout();
-    let shared = shell.diff_header.prefs;
+    let shared = shell.diff.header.prefs;
     if let Some(chosen) = shell
         .finished
         .whole
@@ -199,7 +199,7 @@ pub(super) fn area(shell: &mut Shell, cx: &Context<'_, Shell>) -> Option<AnyElem
         .as_mut()
         .and_then(|pane| pane.sync_prefs(shared))
     {
-        shell.diff_header.prefs = chosen;
+        shell.diff.header.prefs = chosen;
         shell.save_layout(cx);
     }
     let on_pick = picker(cx);
