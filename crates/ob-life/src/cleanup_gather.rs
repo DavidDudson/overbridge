@@ -532,10 +532,22 @@ pub(crate) fn gather_facts(target: &Target, deps: &dyn Deps) -> Result<Workspace
                 .is_some_and(|name| !name.is_empty())
         })
         .and_then(|(repo, found)| found.id_from_branch(repo.claim.branch.as_deref()?));
-    let named_id = first
+    // the repo the topic was made for reads it and its item, wherever it sorts
+    let owner = target
+        .topic
+        .as_deref()
+        .and_then(|topic| {
+            with_tracker
+                .iter()
+                .find(|(repo, found)| found.topic_item(topic, &repo.repo).is_some())
+        })
+        .or(first);
+    let named_id = owner
         .and_then(|(repo, found)| found.item_of(&target.ws, target.topic.as_deref(), &repo.repo));
-    let fact = |id: Option<&String>| -> Result<Option<ItemFact>, ReadError> {
-        let (Some(id), Some((_repo, found))) = (id, first) else {
+    let fact = |id: Option<&String>,
+                tracker: Option<&(&TargetRepo, Tracker)>|
+     -> Result<Option<ItemFact>, ReadError> {
+        let (Some(id), Some((_repo, found))) = (id, tracker) else {
             return Ok(None);
         };
 
@@ -544,11 +556,11 @@ pub(crate) fn gather_facts(target: &Target, deps: &dyn Deps) -> Result<Workspace
             status: found.status(id, deps.exec())?,
         }))
     };
-    let item = fact(item_id.as_ref())?;
+    let item = fact(item_id.as_ref(), first)?;
     let named = if named_id == item_id {
         item.clone()
     } else {
-        fact(named_id.as_ref())?
+        fact(named_id.as_ref(), owner)?
     };
     let looked_for = item_id.as_ref().or(named_id.as_ref());
     let mut repos = Vec::new();
@@ -742,12 +754,22 @@ mod tests {
         assert_eq!(facts.problems, Vec::<String>::new());
     }
 
-    #[test]
-    fn a_workspace_whose_name_says_nothing_is_matched_by_its_topic() {
+    #[rstest]
+    #[case::only_repo(&["app"])]
+    #[case::after_another_repo(&["alib", "app"])]
+    fn a_workspace_whose_name_says_nothing_is_matched_by_its_topic(#[case] repos: &[&str]) {
         let mut titled = world(Vec::new());
         titled.tracker = Some(crate::cleanup_tracker::tests::tracker());
         let made_for = Target {
             topic: Some("item:app:12".to_owned()),
+            repos: repos
+                .iter()
+                .map(|repo| TargetRepo {
+                    repo: (*repo).to_owned(),
+                    wt: PathBuf::from("/root/w1").join(repo),
+                    claim: Claim::default(),
+                })
+                .collect(),
             ..target()
         };
 
