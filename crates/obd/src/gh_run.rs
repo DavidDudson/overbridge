@@ -14,8 +14,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use ob_config::{ROOT_CONFIG_FILE, load_root_layers};
+use ob_forge::ForgeItem;
 use ob_gh::{
-    GhBulk, GhBulkPolicy, GhItem, GhRequest, GraphQl, ListRead, ListValue, Need, ReadOptions,
+    GhBulk, GhBulkPolicy, GhRequest, GraphQl, ListRead, ListValue, Need, ReadOptions,
     handle_invalidate_with, parse_invalidation, parse_request, request_problem, run_gh_request,
 };
 use percent_encoding::percent_decode_str;
@@ -44,7 +45,7 @@ const COUNT_LIMIT: Duration = Duration::from_secs(5);
 
 type Answering = Pin<Box<dyn Future<Output = Reply> + Send>>;
 type Replying = Pin<Box<dyn Future<Output = String> + Send>>;
-type Itemed = Pin<Box<dyn Future<Output = Result<GhItem, String>> + Send>>;
+type Itemed = Pin<Box<dyn Future<Output = Result<ForgeItem, String>> + Send>>;
 type Counting = Pin<Box<dyn Future<Output = Option<u64>> + Send>>;
 
 /// What `gh-bulk` of the root config says: whether the store is on, and how long it holds things.
@@ -308,7 +309,7 @@ impl GhHandle {
         repo: String,
         number: u64,
         force: bool,
-    ) -> Result<GhItem, String> {
+    ) -> Result<ForgeItem, String> {
         (self.item)(repo, number, force).await
     }
 
@@ -363,7 +364,7 @@ async fn read_item<Transport: GraphQl>(
     repo: String,
     number: u64,
     live_read: bool,
-) -> Result<GhItem, String> {
+) -> Result<ForgeItem, String> {
     let options = ReadOptions {
         fresh: live_read,
         body: true,

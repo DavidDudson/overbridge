@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use ob_cache::{Cache, GetOptions, Options};
-use ob_gh::GhItem;
+use ob_forge::ForgeItem;
 use ob_proto::gui::{TicketComment, TicketDoc, TicketField, TicketLink};
 use ob_tickets::{ReadProvider, Said};
 use serde_json::json;
@@ -67,8 +67,8 @@ fn asked(id: &str, repo: Option<&str>, slug_of: impl Fn(&str) -> Option<String>)
     }
 }
 
-fn issue_doc(item: &GhItem) -> TicketDoc {
-    let linked = |other: &ob_gh::ItemRef| TicketLink {
+fn issue_doc(item: &ForgeItem) -> TicketDoc {
+    let linked = |other: &ob_forge::ItemRef| TicketLink {
         id: other.number.to_string(),
         repo: other.repo.clone(),
         title: other.title.clone(),
@@ -102,8 +102,8 @@ fn issue_doc(item: &GhItem) -> TicketDoc {
         id: item.number.to_string(),
         repo: item.repo.clone(),
         kind: match item.kind {
-            ob_gh::ItemKind::Issue => "Issue",
-            ob_gh::ItemKind::Pr => "Pull request",
+            ob_forge::ItemKind::Issue => "Issue",
+            ob_forge::ItemKind::Pr => "Pull request",
         }
         .to_owned(),
         title: item.title.clone(),
