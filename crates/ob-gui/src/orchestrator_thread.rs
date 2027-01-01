@@ -17,6 +17,7 @@ use crate::fonts::Typeset as _;
 use crate::orchestrator::Facts;
 use crate::orchestrator_question::Asked;
 use crate::shell::Shell;
+use crate::shell::output_side::{self, Output};
 use crate::shell::sdk_jump;
 use crate::thread::message::{Author, Message};
 use crate::thread::tool_call::{Outcome, ToolCall};
@@ -539,6 +540,15 @@ impl OrchestratorThread {
         let (first, second) = (tool.id.clone(), tool.id.clone());
         let (of, shown) = (self.of.clone(), self.of.clone());
 
+        // a finished command's output is read beside the chat, not in it
+        if let Some(ws) = &self.of
+            && tool.name == "Bash"
+            && tool.output.is_some()
+            && tool.children.is_empty()
+        {
+            return output_side::offer(call.open(false), ws, &tool.id, shell);
+        }
+
         call.on_press(TOOL_CALL_TOGGLE, move |open, _, cx| {
             let _gone = toggled.update(cx, |shell, cx| {
                 shell.in_thread(of.as_deref(), Press::Open(first.clone(), open), cx);
@@ -549,6 +559,36 @@ impl OrchestratorThread {
                 shell.in_thread(shown.as_deref(), Press::All(second.clone()), cx);
             });
         })
+    }
+
+    /// What the output pane shows of the call `id`.
+    pub(crate) fn output(&self, id: &str) -> Option<Output> {
+        let call = ob_gui_chat::tool(self.transcript.blocks(), id)?;
+        let text = call
+            .output
+            .as_deref()
+            .or_else(|| self.tails.get(&call.id).map(String::as_str))?;
+        let row = Row::of(call);
+        let elapsed = call.millis.map(ob_time::duration::brief_millis);
+        let word = call.failed.then(|| "failed".to_owned());
+        let status: Vec<String> = elapsed.into_iter().chain(word).collect();
+        let command = if call.name == "Bash" {
+            call.input.clone()
+        } else {
+            row.reason
+        };
+
+        Some(Output {
+            command: clean(&command),
+            status: status.join(", "),
+            failed: call.failed,
+            text: clean(text),
+        })
+    }
+
+    /// The newest finished command or script.
+    pub(crate) fn last_command(&self) -> Option<String> {
+        ob_gui_chat::last_command(self.transcript.blocks()).map(|call| call.id.clone())
     }
 
     pub(crate) fn edit_at(&self, id: &str) -> Option<EditAt<'_>> {

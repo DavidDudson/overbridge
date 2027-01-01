@@ -32,4 +32,5 @@ paths:
 - Hold a workspace's terminal agent (`Terminals::hold`) while its SDK view is chosen or being switched to. The choice is `sdk-view` in `gui-layout.json`.
 - Draw the SDK view's pending `AskUserQuestion` under its thread (`sdk_ask.rs`) from `PromptPane`, which holds the picks, and answer it only with a `question-reply` to `/chat/<ws>/command`. Draw an option's preview as text, without tags when it is HTML.
 - Approve a waiting plan only on the document whose text is the prompt's plan (`PlanApprovals`), once per request, with no button when none waits. Unsent comments go first, as a deny note, so the agent stays in plan mode; an approval sets the mode in the same reply.
+- A finished command's row in the SDK view, or ctrl+o, draws its output in the diff's place (`output_side.rs`), errors first for a failed one. Decide it at draw time and never change `Sides` for it. Offer Run again only for what `ob_action::check_words` takes.
 - `gui-chat.enabled` stays off by default.

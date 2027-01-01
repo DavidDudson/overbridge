@@ -194,6 +194,10 @@ impl SdkViews {
         }
     }
 
+    pub(super) fn thread(&self, ws: &str) -> Option<&OrchestratorThread> {
+        self.panes.get(ws).map(|pane| &pane.thread)
+    }
+
     pub(super) fn thread_mut(&mut self, ws: &str) -> Option<&mut OrchestratorThread> {
         self.panes.get_mut(ws).map(|pane| &mut pane.thread)
     }
@@ -281,6 +285,17 @@ fn post_command(
 }
 
 /// [`post_command`] that only reports a refusal.
+/// Whether `ws`'s message box has the keyboard.
+pub(super) fn typing(shell: &Shell, ws: &str, window: &Window, cx: &gpui::App) -> bool {
+    let inputs = shell
+        .sdk
+        .panes
+        .get(ws)
+        .and_then(|pane| pane.inputs.as_ref());
+
+    inputs.is_some_and(|inputs| composer::typing(inputs, window, cx))
+}
+
 pub(super) fn tell(
     shell: &mut Shell,
     ws: &str,

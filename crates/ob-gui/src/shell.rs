@@ -224,6 +224,8 @@ mod list_search;
 mod more_host;
 #[path = "new_workspace.rs"]
 mod new_workspace;
+#[path = "output_side.rs"]
+pub(crate) mod output_side;
 #[path = "panel_host.rs"]
 mod panel_host;
 #[path = "panes_host.rs"]
@@ -481,6 +483,7 @@ pub(crate) struct Shell {
     /// The composer exists only when it is enabled.
     chat: ChatSection,
     sdk: sdk_view::SdkViews,
+    output: output_side::OutputSide,
     root: PathBuf,
     reach: reach_host::Reach,
     tabs: Tabs,
@@ -598,6 +601,7 @@ impl Shell {
             _theme_task: theme_task(launch.theme_changes, cx),
             changes: proposals_side::ProposalsSide::default(),
             pending: pending_side::PendingSide::default(),
+            output: output_side::OutputSide::default(),
             reviews: ReviewsHost::new(
                 root.clone(),
                 reach.daemon.clone(),
@@ -891,6 +895,10 @@ impl Shell {
         if pending_side::uncover(self, window, cx) {
             return;
         }
+        if output_side::close(self) {
+            cx.notify();
+            return;
+        }
         self.focus_turns(false);
         let covering = self.controller.workspaces().focused();
         if covering.is_some_and(|ws| split_view::single_side(self, ws).is_some()) {
@@ -1138,6 +1146,7 @@ impl Shell {
 
     fn open_full_diff(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         pending_side::dismiss(self);
+        output_side::close(self);
         let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
             return;
         };
@@ -1944,6 +1953,7 @@ impl Shell {
         self.drop_step(ws);
         if self.controller.workspaces().focused() == Some(ws) {
             pending_side::dismiss(self);
+            output_side::close(self);
         }
         if self.diff_on_screen().is_none() {
             let beside = split_view::split_sides(self);
@@ -5153,8 +5163,9 @@ impl Shell {
 
     fn tab_content(&mut self, workspace: &str, cx: &Context<'_, Self>) -> AnyElement {
         if self.placement(workspace) == Placement::Full
-            && let Some(area) =
-                pending_side::area(self, workspace, cx).or_else(|| self.diff_content(workspace, cx))
+            && let Some(area) = pending_side::area(self, workspace, cx)
+                .or_else(|| output_side::area(self, workspace, cx))
+                .or_else(|| self.diff_content(workspace, cx))
         {
             return area;
         }
@@ -5739,6 +5750,15 @@ impl Shell {
 
     fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<'_, Self>) {
         if self.leave_filter(&event.keystroke, window, cx) {
+            return;
+        }
+        if output_side::key(
+            self,
+            &key_of(&event.keystroke),
+            &event.keystroke,
+            window,
+            cx,
+        ) {
             return;
         }
         if !self.focus.is_focused(window) {

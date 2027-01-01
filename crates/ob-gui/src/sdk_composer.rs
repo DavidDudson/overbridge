@@ -1,7 +1,9 @@
 //! The message box under a workspace's SDK view: send or queue, stop, and the permission mode.
 //! obd holds the queue; this only asks.
 
-use gpui::{App, Context, Entity, IntoElement, RenderOnce, SharedString, WeakEntity, Window};
+use gpui::{
+    App, Context, Entity, Focusable as _, IntoElement, RenderOnce, SharedString, WeakEntity, Window,
+};
 use gpui_component::IndexPath;
 use gpui_component::input::{InputEvent, TextareaState};
 use gpui_component::select::{SearchableVec, SelectEvent};
@@ -26,6 +28,10 @@ const MODES: [(&str, &str); 3] = [
 pub(super) struct Inputs {
     draft: Entity<TextareaState>,
     mode: Entity<select::State>,
+}
+
+pub(super) fn typing(inputs: &Inputs, window: &Window, cx: &App) -> bool {
+    inputs.draft.focus_handle(cx).is_focused(window)
 }
 
 fn options() -> Vec<SharedString> {
