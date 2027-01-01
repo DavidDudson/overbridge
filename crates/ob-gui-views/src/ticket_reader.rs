@@ -1,5 +1,7 @@
 //! The full-screen ticket reader: where it is, what it draws and what of tracker text reaches it.
 
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use ob_gui_api::Token;
 use ob_proto::gui::{TicketDoc, TicketLink, WorkRow};
 use ob_worklist::age;
@@ -78,6 +80,13 @@ pub enum Read {
 pub struct TicketReader {
     trail: Vec<Entry>,
     read: Read,
+    /// Which read is awaited, unique across readers, so that only its reply is taken.
+    awaiting: u64,
+}
+
+fn next_read() -> u64 {
+    static READS: AtomicU64 = AtomicU64::new(0);
+    READS.fetch_add(1, Ordering::Relaxed)
 }
 
 impl TicketReader {
@@ -108,6 +117,7 @@ impl TicketReader {
                 above,
             }],
             read: Read::Loading,
+            awaiting: next_read(),
         }
     }
 
@@ -121,33 +131,42 @@ impl TicketReader {
         &self.read
     }
 
+    /// The read whose reply `answered` takes.
+    #[must_use]
+    pub const fn awaiting(&self) -> u64 {
+        self.awaiting
+    }
+
+    fn reading(mut self) -> Self {
+        self.read = Read::Loading;
+        self.awaiting = next_read();
+        self
+    }
+
     /// Open a link, reading it from the start.
     #[must_use]
     pub fn follow(mut self, target: TicketRef) -> Self {
         self.trail.push(Entry::bare(target));
-        self.read = Read::Loading;
-        self
+        self.reading()
     }
 
     /// The ticket before this one; none when the first is shown, so the reader closes.
     #[must_use]
     pub fn back(mut self) -> Option<Self> {
         self.trail.pop()?;
-        self.read = Read::Loading;
-        (!self.trail.is_empty()).then_some(self)
+        (!self.trail.is_empty()).then(|| self.reading())
     }
 
     /// Read the shown ticket again.
     #[must_use]
-    pub fn again(mut self) -> Self {
-        self.read = Read::Loading;
-        self
+    pub fn again(self) -> Self {
+        self.reading()
     }
 
-    /// What a read of `target` answered. A reply to a ticket no longer shown is dropped.
+    /// What the read numbered `read` answered. A reply to a superseded read is dropped.
     #[must_use]
-    pub fn answered(mut self, target: &TicketRef, reply: Result<TicketDoc, String>) -> Self {
-        if self.target() == Some(target) {
+    pub fn answered(mut self, read: u64, reply: Result<TicketDoc, String>) -> Self {
+        if self.awaiting == read {
             self.read = match reply {
                 Ok(doc) => Read::Shown(Box::new(doc)),
                 Err(why) => Read::Failed(clean(&why)),
@@ -190,9 +209,14 @@ impl TicketReader {
             .above
             .iter()
             .filter(|above| {
-                doc.parent
-                    .as_ref()
-                    .is_none_or(|parent| parent.id != above.target.id)
+                // a row names its repo as registered, and the document as `owner/name`
+                let is_parent = |parent: &TicketLink| {
+                    let TicketRef { id, repo } = &above.target;
+                    parent.id == *id
+                        && (parent.repo == *repo
+                            || (*repo == entry.target.repo && parent.repo == doc.repo))
+                };
+                !doc.parent.as_ref().is_some_and(is_parent)
             })
             .map(|above| FactLine {
                 span: Span::new(
@@ -230,9 +254,10 @@ impl TicketReader {
         let Read::Shown(doc) = &self.read else {
             return Vec::new();
         };
+        // trimmed only to find an empty one: a leading indent is a code block
         let description = match doc.description.trim() {
             "" => "No description.".to_owned(),
-            text => clean(text),
+            _ => clean(&doc.description),
         };
         let shown = u64::try_from(doc.comments.len()).unwrap_or(u64::MAX);
         let earlier = doc.comment_count.saturating_sub(shown);
@@ -329,6 +354,7 @@ mod tests {
 
     fn doc() -> TicketDoc {
         TicketDoc {
+            repo: "acme/app".to_owned(),
             status: "OPEN".to_owned(),
             comment_count: 2,
             comments: vec![TicketComment {
@@ -348,8 +374,8 @@ mod tests {
 
     fn shown() -> TicketReader {
         let reader = TicketReader::on_row(&row());
-        let target = reader.target().unwrap().clone();
-        reader.answered(&target, Ok(doc()))
+        let read = reader.awaiting();
+        reader.answered(read, Ok(doc()))
     }
 
     #[test]
@@ -374,9 +400,37 @@ mod tests {
     }
 
     #[test]
+    fn an_epic_in_another_repo_of_the_same_number_keeps_its_link() {
+        let elsewhere = TicketDoc {
+            parent: Some(TicketLink {
+                id: "3".to_owned(),
+                repo: "acme/lib".to_owned(),
+                title: "Other".to_owned(),
+                status: "OPEN".to_owned(),
+            }),
+            ..doc()
+        };
+        let reader = TicketReader::on_row(&row());
+        let read = reader.awaiting();
+        let facts = reader.answered(read, Ok(elsewhere)).facts();
+
+        assert!(
+            facts
+                .iter()
+                .any(|line| line.open == Some(TicketRef::of_key("app#3")))
+        );
+    }
+
+    #[test]
     fn a_late_reply_is_dropped_and_earlier_comments_are_counted() {
-        let late = TicketRef::of_key("app#9");
-        let reader = shown().answered(&late, Err("late".to_owned()));
+        let reader = shown();
+        let first = reader.awaiting();
+        let reader = reader.again();
+        let second = reader.awaiting();
+        // the refresh answers first, then the read it replaced
+        let reader = reader
+            .answered(second, Ok(doc()))
+            .answered(first, Err("late".to_owned()));
 
         let heads: Vec<Option<String>> =
             reader.body(0).into_iter().map(|block| block.head).collect();
