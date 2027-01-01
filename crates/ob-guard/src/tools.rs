@@ -197,6 +197,11 @@ impl<'a> Scope<'a> {
             .is_some_and(|tmp| is_inside(abs, tmp))
     }
 
+    /// Whether `path`, as something outside the guard wrote it, is in this workspace.
+    pub(crate) fn own(&self, path: &Path) -> bool {
+        is_inside(&self.expand(&path.to_string_lossy()), &self.ws_path)
+    }
+
     /// Under the root outside this workspace and its scratch folder; unlike [`Self::foreign`], `read-paths` do not relax it.
     pub(crate) fn shared(&self, abs: &Path) -> bool {
         is_inside(abs, &self.root_path) && !is_inside(abs, &self.ws_path) && !self.in_tmp(abs)

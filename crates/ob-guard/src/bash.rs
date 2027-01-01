@@ -244,7 +244,7 @@ fn shell_reason(
 
     if let Some(reason) = path_reason(&view, scope, cwd)
         .or_else(|| raw_gh_reason(&view, cmd, scope, cwd, advice))
-        .or_else(|| crate::stack_gate::refusal(cmd, scope.ctx.next_major))
+        .or_else(|| stack_reason(cmd, scope, cwd))
     {
         return block(reason);
     }
@@ -266,6 +266,14 @@ fn shell_reason(
             None
         }
     }
+}
+
+fn stack_reason(cmd: &str, scope: &Scope<'_>, cwd: &Path) -> Option<String> {
+    crate::stack_gate::refusal(cmd, scope.ctx.next_major).or_else(|| {
+        crate::stack_rebase::refusal(cmd, cwd, &|dir, part| scope.expand_in(dir, part), &|tree| {
+            scope.own(tree)
+        })
+    })
 }
 
 fn post_refusal(cmd: &str, ctx: &crate::tools::Ctx) -> Option<&'static str> {

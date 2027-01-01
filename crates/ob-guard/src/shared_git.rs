@@ -143,7 +143,11 @@ fn rebase_target(call: &Invocation) -> Option<Target> {
 }
 
 /// `cwd` and where each `cd` before the last piece that rebases or pulls may have moved (one that may have failed keeps both).
-fn start_dirs(cmd: &str, expand: &dyn Fn(&Path, &str) -> PathBuf, cwd: &Path) -> Vec<PathBuf> {
+pub(crate) fn start_dirs(
+    cmd: &str,
+    expand: &dyn Fn(&Path, &str) -> PathBuf,
+    cwd: &Path,
+) -> Vec<PathBuf> {
     let mut dirs = vec![cwd.to_path_buf()];
     let view = shell_view(cmd)
         .replace("&&", "\n")
