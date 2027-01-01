@@ -9,7 +9,7 @@ use ob_gui_api::metrics::{space, text};
 use ob_gui_api::{Theme, Token};
 use ob_gui_chat::{
     Block, ChatEvent, EditAt, Group, Kind, Pending, Sum, Tool, Transcript, edit_at, first_error,
-    group, own_error, rows, sum, summary, turns,
+    group, own_error, rows, stays_when_folded, sum, summary, turns,
 };
 use serde::Deserialize;
 
@@ -96,7 +96,8 @@ impl Row {
                     | Block::User { .. }
                     | Block::Assistant { .. }
                     | Block::Thinking { .. }
-                    | Block::Error { .. } => None,
+                    | Block::Error { .. }
+                    | Block::Note { .. } => None,
                 })
                 .unwrap_or_default(),
         }
@@ -225,7 +226,7 @@ fn turn_key(turn: &[Block]) -> String {
         .find_map(|block| match block {
             Block::Assistant { id, .. } | Block::Thinking { id, .. } => Some(id.clone()),
             Block::Tool(tool) => Some(tool.id.clone()),
-            Block::User { .. } | Block::Error { .. } => None,
+            Block::User { .. } | Block::Error { .. } | Block::Note { .. } => None,
         })
         .unwrap_or_else(|| sum(turn).asked.to_owned())
 }
@@ -361,8 +362,13 @@ impl OrchestratorThread {
         let folded = (!latest)
             .then(|| blocks.get(range.clone()))
             .flatten()
+            // a turn of notes alone has nothing to fold
+            .filter(|turn| !turn.iter().all(stays_when_folded))
             .map(|turn| self.folded((from, key), &sum(turn), theme, shell));
-        let shown = blocks.get(range).filter(|_| open).unwrap_or_default();
+        let shown = blocks
+            .get(range.clone())
+            .filter(|_| open)
+            .unwrap_or_default();
         let whole = latest_rows(shown).into_iter().filter_map(|row| {
             let index = from.saturating_add(row.start);
             let row = shown.get(row)?;
@@ -371,8 +377,12 @@ impl OrchestratorThread {
                 None => self.block(index, row.first()?, theme, shell),
             }
         });
+        // the notes a closed turn keeps in sight
+        let kept = range
+            .filter(|&index| !open && blocks.get(index).is_some_and(stays_when_folded))
+            .filter_map(|index| self.block(index, blocks.get(index)?, theme, shell));
 
-        folded.into_iter().chain(whole).collect()
+        folded.into_iter().chain(whole).chain(kept).collect()
     }
 
     fn folded(
@@ -428,6 +438,13 @@ impl OrchestratorThread {
                     .into_any_element(),
             ),
             Block::Thinking { .. } => None,
+            Block::Note { text: words } => Some(
+                div()
+                    .typeset(text::READING)
+                    .text_color(rgb(theme.color(Token::InkMuted).hex()))
+                    .child(*words)
+                    .into_any_element(),
+            ),
         }
     }
 
@@ -492,7 +509,8 @@ impl OrchestratorThread {
             Block::User { .. }
             | Block::Assistant { .. }
             | Block::Thinking { .. }
-            | Block::Error { .. } => None,
+            | Block::Error { .. }
+            | Block::Note { .. } => None,
         }
     }
 
@@ -708,7 +726,8 @@ mod tests {
                 Block::User { .. }
                 | Block::Assistant { .. }
                 | Block::Thinking { .. }
-                | Block::Error { .. } => None,
+                | Block::Error { .. }
+                | Block::Note { .. } => None,
             })
             .map(|row| {
                 let done = match &row.outcome {

@@ -1,18 +1,30 @@
 //! The message box under a workspace's SDK view: send or queue, stop, and the permission mode.
 //! obd holds the queue; this only asks.
 
-use gpui::{App, Context, Entity, IntoElement, RenderOnce, SharedString, WeakEntity, Window};
+use gpui::prelude::FluentBuilder as _;
+use gpui::{
+    App, Context, Entity, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce,
+    SharedString, Styled as _, WeakEntity, Window, div, px, rgb,
+};
 use gpui_component::IndexPath;
-use gpui_component::input::{InputEvent, TextareaState};
+use gpui_component::input::{IndentInline, InputEvent, TextareaState};
 use gpui_component::select::{SearchableVec, SelectEvent};
-use ob_gui_api::Theme;
-use ob_gui_api::control_ids::COMPOSER_PERMISSION;
+use ob_gui_api::control_ids::{COMPOSER_COMPLETE, COMPOSER_PERMISSION};
+use ob_gui_api::metrics::{size, space, text};
+use ob_gui_api::{Theme, Token};
+use ob_gui_chat::{Completion, ELSEWHERE, SlashCommand, completions, terminal_only};
 use serde_json::{Value, json};
 
 use super::Shell;
+use crate::click_log::Press as _;
+use crate::controls::clickable::Clickable as _;
 use crate::controls::select::{self, Select};
+use crate::fonts::Typeset as _;
 use crate::orchestrator_thread::clean;
 use crate::thread::composer::{Composer, ComposerAction, Picker};
+
+/// Rows of type-ahead shown at once.
+const SUGGESTED: usize = 6;
 
 /// Claude's mode names and the words for them.
 const MODES: [(&str, &str); 3] = [
@@ -52,6 +64,52 @@ fn mode_command(label: &str) -> Option<Value> {
         .map(|(mode, _)| json!({"type": "set-permission-mode", "mode": mode}))
 }
 
+fn complete(draft: &Entity<TextareaState>, name: &str, window: &mut Window, cx: &mut App) {
+    let words = format!("/{name} ");
+    draft.update(cx, |draft, cx| {
+        draft.set_value(words, window, cx);
+        draft.focus(window, cx);
+    });
+}
+
+/// The type-ahead above the box; a press puts the command in the draft.
+fn suggestions(
+    found: Vec<Completion>,
+    draft: &Entity<TextareaState>,
+    theme: &Theme,
+) -> impl IntoElement + use<> {
+    let colour = |token| rgb(theme.color(token).hex());
+    let (muted, bright) = (colour(Token::InkMuted), colour(Token::InkBright));
+    let rows = found.into_iter().enumerate().map(|(index, row)| {
+        let (draft, name) = (draft.clone(), row.name.clone());
+        div()
+            .id(("sdk-command", index))
+            .flex()
+            .gap(px(f32::from(space::S8)))
+            .py(px(f32::from(space::S4)))
+            .typeset(text::LABEL)
+            .child(
+                div()
+                    .flex_none()
+                    .text_color(bright)
+                    .child(format!("/{}", clean(&row.name))),
+            )
+            .child(
+                div()
+                    .min_w_0()
+                    .truncate()
+                    .text_color(muted)
+                    .child(clean(&row.detail)),
+            )
+            .clickable(theme)
+            .on_press(COMPOSER_COMPLETE, move |_, window, cx| {
+                complete(&draft, &name, window, cx);
+            })
+    });
+
+    div().flex().flex_col().children(rows)
+}
+
 /// The oldest queued message, and how many wait behind it.
 fn next_row(queued: &[String]) -> Option<String> {
     let first = clean(queued.first()?);
@@ -80,6 +138,13 @@ fn submit(
     cx: &mut Context<'_, Shell>,
 ) {
     let text = draft.read(cx).value().to_string();
+    if action == ComposerAction::Send
+        && let Some(name) = terminal_only(&text, shell.sdk.commands(ws))
+    {
+        shell.notice = Some(format!("/{name}: {ELSEWHERE}"));
+        cx.notify();
+        return;
+    }
     let Some(body) = command(action, &text) else {
         return;
     };
@@ -152,6 +217,8 @@ pub(super) struct Dock {
     pub(super) turning: bool,
     /// The session's mode, once it has said one.
     pub(super) mode: Option<String>,
+    /// What the session takes after a slash.
+    pub(super) commands: Vec<SlashCommand>,
     /// Refusals so far; a new one puts the session's mode back on the select.
     pub(super) failures: usize,
 }
@@ -184,6 +251,10 @@ impl RenderOnce for Dock {
             options: options(),
         };
         let (shell, ws, draft) = (self.shell, self.ws, inputs.draft.clone());
+        let found = completions(&inputs.draft.read(cx).value(), &self.commands, SUGGESTED);
+        let first = found.first().map(|row| row.name.clone());
+        let typing = inputs.draft.clone();
+        let list = (!found.is_empty()).then(|| suggestions(found, &inputs.draft, &self.theme));
         let composer = Composer::new("sdk-composer", &inputs.draft, permission, &self.theme)
             .running(self.turning)
             .on_action(move |action, window, cx| {
@@ -192,10 +263,25 @@ impl RenderOnce for Dock {
                 });
             });
 
-        match next_row(&self.queued) {
+        let composer = match next_row(&self.queued) {
             Some(message) => composer.queued(message),
             None => composer,
-        }
+        };
+
+        div()
+            .flex()
+            .flex_col()
+            .w_full()
+            .max_w(px(f32::from(size::READING)))
+            // Tab takes the first row rather than indenting
+            .when_some(first, |dock, name| {
+                dock.capture_action(move |_: &IndentInline, window, cx| {
+                    complete(&typing, &name, window, cx);
+                    cx.stop_propagation();
+                })
+            })
+            .children(list)
+            .child(composer)
     }
 }
 
