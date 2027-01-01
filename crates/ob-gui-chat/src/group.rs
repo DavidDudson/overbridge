@@ -77,7 +77,8 @@ pub fn group(row: &[Block]) -> Option<Group> {
             Block::User { .. }
             | Block::Assistant { .. }
             | Block::Thinking { .. }
-            | Block::Error { .. } => None,
+            | Block::Error { .. }
+            | Block::Note { .. } => None,
         })
         .collect();
     let (first, kind) = (calls.first()?, Kind::of(row.first()?)?);

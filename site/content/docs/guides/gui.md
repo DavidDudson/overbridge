@@ -182,6 +182,8 @@ A failed check or lint lists each place its output named, as `file:line` and mes
 
 **Comment** in the panel's header, or `c`, turns on picking (while an artifact is shown, `c` no longer folds a group in the workspace list; `Enter` still does): click a paragraph, heading, list item, table or code block, type what should change and press `Enter`. Each comment gets a numbered pin and a line under the document, marked **Not sent**. **Send** or `Ctrl-Enter` sends the unsent ones to the workspace's agent with the file and each quoted block, and marks them **With the agent**; a send that fails keeps them and shows under the status bar's error icon. Comments last until the window closes.
 
+A finished command line in the SDK view opens its output where the diff is, and `ctrl+o` does the same for the newest one. A failed command opens on its errors; **Errors** and **Everything** switch between the two. **Copy** takes the lines shown. **Run again** queues a plain `overbridge check` command without telling the agent. `ctrl+o`, `esc` or the close button brings the diff back.
+
 A plan that waits for approval in the SDK view is the document shown when you open its workspace's artifacts, unless another waiting plan is already on screen. **Approve, ask me first** (`y`) lets the agent carry on and asks before each edit; **Approve, edit freely** accepts its edits as they come. With comments not yet sent, send them first (`y` sends them too): they go back to the agent without approving, so it stays in plan mode. The document then says **Plan approved** once you approve.
 
 {{<demo name="gui-plan-approval" />}}
