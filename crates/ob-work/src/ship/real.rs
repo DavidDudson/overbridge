@@ -21,7 +21,7 @@ use serde_json::Value;
 use super::prepare::{Lookup, Plain, Run, Said, no_pr, prepare};
 use super::record::{base_of, ship_facts};
 use crate::ship_block::{self, GitTree, PR_FIELDS, ReadError, Reads};
-use ob_workitem::{Proc, Provider, Refusal, Settings};
+use ob_workitem::{ItemProviders, Proc, Provider, Refusal, Settings};
 
 /// How long one `git` or `gh` call may run.
 const LIMIT: Duration = Duration::from_secs(60);
@@ -436,7 +436,7 @@ fn checked_state(env: &Env) -> Result<Value, StateError> {
 pub(super) fn document(
     env: &Env,
     git: &dyn Git,
-    providers: Registry,
+    (providers, items): (Registry, ItemProviders),
     bots: Bots,
 ) -> Result<String, Refusal> {
     let dir: PathBuf = git
@@ -451,7 +451,7 @@ pub(super) fn document(
         .get("projectManagement")
         .and_then(Settings::from_json)
     {
-        Some(settings) => Some(Provider::new(settings, &proc)?),
+        Some(settings) => Some(Provider::new(settings, &proc, items)?),
         None => None,
     };
     let state = checked_state(env).map_err(|why| Refusal(why.to_string()))?;

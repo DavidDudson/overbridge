@@ -1,9 +1,8 @@
 //! Keep the tracker in step with what workspaces claim: a claimed item is assigned to the user and given its configured
-//! fields and labels, and its status (on GitHub, the board's) follows the claim and its PRs. Only a change of stage writes, so a status a person sets by hand
+//! fields and labels, and its status follows the claim and its PRs. Only a change of stage writes, so a status a person sets by hand
 //! stands.
 
 use ob_shellview::Vocabulary;
-use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -11,12 +10,10 @@ use ob_automation::{Log, Note};
 use ob_env::Env;
 use ob_git::worktree::Cli as GitCli;
 use ob_proto::state_view::{self, StateError, Workspaces};
-use ob_refresh::gh_facts;
-use ob_refresh::worklist_values::Values;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::Value;
 
-use super::pm::{Edit, JiraSync, Proc, Provider, Rest, RouteFile, Settings, fill, set_status};
+use super::pm::{StatusWrite, SyncProvider, SyncProviders, SyncTarget};
 
 /// How long a claim whose write failed waits before the next try.
 const RETRY_MS: u64 = 60 * 60 * 1000;
@@ -98,7 +95,7 @@ struct Claim {
 struct Wanted {
     claim: Claim,
     id: String,
-    jira: bool,
+    ticket: bool,
     assign: bool,
     /// The resolved `sync.status` block.
     board: Option<Value>,
@@ -114,8 +111,10 @@ struct Wanted {
 struct Entry {
     claim: Claim,
     id: String,
-    jira: bool,
-    /// The issue's `owner/name`, or the Jira server.
+    /// The item is a ticket on its own server; the ledger's key for it is fixed.
+    #[serde(rename = "jira")]
+    ticket: bool,
+    /// The issue's `owner/name`, or the ticket server.
     slug: Option<String>,
     board: Option<Value>,
     /// Whether overbridge added the assignee, so may take it off; none until assignment was tried.
@@ -303,7 +302,7 @@ fn waiting(entry: &Entry, now_ms: u64) -> bool {
 /// The entry of a claim that asks for writes, brought up to date.
 fn update(mut entry: Entry, item: &Wanted, now_ms: u64, effects: &mut impl Effects) -> Entry {
     entry.id.clone_from(&item.id);
-    entry.jira = item.jira;
+    entry.ticket = item.ticket;
     entry.board.clone_from(&item.board);
     entry.assigned = entry.assigned.filter(|_| item.assign);
     // a PR once recorded stays one: a release after it is not "without a PR"
@@ -379,7 +378,7 @@ fn claim_of(ws: &str, held: state_view::Claim<'_>) -> Result<Option<Claim>, Stat
 }
 
 /// The claim's item, when its repo's resolved config can be read; with syncing off it asks for no write.
-fn wanted(env: &Env, claim: Claim, top: Option<&Value>) -> Option<Wanted> {
+fn wanted(env: &Env, claim: Claim, top: Option<&Value>, trackers: SyncProviders) -> Option<Wanted> {
     let dir = env.root.join(&claim.ws).join(&claim.repo);
     let config = dir
         .is_dir()
@@ -398,19 +397,22 @@ fn wanted(env: &Env, claim: Claim, top: Option<&Value>) -> Option<Wanted> {
         stage: stage_of(top, &claim.repo, &claim.branch, claim.pr),
         claim,
         id,
-        jira: block.get("name").and_then(Value::as_str) == Some("jira"),
+        ticket: trackers.iter().any(|tracker| {
+            tracker.tickets && block.get("name").and_then(Value::as_str) == Some(tracker.name)
+        }),
     })
 }
 
-/// The real writes: `gh` in the claim's worktree (or at the root once that is gone), or the Jira REST API.
-struct Gh<'run> {
+/// The real writes, through the linked tracker's port.
+struct Writes<'run> {
     env: &'run Env,
+    trackers: SyncProviders,
     log: Log,
     now_ms: u64,
     written: Vec<Written>,
 }
 
-impl Gh<'_> {
+impl Writes<'_> {
     fn note(entry: &Entry, note: Note<'_>, log: &Log) {
         let target = format!("#{}", entry.id);
         log.note(
@@ -421,76 +423,36 @@ impl Gh<'_> {
         );
     }
 
-    /// Run `work` on the entry's provider and log how it went; `done` gives the reason to log when it wrote.
+    fn target<'a>(&'a self, entry: &'a Entry) -> SyncTarget<'a> {
+        SyncTarget {
+            env: self.env,
+            ws: &entry.claim.ws,
+            repo: &entry.claim.repo,
+            id: &entry.id,
+            slug: entry.slug.as_deref(),
+            board: entry.board.as_ref(),
+            now_ms: self.now_ms,
+        }
+    }
+
+    fn tracker(&self, entry: &Entry) -> Result<&'static SyncProvider, String> {
+        self.trackers
+            .iter()
+            .find(|tracker| tracker.tickets == entry.ticket)
+            .ok_or_else(|| "no provider serves this claim's tracker".to_owned())
+    }
+
+    /// Run `work` on the entry's tracker and log how it went; `done` gives the reason to log when it wrote.
     fn with<Out>(
         &mut self,
         entry: &Entry,
         action: &'static str,
-        work: impl FnOnce(&Provider<'_>, &Proc<'_>) -> Result<Out, String>,
+        work: impl FnOnce(&SyncProvider, &SyncTarget<'_>) -> Result<Out, String>,
         done: impl FnOnce(&Out) -> Option<String>,
     ) -> Option<Out> {
-        let worktree = self.env.root.join(&entry.claim.ws).join(&entry.claim.repo);
-        let dir = if worktree.is_dir() {
-            worktree
-        } else {
-            self.env.root.clone()
-        };
-        let proc = Proc(&dir);
-        // without a slug yet, the repo is read from the worktree's own config and remote
-        let block = entry.slug.as_ref().map_or_else(
-            || {
-                ob_config_run::config_get::resolve(self.env, &GitCli, Some(&dir.to_string_lossy()))
-                    .and_then(|config| config.get("projectManagement").cloned())
-                    .unwrap_or(Value::Null)
-            },
-            |slug| json!({"name": "github", "project": slug}),
-        );
-        let answer = Settings::from_json(&block)
-            .ok_or_else(|| "project-management names no tracker".to_owned())
-            .and_then(|settings| Provider::new(settings, &proc).map_err(|refusal| refusal.0))
-            .and_then(|provider| work(&provider, &proc));
-
-        self.settle(entry, action, answer, done)
-    }
-
-    /// Run `work` on the Jira server of jira-cli's config, and log how it went.
-    fn jira<Out>(
-        &mut self,
-        entry: &Entry,
-        action: &'static str,
-        work: impl FnOnce(&JiraSync<'_>, &str, Option<u64>) -> Result<Out, String>,
-        done: impl FnOnce(&Out) -> Option<String>,
-    ) -> Option<Out> {
-        let answer = Rest::load(&|key: &str| std::env::var(key).ok()).and_then(|rest| {
-            if entry
-                .slug
-                .as_ref()
-                .is_some_and(|held| held != rest.server())
-            {
-                return Err(
-                    "jira: jira-cli now points at another server than this claim's".to_owned(),
-                );
-            }
-            let routes = RouteFile {
-                path: self.env.meta().join("jira-transitions.json"),
-                server: rest.server().to_owned(),
-                failed: RefCell::default(),
-            };
-            let out = work(
-                &JiraSync {
-                    api: &rest,
-                    routes: &routes,
-                },
-                rest.server(),
-                rest.board(),
-            );
-
-            if let Some(why) = routes.failed.take() {
-                Self::note(entry, Note::idle(("tracker", "routes"), &why), &self.log);
-            }
-
-            out
-        });
+        let answer = self
+            .tracker(entry)
+            .and_then(|tracker| work(tracker, &self.target(entry)));
 
         self.settle(entry, action, answer, done)
     }
@@ -507,8 +469,8 @@ impl Gh<'_> {
             Ok(out) => {
                 if let Some(reason) = done(&out) {
                     Self::note(entry, Note::done(("tracker", action), &reason), &self.log);
-                    let github = entry.slug.clone().filter(|_| !entry.jira);
-                    self.written.extend(github.map(|repo| Written {
+                    let forge = entry.slug.clone().filter(|_| !entry.ticket);
+                    self.written.extend(forge.map(|repo| Written {
                         repo,
                         number: entry.id.clone(),
                     }));
@@ -523,15 +485,16 @@ impl Gh<'_> {
     }
 }
 
-impl Fill for Gh<'_> {
-    // config gives a GitHub repo no fields or labels, so this is only ever a Jira ticket
+impl Fill for Writes<'_> {
     fn fill(&mut self, entry: &Entry, sync: &Value) -> Option<()> {
-        self.jira(
-            entry,
-            "fill",
-            |jira, _, board| fill(jira.api, &entry.id, sync, board),
-            |_| Some("filled its blank fields and labels".to_owned()),
-        )
+        let Some(give) = self.tracker(entry).ok().and_then(|tracker| tracker.fill) else {
+            return Some(());
+        };
+        let answer = give(&self.target(entry), sync);
+
+        self.settle(entry, "fill", answer, |_| {
+            Some("filled its blank fields and labels".to_owned())
+        })
         .map(|skipped| {
             for why in skipped {
                 Self::note(entry, Note::idle(("tracker", "fill"), &why), &self.log);
@@ -540,133 +503,61 @@ impl Fill for Gh<'_> {
     }
 }
 
-impl Effects for Gh<'_> {
+impl Effects for Writes<'_> {
     fn slug(&mut self, entry: &Entry) -> Option<String> {
-        if entry.jira {
-            return self.jira(
-                entry,
-                "read",
-                |_, server, _| Ok(server.to_owned()),
-                |_| None,
-            );
-        }
-
         self.with(
             entry,
             "read",
-            |provider, _| provider.repo().map_err(|refusal| refusal.0),
+            |tracker, target| (tracker.slug)(target),
             |_| None,
         )
     }
 
     fn assign(&mut self, entry: &Entry) -> Option<bool> {
-        let claimed = |added: &bool| added.then(|| "a workspace claimed it".to_owned());
-
-        if entry.jira {
-            return self.jira(
-                entry,
-                "assign",
-                |jira, _, _| jira.assign(&entry.id),
-                claimed,
-            );
-        }
-        let meta = self.env.meta();
-        let now = i64::try_from(self.now_ms).unwrap_or(i64::MAX);
-
         self.with(
             entry,
             "assign",
-            |provider, proc| {
-                let login = gh_facts::login(
-                    &Values::new(&meta),
-                    &|key: &str| std::env::var(key).ok(),
-                    now,
-                    |args| {
-                        let said = super::pm::Cli::run(proc, "gh", args);
-                        said.ok.then_some(said.stdout)
-                    },
-                )
-                .ok_or("cannot read your GitHub login")?;
-
-                provider
-                    .assign_issue(&entry.id, &login)
-                    .map_err(|refusal| refusal.0)
-            },
-            claimed,
+            |tracker, target| (tracker.assign)(target),
+            |added| added.then(|| "a workspace claimed it".to_owned()),
         )
     }
 
     fn open(&mut self, entry: &Entry) -> Option<bool> {
-        if entry.jira {
-            return self.jira(
-                entry,
-                "read",
-                |jira, _, _| jira.is_open(&entry.id),
-                |_| None,
-            );
-        }
-
         self.with(
             entry,
             "read",
-            |provider, _| provider.is_open(&entry.id).map_err(|refusal| refusal.0),
+            |tracker, target| (tracker.open)(target),
             |_| None,
         )
     }
 
     fn unassign(&mut self, entry: &Entry) -> Option<()> {
-        let released = |(): &()| Some("released without a PR".to_owned());
-
-        if entry.jira {
-            return self.jira(
-                entry,
-                "unassign",
-                |jira, _, _| jira.unassign(&entry.id),
-                released,
-            );
-        }
-        let edit = Edit {
-            remove_assignees: vec!["@me".to_owned()],
-            ..Edit::default()
-        };
-
         self.with(
             entry,
             "unassign",
-            |provider, _| {
-                provider
-                    .edit_item(&entry.id, &edit)
-                    .map_err(|refusal| refusal.0)
-            },
-            released,
+            |tracker, target| (tracker.unassign)(target),
+            |()| Some("released without a PR".to_owned()),
         )
     }
 
     fn status(&mut self, entry: &Entry, option: &str) -> Option<()> {
-        let reason = format!("set the status to {option}");
-
-        if entry.jira {
-            let later = later_than(entry.board.as_ref()?, option);
-
-            return self
-                .jira(
-                    entry,
-                    "status",
-                    |jira, _, _| jira.move_to(&entry.id, option, &later),
-                    |moved| moved.then_some(reason),
-                )
-                .map(drop);
-        }
-        let board = entry.board.as_ref()?.get("project")?.as_str()?.to_owned();
-
-        self.with(
-            entry,
-            "status",
-            |provider, _| {
-                set_status(provider, &entry.id, &board, option).map_err(|refusal| refusal.0)
+        let later = later_than(entry.board.as_ref()?, option);
+        let write = match self.tracker(entry) {
+            Ok(tracker) => (tracker.status)(&self.target(entry), option, &later)?,
+            Err(why) => StatusWrite {
+                warning: None,
+                moved: Err(why),
             },
-            |()| Some(reason),
-        )
+        };
+
+        if let Some(why) = &write.warning {
+            Self::note(entry, Note::idle(("tracker", "routes"), why), &self.log);
+        }
+
+        self.settle(entry, "status", write.moved, |moved| {
+            moved.then(|| format!("set the status to {option}"))
+        })
+        .map(drop)
     }
 }
 
@@ -677,6 +568,7 @@ pub fn sync_tracker(
     root: &Path,
     now_ms: u64,
     top: &dyn Fn(&str) -> Option<Value>,
+    trackers: SyncProviders,
     vocabulary: Vocabulary,
 ) -> Vec<Written> {
     let env = Env {
@@ -708,10 +600,11 @@ pub fn sync_tracker(
         .iter()
         .zip(working)
         .filter(|(_, working)| *working)
-        .filter_map(|(claim, _)| wanted(&env, claim.clone(), top(&claim.ws).as_ref()))
+        .filter_map(|(claim, _)| wanted(&env, claim.clone(), top(&claim.ws).as_ref(), trackers))
         .collect();
-    let mut effects = Gh {
+    let mut effects = Writes {
         env: &env,
+        trackers,
         log: ob_automation::root_log(root, &meta),
         now_ms,
         written: Vec::new(),
@@ -791,7 +684,7 @@ mod tests {
         Wanted {
             claim: claim(pr),
             id: "7".into(),
-            jira: false,
+            ticket: false,
             assign: true,
             board: Some(
                 json!({"project": "acme/1", "todo": "Todo", "inProgress": "Doing", "inReview": "Review"}),

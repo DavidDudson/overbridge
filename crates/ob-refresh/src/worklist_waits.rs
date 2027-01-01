@@ -7,20 +7,22 @@ use crate::worklist_pr::repository_of;
 
 const BATCH: usize = 25;
 
-pub(crate) const MAX_OUTSIDE: usize = 200;
+pub const MAX_OUTSIDE: usize = 200;
 
 const PAGE: usize = 50;
 
 pub(crate) const BLOCKING: &str =
     "blocking(first:50){pageInfo{hasNextPage}nodes{number url state repository{nameWithOwner}}}";
 
-pub(crate) struct Walk<T = (String, u64)> {
+/// A walk over the items blocked outside a work list, and the edges it finds.
+#[derive(Debug)]
+pub struct Walk<T = (String, u64)> {
     seen: HashSet<String>,
-    pub(crate) queue: VecDeque<T>,
+    queue: VecDeque<T>,
     edges: Vec<(String, String)>,
     reread: Vec<String>,
     truncated: bool,
-    pub(crate) capped: bool,
+    capped: bool,
 }
 
 impl<T> Default for Walk<T> {
@@ -37,15 +39,30 @@ impl<T> Default for Walk<T> {
 }
 
 impl<T> Walk<T> {
-    pub(crate) fn see(&mut self, listed: impl IntoIterator<Item = String>) {
+    #[must_use]
+    pub fn queued(&self) -> usize {
+        self.queue.len()
+    }
+
+    /// Takes the next `size` queued items, or all that are left.
+    pub fn take_queued(&mut self, size: usize) -> Vec<T> {
+        self.queue.drain(..size.min(self.queue.len())).collect()
+    }
+
+    /// Records that counting stopped at [`MAX_OUTSIDE`].
+    pub const fn cap(&mut self) {
+        self.capped = true;
+    }
+
+    pub fn see(&mut self, listed: impl IntoIterator<Item = String>) {
         self.seen.extend(listed);
     }
 
-    pub(crate) fn reading(&mut self, blocker: &str) {
+    pub fn reading(&mut self, blocker: &str) {
         self.reread.push(blocker.to_owned());
     }
 
-    pub(crate) fn edge(&mut self, from: &str, to: &str, next: T) {
+    pub fn edge(&mut self, from: &str, to: &str, next: T) {
         self.edges.push((from.to_owned(), to.to_owned()));
 
         if self.seen.insert(to.to_owned()) {
@@ -53,11 +70,12 @@ impl<T> Walk<T> {
         }
     }
 
-    pub(crate) fn finished(&mut self, key: &str) {
+    pub fn finished(&mut self, key: &str) {
         self.edges.retain(|(_, to)| to != key);
     }
 
-    pub(crate) fn limits(&self) -> Vec<String> {
+    #[must_use]
+    pub fn limits(&self) -> Vec<String> {
         let capped = self.capped.then(|| {
             format!("more than {MAX_OUTSIDE} tickets wait outside the list, counting stopped there")
         });
@@ -68,11 +86,13 @@ impl<T> Walk<T> {
         capped.into_iter().chain(truncated).collect()
     }
 
-    pub(crate) fn reread(&self) -> Vec<String> {
+    #[must_use]
+    pub fn reread(&self) -> Vec<String> {
         self.reread.clone()
     }
 
-    pub(crate) fn waits(self, repo: &str) -> Vec<Value> {
+    #[must_use]
+    pub fn waits(self, repo: &str) -> Vec<Value> {
         self.edges
             .into_iter()
             .map(|(blocker, blocked)| json!({ "repo": repo, "blocker": blocker, "blocked": blocked }))
@@ -81,7 +101,8 @@ impl<T> Walk<T> {
 }
 
 impl Walk {
-    pub(crate) fn new(rows: &[Value]) -> Self {
+    #[must_use]
+    pub fn new(rows: &[Value]) -> Self {
         let mut walk = Self::default();
 
         walk.see(
@@ -122,7 +143,9 @@ impl Walk {
         }
     }
 
-    pub(crate) fn follow(&mut self, ctx: &Ctx<'_>) -> Result<(), String> {
+    /// # Errors
+    /// Why a query of the blocked items could not be read.
+    pub fn follow(&mut self, ctx: &Ctx<'_>) -> Result<(), String> {
         let mut followed = 0;
 
         while let Some((slug, _)) = self.queue.front().cloned() {

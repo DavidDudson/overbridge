@@ -152,7 +152,7 @@ fn a_run_prints_and_leaves_what_typescript_does() -> Res<()> {
         let exit = run(
             (&env, BOTS),
             &words,
-            (ob_provider::registry![], CI.runs),
+            (ob_provider::registry![], CI.runs, &[]),
             &mut Io {
                 now_ms: NOW,
                 out: &mut out,

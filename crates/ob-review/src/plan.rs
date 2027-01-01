@@ -9,7 +9,6 @@
 //! non-GitHub work-item provider, a non-review folder, a plan that would record itself in the history.
 
 use ob_provider::Registry;
-use ob_tickets::Kind;
 use std::fs::OpenOptions;
 use std::io::Write as _;
 use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
@@ -17,7 +16,6 @@ use std::path::{Path, PathBuf};
 
 use ob_env::Env;
 use ob_gh::GhItem;
-use regress::Regex;
 use serde::Serialize;
 use serde_json::{Map, Value};
 
@@ -47,8 +45,12 @@ pub type ReadIssue<'run> = dyn Fn(&Path, Option<&str>, u64) -> Option<GhItem> + 
 /// A checkout to its disabled skills.
 pub type Disabled<'run> = dyn Fn(&Path) -> Vec<(&'static str, &'static str)> + 'run;
 
+/// A tracker's name, a branch, the PR's title and the block's `project`, to the item the tracker reads in them.
+pub type Named<'run> = dyn Fn(&str, &str, Option<&str>, Option<&str>) -> Option<String> + 'run;
+
 /// What `review plan` asks its caller to read.
 pub struct Reads<'run> {
+    pub named: &'run Named<'run>,
     pub issue: &'run ReadIssue<'run>,
     pub disabled: &'run Disabled<'run>,
 }
@@ -65,6 +67,8 @@ pub(super) struct Host<'run> {
     pub(super) reviewers: Reviewers,
     /// `gh <args>` in a directory.
     pub(super) gh: &'run dyn Fn(&Path, &[&str]) -> ob_gh::GhOut,
+    /// The item a branch or title names.
+    pub(super) named: &'run Named<'run>,
     /// The issue with that number in the tracker project or the directory's repo.
     pub(super) issue: &'run ReadIssue<'run>,
     /// The plugin skills a checkout turns off, each with the provider that is off.
@@ -91,6 +95,7 @@ impl Host<'static> {
             providers,
             reviewers,
             gh: &|dir, args| ob_gh::gh_run(Some(dir), args),
+            named: &|_, _, _, _| None,
             issue: &|_, _, _| None,
             disabled: &|_| Vec::new(),
             package,
@@ -238,11 +243,6 @@ fn sum_numstat(text: &str) -> u64 {
             count(add).saturating_add(count(del))
         })
         .sum()
-}
-
-/// `<number>` at the start of the branch or after `/` or `#`, then `-` or the end: the item GitHub names.
-fn github_item(branch: &str) -> Option<String> {
-    first_group(r"(?:^|[/#])(\d{1,7})(?:-|$)", branch)
 }
 
 fn waves(names: &[String], size: u64) -> Vec<Vec<String>> {
@@ -496,6 +496,7 @@ pub(super) fn run(
     reads: &Reads<'_>,
 ) -> Exit {
     let host = Host {
+        named: reads.named,
         issue: reads.issue,
         disabled: reads.disabled,
         ..Host::from_env(providers, reviewers)
@@ -561,57 +562,24 @@ fn settings(review: &Value, local: &[LocalReviewer]) -> Option<Settings> {
     })
 }
 
-pub(super) fn item_of(config: &Value, branch: &str, title: Option<&str>) -> Option<String> {
-    let provider = config
-        .get("projectManagement")
-        .and_then(|found| found.get("name"))
-        .and_then(Value::as_str)?;
+pub(super) fn item_of(
+    config: &Value,
+    branch: &str,
+    title: Option<&str>,
+    named: &Named<'_>,
+) -> Option<String> {
+    let block = config.get("projectManagement")?;
 
-    match Kind::from_name(provider)? {
-        Kind::Github => github_item(branch).or_else(|| title.and_then(titled_item)),
-        Kind::Jira => {
-            let project = config
-                .get("projectManagement")
-                .and_then(|found| found.get("project"))
-                .and_then(Value::as_str)
-                .filter(|key| {
-                    !key.is_empty() && key.chars().all(|found| found.is_ascii_alphanumeric())
-                });
-            let key = |text: &str| jira_key(text, project);
-
-            key(branch).or_else(|| title.and_then(key))
-        }
-    }
+    named(
+        block.get("name").and_then(Value::as_str)?,
+        branch,
+        title,
+        block.get("project").and_then(Value::as_str),
+    )
 }
 
 fn pr_text<'a>(pr: Option<&'a Value>, key: &str) -> Option<&'a str> {
     pr.and_then(|found| found.get(key)).and_then(Value::as_str)
-}
-
-fn first_group(pattern: &str, text: &str) -> Option<String> {
-    let found = Regex::new(pattern).ok()?.find(text)?;
-
-    found
-        .group(1)
-        .and_then(|span| text.get(span))
-        .map(str::to_owned)
-}
-
-fn titled_item(title: &str) -> Option<String> {
-    first_group(r"#(\d{1,7})\b", title)
-}
-
-fn jira_key(text: &str, project: Option<&str>) -> Option<String> {
-    let upper = project.map(str::to_ascii_uppercase);
-    let key = upper.as_deref().unwrap_or("[A-Z][A-Z0-9]+");
-    let subject = upper
-        .as_ref()
-        .map_or_else(|| text.to_owned(), |_| text.to_ascii_uppercase());
-
-    first_group(
-        &format!(r"(?:^|[^A-Za-z0-9])({key}-\d+)(?![A-Za-z0-9])"),
-        &subject,
-    )
 }
 
 /// The base to diff against: `--base`, else the PR's base when it is not the default branch, else the branch below in the stack, else the default branch.
@@ -815,7 +783,7 @@ fn plan(env: &Env, ask: &Ask<'_>, io: &Io<'_>, host: &Host<'_>) -> Option<String
     let branch = git_in(&top, &["rev-parse", "--abbrev-ref", "HEAD"]).stdout;
     let (pr, pr_body) = read_pr(host, &top).map(without_body).unzip();
     let pr_body = pr_body.flatten();
-    let item = item_of(&config, &branch, pr_text(pr.as_ref(), "title"));
+    let item = item_of(&config, &branch, pr_text(pr.as_ref(), "title"), host.named);
     let pr_base = pr_text(pr.as_ref(), "baseRefName");
     let diff = diff_of(&top, base_of(env, ask, repo.as_deref(), &branch, pr_base)?)?;
     let names: Vec<&str> = diff.names.iter().map(String::as_str).collect();
@@ -934,7 +902,7 @@ fn without_body(mut pr: Value) -> (Value, Option<String>) {
 
 /// The issue of the work item, when its id is a number.
 fn issue_of(host: &Host<'_>, top: &Path, config: &Value, item: Option<&str>) -> Option<GhItem> {
-    let number = ob_tickets::github::issue_number(item?)?;
+    let number = item?.parse().ok()?;
 
     (host.issue)(top, project_of(config), number)
 }

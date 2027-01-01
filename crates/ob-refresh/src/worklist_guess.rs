@@ -10,7 +10,7 @@ use ob_fs::{LockPolicy, SystemPace, UpdateError, update_json};
 use serde_json::{Value, json};
 
 use crate::worklist_board::{Runner, key_of};
-use crate::worklist_link::{self, End, LinkError};
+use crate::worklist_link::{self, End, LinkError, LinkProviders};
 
 pub const FILE: &str = "worklist-guesses.json";
 
@@ -42,7 +42,7 @@ pub fn run(
     meta: &Path,
     args: &[&str],
     under_agent: bool,
-    runner: &dyn Runner,
+    (providers, runner): (LinkProviders, &dyn Runner),
 ) -> Result<String, GuessError> {
     let (item, blocker, answer, urls) = match *args {
         [item, blocker, answer @ (LINK | NOT_BLOCKED)] => (item, blocker, answer, None),
@@ -56,6 +56,7 @@ pub fn run(
     }
     if answer == LINK {
         worklist_link::link(
+            providers,
             runner,
             End {
                 key: item,
@@ -285,7 +286,7 @@ mod tests {
     fn an_answer_is_saved_beside_the_others() {
         let dir = tempfile::tempdir().unwrap();
 
-        let ask = |args: &[&str], agent| run(dir.path(), args, agent, &Down);
+        let ask = |args: &[&str], agent| run(dir.path(), args, agent, (&[], &Down));
 
         ask(&["ENG-1", "ENG-2", "not-blocked"], false).unwrap();
         ask(&["app#1", "app#3", "not-blocked"], false).unwrap();
