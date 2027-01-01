@@ -4,6 +4,7 @@ mod board;
 mod issues;
 mod items;
 mod link;
+pub mod project;
 mod sync;
 mod top;
 mod work;

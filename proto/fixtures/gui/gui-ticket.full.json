@@ -1,0 +1,37 @@
+{
+  "id": "ENG-123",
+  "kind": "Story",
+  "title": "Saved filters",
+  "url": "https://acme.atlassian.net/browse/ENG-123",
+  "status": "In Progress",
+  "assignees": [
+    "Sam Lee"
+  ],
+  "fields": [
+    {
+      "name": "priority",
+      "value": "High"
+    }
+  ],
+  "description": "A user keeps a filter.",
+  "comments": [
+    {
+      "author": "Ada Park",
+      "at": "2026-12-29T10:00:00Z",
+      "body": "Share them?"
+    }
+  ],
+  "commentCount": 1,
+  "parent": {
+    "id": "ENG-100",
+    "title": "Filtering",
+    "status": "To Do"
+  },
+  "children": [
+    {
+      "id": "ENG-124",
+      "title": "Store a filter",
+      "status": "Done"
+    }
+  ]
+}

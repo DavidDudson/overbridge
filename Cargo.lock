@@ -6619,6 +6619,7 @@ dependencies = [
  "ob-git",
  "ob-ids",
  "ob-prlist",
+ "ob-proto",
  "ob-refresh",
  "ob-tickets",
  "ob-workitem",
