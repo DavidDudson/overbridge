@@ -3,8 +3,8 @@
 //! Pure over [`Facts`] (GitHub via the server or an own store, local branches, claims). A failed step ends
 //! with `{ok:false, step, error, done, next}` and exit 1.
 
-use ob_forge::{ForgeItem, ItemComment, ItemKind};
-use ob_gh::{GhReply, GhRequest, Need, search_text};
+use ob_forge::{ForgeItem, GhReply, GhRequest, ItemComment, ItemKind, Need};
+use ob_gh::search_text;
 use ob_proto::state_view::StateError;
 use ob_shellview::quoted as shell_quote;
 use serde_json::{Value, json};

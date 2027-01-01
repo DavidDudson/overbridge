@@ -4,7 +4,8 @@
 use std::time::Instant;
 
 use crate::common::{issue_node, pr_node, rig_with, world};
-use ob_gh::{GhBulkPolicy, GhRequest, Need, ReadOptions, handle_read, run_gh_request};
+use ob_forge::{GhRequest, Need};
+use ob_gh::{GhBulkPolicy, ReadOptions, handle_read, run_gh_request};
 
 fn percentile(sorted: &[u128], percent: usize) -> u128 {
     sorted

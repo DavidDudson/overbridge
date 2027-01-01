@@ -13,7 +13,9 @@ use crate::context::{
     ContextProbe, Git, RawContext, conflict_of, context_key_of, failing_rows, is_fresh,
 };
 use crate::query::Parsed;
-use ob_forge::{ConflictFacts, ContextCheck, FailingCheck, PrContext};
+use ob_forge::{
+    ConflictFacts, ContextCheck, ContextFailed, ContextOk, ContextReply, FailingCheck, PrContext,
+};
 
 /// Failing checks whose log is read per bundle.
 pub(crate) const MAX_LOGS: usize = 6;
@@ -54,46 +56,6 @@ pub trait ContextDeps: Send + Sync + 'static {
     fn paused(&self) -> Option<String>;
     /// Milliseconds since the epoch.
     fn now(&self) -> u64;
-}
-
-/// A served bundle.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ContextOk {
-    /// Always true.
-    pub ok: bool,
-    /// The bundle.
-    pub bundle: PrContext,
-    /// How old it is.
-    pub age_ms: u64,
-    /// Served though stale.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub stale: Option<bool>,
-    /// Why it may be older than it looks.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub note: Option<String>,
-}
-
-/// No bundle.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct ContextFailed {
-    /// Always false.
-    pub ok: bool,
-    /// Why.
-    pub reason: String,
-    /// The rate-limit gate refused.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub paused: Option<bool>,
-}
-
-/// What `get` answers.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(untagged)]
-pub enum ContextReply {
-    /// A bundle, fresh or stale.
-    Ok(Box<ContextOk>),
-    /// None could be served.
-    Failed(ContextFailed),
 }
 
 /// Store counters.
@@ -168,7 +130,7 @@ fn key_of(slug: &str, pr: u64) -> String {
     format!("{slug}#{pr}")
 }
 
-fn failed(reason: String, paused: bool) -> ContextReply {
+pub(crate) fn failed(reason: String, paused: bool) -> ContextReply {
     ContextReply::Failed(ContextFailed {
         ok: false,
         reason,

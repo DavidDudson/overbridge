@@ -6,11 +6,10 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use crate::common::locked;
-use ob_forge::{ConflictFacts, PrContext, StatusFacts, WatchState};
+use ob_forge::{ConflictFacts, ContextReply, PrContext, StatusFacts, WatchState};
 use ob_gh::{
-    ContextDeps, ContextProbe, ContextReply, Git, GitResult, Parsed, PrContextStore, RawContext,
-    conflict_of, context_dir, is_fresh, list_stored, parse_context, read_stored, status_of,
-    write_stored,
+    ContextDeps, ContextProbe, Git, GitResult, Parsed, PrContextStore, RawContext, conflict_of,
+    context_dir, is_fresh, list_stored, parse_context, read_stored, status_of, write_stored,
 };
 use ob_provider_github_actions_run::CI;
 use pretty_assertions::assert_eq;

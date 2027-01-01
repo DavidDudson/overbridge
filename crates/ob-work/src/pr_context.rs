@@ -6,14 +6,10 @@
 use ob_forge::CiRuns;
 use ob_prlist::Bots;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::time::Duration;
 
 use ob_cli::{Env, Git};
-use ob_forge::{CONTEXT_VERSION, ConflictFacts, ContextThread, PrContext};
-use ob_gh::{
-    ClientConfig, ContextReads, ContextReply, GhBulk, GhBulkPolicy, GhClient, PrContextStore,
-    RateGate, system_clock,
+use ob_forge::{
+    CONTEXT_VERSION, ConflictFacts, ContextReply, ContextThread, Forge, LocalContext, PrContext,
 };
 use serde::Serialize;
 use serde_json::Value;
@@ -431,47 +427,29 @@ fn bare_of(root: &Path, slug: &str) -> Option<PathBuf> {
     Some(root.join(".bare").join(format!("{name}.git")))
 }
 
-/// One read by this process, with no server: the bundle files are shared, so what it builds the server serves next.
-fn read_here((env, bots): (&Env, Bots), runs: CiRuns, slug: &str, pr: u64, fresh: bool) -> Answer {
-    let missing = |reason: String| Answer::Missing { reason };
-    let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-    else {
-        return missing("could not start a runtime".to_owned());
+/// One read by this process, with no server.
+fn read_here(
+    (env, bots): (&Env, Bots),
+    (runs, forge): (CiRuns, Forge),
+    slug: &str,
+    pr: u64,
+    fresh: bool,
+) -> Answer {
+    let root = env.root.clone();
+    let local = LocalContext {
+        meta: &env.meta(),
+        bare_of: Box::new(move |found| bare_of(&root, found)),
+        runs,
+        bots,
     };
 
-    runtime.block_on(async {
-        let marker = env.meta().join(ob_meter::gh::LIMIT_FILE);
-        let gate = Arc::new(RateGate::new(system_clock()).with_marker(marker));
-        let client = match GhClient::connect(ClientConfig::default(), Arc::clone(&gate)).await {
-            Ok(connected) => connected,
-            Err(error) => return missing(error.to_string()),
-        };
-        let bulk = GhBulk::new(
-            client,
-            gate,
-            system_clock(),
-            GhBulkPolicy::default(),
-            Duration::from_millis(100),
-        );
-        let root = env.root.clone();
-        let store = PrContextStore::new(ContextReads::new(
-            bulk,
-            &env.meta(),
-            Box::new(move |found| bare_of(&root, found)),
-            None,
-            (runs, bots),
-        ));
-
-        store.get(slug, pr, fresh).await.into()
-    })
+    (forge.context_locally)(local, slug, pr, fresh).into()
 }
 
 /// The bundle of `slug#pr`: the server's answer when it gives one, else a read by this process.
 pub(crate) fn answer_for(
     (env, bots): (&Env, Bots),
-    (server, runs): (&dyn Server, CiRuns),
+    (server, runs, forge): (&dyn Server, CiRuns, Forge),
     slug: &str,
     pr: u64,
     fresh: bool,
@@ -484,7 +462,7 @@ pub(crate) fn answer_for(
 
     readable(server.get(&path))
         .and_then(|(_, body)| parse_answer(&body))
-        .unwrap_or_else(|| read_here((env, bots), runs, slug, pr, fresh))
+        .unwrap_or_else(|| read_here((env, bots), (runs, forge), slug, pr, fresh))
 }
 
 /// What one run prints and how it ends.
@@ -552,7 +530,7 @@ pub(crate) fn print_answer(slug: &str, pr: u64, answer: &Answer, shown: Switches
 pub(crate) fn run(
     (env, bots): (&Env, Bots),
     git: &dyn Git,
-    (server, runs): (&dyn Server, CiRuns),
+    (server, runs, forge): (&dyn Server, CiRuns, Forge),
     args: &[&str],
     io: &mut Io<'_>,
 ) -> Exit {
@@ -581,7 +559,7 @@ pub(crate) fn run(
     );
     let answer = answer_for(
         (env, bots),
-        (server, runs),
+        (server, runs, forge),
         &target.slug,
         target.pr,
         switches.fresh,

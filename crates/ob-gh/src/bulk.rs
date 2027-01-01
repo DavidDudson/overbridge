@@ -7,7 +7,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use serde::{Deserialize, Serialize};
+use ob_forge::{ItemRead, Need, Source};
+use serde::Serialize;
 use serde_json::{Value, json};
 use tokio::sync::watch;
 
@@ -72,15 +73,6 @@ impl Default for GhBulkPolicy {
             max_entries: 5000,
         }
     }
-}
-
-/// What a read needs: `Meta` is the item's title, state and labels; `State` is a PR's live checks, mergeability and threads.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Need {
-    /// Title, state, labels.
-    Meta,
-    /// Live checks, mergeability, threads.
-    State,
 }
 
 /// A held entry.
@@ -152,30 +144,6 @@ impl ReadOptions {
             heads: BTreeMap::new(),
         }
     }
-}
-
-/// Where an answer came from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Source {
-    /// Read just now.
-    Live,
-    /// Served from the store.
-    Cache,
-    /// Served past its TTL while a refetch runs, or because reads are held back.
-    Stale,
-}
-
-/// One item's answer.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ItemRead {
-    /// The item, or `None` (JSON `null`) when GitHub has none.
-    pub item: Option<ForgeItem>,
-    /// 0 for a live read.
-    pub age_ms: u64,
-    /// Where it came from.
-    pub source: Source,
 }
 
 /// The answer to a bulk read.

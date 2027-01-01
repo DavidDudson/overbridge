@@ -1,26 +1,22 @@
 //! What `overbridge gh` asks the server (`POST /gh/read`) and gets back, and the `/gh/read` and
 //! `/gh/invalidate` handlers, pure over the store: the HTTP layer only carries bodies and queries.
 
-use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 
 use ob_ids::RepoSlug;
-use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-use crate::bulk::{
-    BulkReply, GhBulk, GhBulkPolicy, GraphQl, ItemRead, ListValue, Need, ReadOptions,
-};
+use crate::bulk::{BulkReply, GhBulk, GhBulkPolicy, GraphQl, ListValue, ReadOptions};
 use crate::client::{ClientConfig, GhClient};
 use crate::failure::GhFailure;
 use crate::light::{build_light_queries, light_repository};
-use crate::passthrough::{ApiOut, api_read, read_api, run_gh};
+use crate::passthrough::{api_read, read_api, run_gh};
 use crate::query::{
     build_heads_query, build_search_query, heads_object, is_safe_branch, parse_heads, parse_search,
 };
 use crate::rate::{RateGate, system_clock};
-use ob_forge::ForgeItem;
+use ob_forge::{GhReply, GhRequest, Need};
 
 /// Most numbers one items request may name.
 pub(crate) const MAX_NUMBERS: usize = 200;
@@ -41,139 +37,11 @@ fn pr_states(state: &str) -> Option<&'static [&'static str]> {
     }
 }
 
-/// One read the server is asked for.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum GhRequest {
-    /// Issues and PRs of one repo by number.
-    Items {
-        /// `owner/name`.
-        repo: String,
-        /// The numbers.
-        numbers: Vec<u64>,
-        /// What the answer must cover.
-        need: Need,
-        /// Read live.
-        fresh: bool,
-        /// The answer must hold the body.
-        body: bool,
-        /// The answer must hold the closing links.
-        links: bool,
-        /// The caller's local commit per PR.
-        heads: BTreeMap<u64, String>,
-    },
-    /// PRs of each branch.
-    Heads {
-        /// `owner/name`.
-        repo: String,
-        /// Branch names.
-        heads: Vec<String>,
-        /// `open`, `closed`, `merged` or `all`.
-        state: String,
-        /// Items per branch, at most.
-        limit: usize,
-        /// Read live.
-        fresh: bool,
-    },
-    /// The light read pollers ask: state, head, mergeability and checks by number, and the PRs of a branch.
-    Light {
-        /// `owner/name`.
-        repo: String,
-        /// Issue or PR numbers.
-        numbers: Vec<u64>,
-        /// Branch names whose PRs are wanted.
-        branches: Vec<String>,
-        /// Read live.
-        fresh: bool,
-    },
-    /// A `gh api` read.
-    Api {
-        /// The words after `gh api`, placeholders filled.
-        args: Vec<String>,
-        /// Read live.
-        fresh: bool,
-    },
-    /// A search.
-    Search {
-        /// The search text.
-        query: String,
-        /// Items, at most.
-        limit: usize,
-        /// Read live.
-        fresh: bool,
-    },
-}
-
-impl GhRequest {
-    /// The `POST /gh/read` body: what `parse_request` reads.
-    #[must_use]
-    pub fn to_body(&self) -> String {
-        let need = |num: Need| match num {
-            Need::Meta => "meta",
-            Need::State => "state",
-        };
-        match self {
-            Self::Items {
-                repo,
-                numbers,
-                need: num,
-                fresh,
-                body,
-                links,
-                heads,
-            } => {
-                let mut val = json!({
-                    "op": "items", "repo": repo, "numbers": numbers, "need": need(*num),
-                    "fresh": fresh, "body": body, "links": links,
-                });
-                if let (false, Some(opts)) = (heads.is_empty(), val.as_object_mut()) {
-                    opts.insert(
-                        "heads".to_owned(),
-                        Value::Object(heads.iter().map(|(kind, handle)| (kind.to_string(), json!(handle))).collect()),
-                    );
-                }
-                val
-            }
-            Self::Heads {
-                repo,
-                heads,
-                state,
-                limit,
-                fresh,
-            } => json!({
-                "op": "heads", "repo": repo, "heads": heads, "state": state, "limit": limit, "fresh": fresh,
-            }),
-            Self::Light {
-                repo,
-                numbers,
-                branches,
-                fresh,
-            } => json!({
-                "op": "light", "repo": repo, "numbers": numbers, "branches": branches, "fresh": fresh,
-            }),
-            Self::Api { args, fresh } => json!({ "op": "api", "args": args, "fresh": fresh }),
-            Self::Search {
-                query,
-                limit,
-                fresh,
-            } => json!({ "op": "search", "query": query, "limit": limit, "fresh": fresh }),
-        }
-        .to_string()
-    }
-}
-
-/// Read a server's reply body.
-///
-/// # Errors
-/// The body is not a reply.
-pub fn parse_reply(body: &str) -> Result<GhReply, GhFailure> {
-    serde_json::from_str(body).map_err(GhFailure::Decode)
-}
-
 /// Run one request against a store of this process alone, when no server serves one.
 ///
 /// # Errors
 /// GitHub cannot be reached (no token, no network), or the request's problem.
-pub async fn read_locally(result: &GhRequest) -> Result<GhReply, GhFailure> {
+pub(crate) async fn read_locally(result: &GhRequest) -> Result<GhReply, GhFailure> {
     let gate = Arc::new(RateGate::for_process(system_clock()));
     let client = GhClient::connect(ClientConfig::default(), Arc::clone(&gate)).await?;
     let bulk = GhBulk::new(
@@ -185,39 +53,6 @@ pub async fn read_locally(result: &GhRequest) -> Result<GhReply, GhFailure> {
     );
 
     run_gh_request(&bulk, result).await
-}
-
-/// The answer to a [`GhRequest`].
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct GhReply {
-    /// An items read: each number's answer.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub items: Option<BTreeMap<u64, ItemRead>>,
-    /// A list read: the items in order.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub list: Option<Vec<ForgeItem>>,
-    /// A heads read: the items by branch.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub by_head: Option<Map<String, Value>>,
-    /// A search read: matches GitHub counted.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub total: Option<u64>,
-    /// A light read: the `repository` of the replies, by alias.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub light: Option<Value>,
-    /// A list read: 0 when live.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub age_ms: Option<u64>,
-    /// Why data is missing or old.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub error: Option<String>,
-    /// A `gh api` read: what `gh` said.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub api: Option<ApiOut>,
-    /// A `gh api` read the store cannot carry: the caller runs it.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub direct: bool,
 }
 
 /// Reject a request the server should not run: too many items, a bad repo, an unknown state.

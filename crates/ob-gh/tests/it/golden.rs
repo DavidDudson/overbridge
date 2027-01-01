@@ -4,9 +4,10 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use crate::common::{Rig, locked, rig_with};
+use ob_forge::{ClaimedPr, GhReply, GhRequest};
 use ob_gh::{
-    ClaimedPr, GhBulkPolicy, GhDeps, GhError, GhFailure, GhReply, GhRequest, gh_command,
-    parse_heads, parse_items, parse_search, run_gh_request,
+    GhBulkPolicy, GhDeps, GhError, GhFailure, gh_command, parse_heads, parse_items, parse_search,
+    run_gh_request,
 };
 use pretty_assertions::assert_eq;
 use serde_json::{Map, Value, json};

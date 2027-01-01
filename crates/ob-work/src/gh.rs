@@ -1,4 +1,4 @@
-//! `overbridge gh`: bulk, cached GitHub reads via `ob_gh::gh_command` over the server's `POST /gh/read` (shared
+//! `overbridge gh`: bulk, cached reads via `Forge::command` over the server's `POST /gh/read` (shared
 //! cache), else a process-local store, the directory's repo and the claimed PR.
 //!
 //! Output is held until success, so a failure (usage, unreadable claim, GitHub unreachable) is only
@@ -7,10 +7,7 @@
 use std::sync::Mutex;
 
 use ob_cli::{Env, Git};
-use ob_gh::{
-    ClaimedPr, GhDeps, GhFailure, GhReply, GhRequest, gh_command, parse_reply, pr_diff_locally,
-    read_locally,
-};
+use ob_forge::{ClaimedPr, Forge, ForgeHost, GhReply, GhRequest, parse_reply};
 use serde_json::Value;
 
 use ob_proto::state_view::{StateError, Workspaces};
@@ -79,35 +76,23 @@ impl Deps<'_> {
     }
 }
 
-impl GhDeps for Deps<'_> {
-    async fn ask(&self, req: &GhRequest) -> Result<GhReply, GhFailure> {
-        let served = self
-            .server
+impl ForgeHost for Deps<'_> {
+    fn ask(&self, req: &GhRequest) -> Option<GhReply> {
+        self.server
             .post("/gh/read", &req.to_body())
             .filter(|(status, _)| *status == 200)
-            .and_then(|(_, body)| parse_reply(&body).ok());
-
-        match served {
-            Some(reply) => Ok(reply),
-            None => read_locally(req).await,
-        }
+            .and_then(|(_, body)| parse_reply(&body).ok())
     }
 
-    async fn diff(&self, repo: &str, number: u64, fresh: bool) -> Result<String, String> {
+    fn diff(&self, repo: &str, number: u64, fresh: bool) -> Option<Result<String, String>> {
         let query = format!(
             "/view/pr-diff?repo={repo}&number={number}&raw=1{}",
             if fresh { "&fresh=1" } else { "" }
         );
-        let served = self
-            .server
+        self.server
             .get(&query)
             .filter(|(status, _)| *status == 200)
-            .and_then(|(_, body)| served_diff(&body));
-
-        match served {
-            Some(read) => read,
-            None => pr_diff_locally(repo, number, fresh).await,
-        }
+            .and_then(|(_, body)| served_diff(&body))
     }
 
     fn repo(&self) -> Option<String> {
@@ -179,16 +164,10 @@ fn served_diff(body: &str) -> Option<Result<String, String>> {
 pub(crate) fn run(
     env: &Env,
     git: &dyn Git,
-    server: &dyn Server,
+    (server, forge): (&dyn Server, Forge),
     args: &[&str],
     io: &mut Io<'_>,
 ) -> Exit {
-    let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-    else {
-        return refuse(io, "cannot start the async runtime");
-    };
     let words: Vec<String> = args.iter().map(|arg| (*arg).to_owned()).collect();
     let deps = Deps {
         env,
@@ -202,7 +181,7 @@ pub(crate) fn run(
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone()
     };
-    let code = match runtime.block_on(gh_command(&words, &deps)) {
+    let code = match (forge.command)(&words, &deps) {
         Ok(code) => code,
         Err(why) => {
             drop(io.err.write_all(text(&deps.err).as_bytes()));
@@ -223,6 +202,7 @@ pub(crate) fn run(
 mod tests {
     use super::*;
     use ob_cli::GitCli;
+    use ob_gh::FORGE;
     use pretty_assertions::assert_eq;
     use rstest::rstest;
     use std::path::PathBuf;
@@ -248,7 +228,7 @@ mod tests {
         let exit = run(
             &env,
             &GitCli,
-            server,
+            (server, FORGE),
             args,
             &mut Io {
                 now_ms: 0,
@@ -372,7 +352,7 @@ mod tests {
         run(
             &env,
             &GitCli,
-            &Canned(None),
+            (&Canned(None), FORGE),
             &["pr-state"],
             &mut Io {
                 now_ms: 0,

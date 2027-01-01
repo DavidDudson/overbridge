@@ -18,14 +18,11 @@ use crate::context_files::{list_stored, probe_of, read_stored, write_stored};
 use crate::context_store::{ContextDeps, LOG_LINES};
 use crate::query::Parsed;
 use crate::rate::{RateBudget, RateGate};
-use ob_forge::{CiRuns, render_sections};
+use ob_forge::{BareOf, CiRuns, render_sections};
 use ob_forge::{LogTarget, PrContext};
 
 /// How long one git call may run before it is killed and read as failed.
 const GIT_LIMIT: Duration = Duration::from_secs(120);
-
-/// Where a registered repo's bare clone is, from its `owner/name`; none when no clone is registered.
-pub type BareOf = Box<dyn Fn(&str) -> Option<PathBuf> + Send + Sync>;
 
 /// Git inside the bare clone of a registered repo.
 #[derive(Debug, Clone)]

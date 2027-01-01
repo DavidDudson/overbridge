@@ -98,11 +98,11 @@ pub async fn pr_diff(
     diff_at(&target, cache, &pull, None).await
 }
 
-#[expect(
-    clippy::missing_errors_doc,
-    reason = "the `# Errors` section is a comment, which needs approval"
-)]
-pub async fn pr_diff_locally(repo: &str, number: u64, fresh: bool) -> Result<String, String> {
+pub(crate) async fn pr_diff_locally(
+    repo: &str,
+    number: u64,
+    fresh: bool,
+) -> Result<String, String> {
     let gate = Arc::new(RateGate::for_process(system_clock()));
     let client = GhClient::connect(ClientConfig::default(), gate)
         .await

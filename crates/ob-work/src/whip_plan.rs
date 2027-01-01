@@ -8,6 +8,7 @@ use std::path::Path;
 
 use ob_cli::stack::{containing, read_stacks};
 use ob_cli::{Env, GitCli, natural};
+use ob_forge::Forge;
 use ob_proto::state_view::StateError;
 use serde_json::{Map, Value, json};
 
@@ -336,7 +337,7 @@ fn count(git: &dyn AheadGit, wt: &Path, range: &str) -> u64 {
 
 fn pr_facts(
     env: &Env,
-    server: &dyn Server,
+    (server, forge): (&dyn Server, Forge),
     wt: &Path,
     numbers: &BTreeSet<u64>,
     now_ms: u64,
@@ -356,7 +357,7 @@ fn pr_facts(
         err: &mut err,
     };
 
-    match crate::gh::run(env, &GitCli, server, &words, &mut io) {
+    match crate::gh::run(env, &GitCli, (server, forge), &words, &mut io) {
         Exit::Code(0) => prs_from(&String::from_utf8_lossy(&out)),
         Exit::Code(_) | Exit::Fallback => Vec::new(),
     }
@@ -367,6 +368,7 @@ fn pr_facts(
 struct Sources<'a> {
     env: &'a Env,
     server: &'a dyn Server,
+    forge: Forge,
     git: &'a dyn AheadGit,
 }
 
@@ -376,7 +378,12 @@ fn claim_fact(
     (repo, branch, pr): (&str, &str, Option<u64>),
     (hold_hours, now_ms): (i64, u64),
 ) -> ClaimFact {
-    let Sources { env, server, git } = sources;
+    let Sources {
+        env,
+        server,
+        forge,
+        git,
+    } = sources;
     let wt = env.root.join(ws).join(repo);
     let base = crate::ahead::default_branch(env, git, repo).map(|name| format!("origin/{name}"));
     let on_default = base
@@ -413,13 +420,13 @@ fn claim_fact(
         ahead,
         unpushed,
         draft_held: held == ob_watch::DraftHold::Held,
-        prs: pr_facts(env, server, &wt, &numbers, now_ms),
+        prs: pr_facts(env, (server, forge), &wt, &numbers, now_ms),
     }
 }
 
 fn facts(
     env: &Env,
-    server: &dyn Server,
+    (server, forge): (&dyn Server, Forge),
     git: &dyn AheadGit,
     hold_hours: i64,
     now_ms: u64,
@@ -428,7 +435,12 @@ fn facts(
     let state = crate::state::load(&env.meta())
         .map_err(damaged)?
         .ok_or_else(|| "the state file could not be read".to_owned())?;
-    let sources = Sources { env, server, git };
+    let sources = Sources {
+        env,
+        server,
+        forge,
+        git,
+    };
     let mut records = crate::state::records(&state).map_err(damaged)?;
 
     records.sort_by(|left, right| natural::compare(left.name(), right.name()));
@@ -473,7 +485,12 @@ fn facts(
 }
 
 /// Run `whip plan` with its arguments after the two command words.
-pub(crate) fn run(env: &Env, server: &dyn Server, args: &[&str], io: &mut Io<'_>) -> Exit {
+pub(crate) fn run(
+    env: &Env,
+    (server, forge): (&dyn Server, Forge),
+    args: &[&str],
+    io: &mut Io<'_>,
+) -> Exit {
     let mut json_out = false;
     let mut hold = DEFAULT_HOLD_HOURS;
     let mut words = args.iter();
@@ -488,7 +505,7 @@ pub(crate) fn run(env: &Env, server: &dyn Server, args: &[&str], io: &mut Io<'_>
             _ => return usage(io),
         }
     }
-    let rows = match facts(env, server, &GitProc, hold, io.now_ms) {
+    let rows = match facts(env, (server, forge), &GitProc, hold, io.now_ms) {
         Ok(rows) => rows,
         Err(why) => {
             drop(writeln!(io.err, "overbridge: whip plan: {why}"));

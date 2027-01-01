@@ -5,10 +5,8 @@ use std::io::Read as _;
 use std::time::Duration;
 
 use ob_cli::Env;
-use ob_gh::{
-    GhBytes, GhCall, GhProcess, GhReply, GhRequest, RateGate, api_endpoint, api_read, parse_reply,
-    system_clock,
-};
+use ob_forge::{GhReply, GhRequest, parse_reply};
+use ob_gh::{GhBytes, GhCall, GhProcess, RateGate, api_endpoint, api_read, system_clock};
 use ob_proto::state_view::StateError;
 
 use crate::gh::{claims, slug_of_dir};

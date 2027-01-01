@@ -5050,7 +5050,9 @@ dependencies = [
  "ob-config-run",
  "ob-detect",
  "ob-diff",
+ "ob-forge",
  "ob-fs",
+ "ob-gh",
  "ob-guard",
  "ob-guardprop",
  "ob-gui-chat",
@@ -7385,7 +7387,6 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror 2.0.27",
- "tokio",
  "toml 1.2.3+spec-1.1.0",
  "url",
 ]
@@ -7417,7 +7418,6 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
- "tokio",
 ]
 
 [[package]]

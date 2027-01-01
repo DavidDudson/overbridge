@@ -7,15 +7,13 @@ use std::collections::BTreeMap;
 use ob_ids::RepoSlug;
 use serde_json::{Map, Value, json};
 
-use crate::api::{GhReply, GhRequest};
-use crate::bulk::{ItemRead, Need, Source};
 use crate::failure::GhFailure;
 use crate::item::{
     DEFAULT_FIELDS, ITEM_FIELDS, PR_ONLY_FIELDS, STATE_FIELDS, age_text, item_line, linked_lines,
     pick,
 };
 use crate::query::search_text;
-use ob_forge::{ForgeItem, ItemKind};
+use ob_forge::{ClaimedPr, ForgeItem, GhReply, GhRequest, ItemKind, ItemRead, Need, Source};
 
 /// The `overbridge gh` usage text.
 pub(crate) const GH_USAGE: &str = "usage: overbridge gh issues <n|owner/repo#n>... [--repo r] [--fields a,b] [--body] [--json] [--fresh]   issues and PRs together, one query
@@ -28,17 +26,6 @@ pub(crate) const GH_USAGE: &str = "usage: overbridge gh issues <n|owner/repo#n>.
        overbridge gh diff <n> [--repo r] [--fresh]                                  the PR's diff, cached by its head commit
        --comments: the newest 30 conversation comments under each issue or PR
 Reads come from the server's shared cache and say how old they are; --fresh reads live. Write issues with overbridge item, PRs with gh.";
-
-/// The workspace's claimed PR, for `pr-state` with no number.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ClaimedPr {
-    /// `owner/name`.
-    pub repo: String,
-    /// PR number.
-    pub pr: u64,
-    /// The local head commit.
-    pub head: Option<String>,
-}
 
 /// What the command needs from outside.
 pub trait GhDeps: Sync {
