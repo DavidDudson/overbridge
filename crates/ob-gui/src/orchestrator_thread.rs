@@ -447,7 +447,12 @@ impl OrchestratorThread {
         )
         .reason(row.reason)
         .error(row.error)
-        .nested(self.calls(calls, theme, shell))
+        .nested(
+            calls
+                .iter()
+                .filter_map(|block| self.single(block, theme, shell))
+                .collect(),
+        )
         // a running group stays one row too
         .open(self.open.contains(&(id.clone(), true)));
         if let Some((added, removed)) = row.changed {
@@ -471,15 +476,20 @@ impl OrchestratorThread {
                 if let Some(group) = group(row) {
                     return Some(self.group(&group, row, theme, shell));
                 }
-                match row.first()? {
-                    Block::Tool(tool) => Some(self.call(tool, theme, shell)),
-                    Block::User { .. }
-                    | Block::Assistant { .. }
-                    | Block::Thinking { .. }
-                    | Block::Error { .. } => None,
-                }
+                self.single(row.first()?, theme, shell)
             })
             .collect()
+    }
+
+    /// The row of one block that is a call, never shared again: a group nests these.
+    fn single(&self, block: &Block, theme: &Theme, shell: &WeakEntity<Shell>) -> Option<ToolCall> {
+        match block {
+            Block::Tool(tool) => Some(self.call(tool, theme, shell)),
+            Block::User { .. }
+            | Block::Assistant { .. }
+            | Block::Thinking { .. }
+            | Block::Error { .. } => None,
+        }
     }
 
     fn call(&self, tool: &Tool, theme: &Theme, shell: &WeakEntity<Shell>) -> ToolCall {
