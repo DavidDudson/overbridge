@@ -1,9 +1,22 @@
 //! Agent instruction files are exempt from every noise rule.
 
 use ob_diff::{
-    AnalyzedFile, DiffError, FocusOptions, Noise, analyze, changes, focused_diff,
+    AnalyzedFile, DiffError, FocusOptions, Languages, Noise, analyze, changes, focused_diff,
     is_instruction_file, parse_diff, side_rows,
 };
+
+const LANGUAGES: Languages = Languages::new(&[
+    ob_provider_rust::DIFF,
+    ob_provider_typescript::DIFF,
+    ob_provider_languages::DIFF,
+]);
+
+fn options() -> FocusOptions {
+    FocusOptions {
+        languages: LANGUAGES,
+        ..FocusOptions::default()
+    }
+}
 
 type Edit<'a> = (&'a [&'a str], &'a [&'a str]);
 
@@ -51,7 +64,7 @@ fn analyzed(case: &Case, diff: &str) -> Result<Vec<AnalyzedFile>, DiffError> {
     let files = parse_diff(diff)?;
     let options = FocusOptions {
         generated: case.globs.iter().map(|glob| (*glob).to_owned()).collect(),
-        ..FocusOptions::default()
+        ..options()
     };
 
     analyze(&files, &options)
@@ -205,7 +218,7 @@ fn renaming_away_from_an_instruction_file_still_shows() -> Result<(), DiffError>
 }
 
 fn rendered(diff: &str) -> Result<[String; 2], DiffError> {
-    let options = FocusOptions::default();
+    let options = options();
     let rows = analyze(&parse_diff(diff)?, &options)?
         .iter()
         .map(|file| side_rows(file, 2, 2))

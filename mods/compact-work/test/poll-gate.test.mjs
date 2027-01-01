@@ -66,6 +66,7 @@ describe("createPollGate", () => {
     const denial = gate.denialFor(POLL);
     expect(denial).toContain("polled for 60s already");
     expect(denial).toContain("AskUserQuestion");
+    expect(denial).toContain('"Wake me when it finishes" (recommended');
   });
 
   test("refuses one call whose sleeps exceed what is left", () => {

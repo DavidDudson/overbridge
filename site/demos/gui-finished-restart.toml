@@ -1,0 +1,7 @@
+description = "The Finished screen on sample data. Start again asks before it recreates the workspace, and another workspace shows why it cannot start."
+width = 1280
+height = 720
+video = "gui-finished-restart-6bd0bbdd.mp4"
+video_sha256 = "6bd0bbdd656b511a5df0f64ecd4aed54b400fb81f61d8f8f9611d7be03bf5ad9"
+poster = "gui-finished-restart-2ff9b839.png"
+poster_sha256 = "2ff9b8390fcb0110377bb1b423f2ecd018d6f9e0f68e865a4573e18df8677ca1"

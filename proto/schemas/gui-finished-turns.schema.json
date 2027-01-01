@@ -1,0 +1,165 @@
+{
+  "$defs": {
+    "FinishedTurn": {
+      "description": "One turn of a finished workspace. An absent figure was not recorded.",
+      "properties": {
+        "at": {
+          "description": "The turn's start, which names it.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "checks": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TurnChecks"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Unset when the turn ran no check."
+        },
+        "contextAdded": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "endedAt": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "ending": {
+          "description": "The first line of the agent's last message, while the conversation holds it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "files": {
+          "description": "Absent for a turn whose changes are no longer kept.",
+          "items": {
+            "$ref": "#/$defs/TurnFile"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "prompt": {
+          "description": "The first line the person typed, redacted.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "readable": {
+          "default": false,
+          "description": "Whether the conversation still holds the turn's text.",
+          "type": "boolean"
+        },
+        "tools": {
+          "default": [],
+          "description": "Most used first.",
+          "items": {
+            "$ref": "#/$defs/ToolCalls"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "at",
+        "endedAt"
+      ],
+      "type": "object"
+    },
+    "ToolCalls": {
+      "description": "How many times a turn called one tool.",
+      "properties": {
+        "calls": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "tool": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "tool",
+        "calls"
+      ],
+      "type": "object"
+    },
+    "TurnChecks": {
+      "description": "The `overbridge check` runs of a turn.",
+      "properties": {
+        "failed": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "run": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "run",
+        "failed"
+      ],
+      "type": "object"
+    },
+    "TurnFile": {
+      "description": "A file a turn changed.",
+      "properties": {
+        "added": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "deleted": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "path": {
+          "type": "string"
+        },
+        "repo": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "repo",
+        "path",
+        "added",
+        "deleted"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "`GET /view/finished-turns/<ws>`: a finished workspace's turns, oldest first.",
+  "properties": {
+    "turns": {
+      "items": {
+        "$ref": "#/$defs/FinishedTurn"
+      },
+      "type": "array"
+    },
+    "ws": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "ws",
+    "turns"
+  ],
+  "title": "FinishedTurns",
+  "type": "object"
+}

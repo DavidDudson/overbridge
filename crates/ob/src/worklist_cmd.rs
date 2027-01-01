@@ -179,7 +179,7 @@ pub(crate) fn show(env: &Env) -> Result<String, &'static str> {
         call(method, path, None, limit)
     };
     let cache = rows_to_show(&asked, &|| {
-        ob_refresh::worklist_refresh::read_now(env, &GitCli)
+        ob_refresh::worklist_refresh::read_now(env, ob::providers::BOTS, &GitCli)
     })
     .ok_or("worklist: the work list is unavailable")?;
 

@@ -4,6 +4,7 @@
 //! `<meta>/pr-context` are shared, so the server serves what is built here.
 
 use ob_gh::CiRuns;
+use ob_prlist::Bots;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -430,7 +431,7 @@ fn bare_of(root: &Path, slug: &str) -> Option<PathBuf> {
 }
 
 /// One read by this process, with no server: the bundle files are shared, so what it builds the server serves next.
-fn read_here(env: &Env, runs: CiRuns, slug: &str, pr: u64, fresh: bool) -> Answer {
+fn read_here((env, bots): (&Env, Bots), runs: CiRuns, slug: &str, pr: u64, fresh: bool) -> Answer {
     let missing = |reason: String| Answer::Missing { reason };
     let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -459,7 +460,7 @@ fn read_here(env: &Env, runs: CiRuns, slug: &str, pr: u64, fresh: bool) -> Answe
             &env.meta(),
             Box::new(move |found| bare_of(&root, found)),
             None,
-            runs,
+            (runs, bots),
         ));
 
         store.get(slug, pr, fresh).await.into()
@@ -468,7 +469,7 @@ fn read_here(env: &Env, runs: CiRuns, slug: &str, pr: u64, fresh: bool) -> Answe
 
 /// The bundle of `slug#pr`: the server's answer when it gives one, else a read by this process.
 pub(crate) fn answer_for(
-    env: &Env,
+    (env, bots): (&Env, Bots),
     (server, runs): (&dyn Server, CiRuns),
     slug: &str,
     pr: u64,
@@ -482,7 +483,7 @@ pub(crate) fn answer_for(
 
     readable(server.get(&path))
         .and_then(|(_, body)| parse_answer(&body))
-        .unwrap_or_else(|| read_here(env, runs, slug, pr, fresh))
+        .unwrap_or_else(|| read_here((env, bots), runs, slug, pr, fresh))
 }
 
 /// What one run prints and how it ends.
@@ -548,7 +549,7 @@ pub(crate) fn print_answer(slug: &str, pr: u64, answer: &Answer, shown: Switches
 
 /// `pr context` with its arguments after the two command words.
 pub(crate) fn run(
-    env: &Env,
+    (env, bots): (&Env, Bots),
     git: &dyn Git,
     (server, runs): (&dyn Server, CiRuns),
     args: &[&str],
@@ -577,7 +578,13 @@ pub(crate) fn run(
             json: found.has("--json"),
         },
     );
-    let answer = answer_for(env, (server, runs), &target.slug, target.pr, switches.fresh);
+    let answer = answer_for(
+        (env, bots),
+        (server, runs),
+        &target.slug,
+        target.pr,
+        switches.fresh,
+    );
     let printed = print_answer(&target.slug, target.pr, &answer, switches);
     let wrote = io.out.write_all(printed.out.as_bytes()).is_ok()
         && io.err.write_all(printed.err.as_bytes()).is_ok();

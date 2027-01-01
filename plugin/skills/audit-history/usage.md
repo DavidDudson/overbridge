@@ -21,6 +21,7 @@ Pull the rest only when a signal points there:
 - `--by cache`: Nx hit/miss/replay, daemon; check reuse, text output only.
 - `--by flaky`: flaky commands (a fail and a pass on one tree) and time spent rerunning after a failure.
 - `--by gates`: git commit/push time, `afterCheck`.
+- `--by recommended`: how often the recommended option was picked, by skill and question header.
 - `--by blocked`, `--by retries`.
 - `--by calls --slower-than 1m` (also `--failed`, `--retried`, `--larger-than 50k`, `--tool bash|repl`).
 

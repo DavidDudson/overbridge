@@ -624,7 +624,7 @@ fn execute(env: &Env, host: &dyn Host, ws: &str, args: &[&str], io: &mut Io<'_>)
 pub(crate) fn run(
     env: &Env,
     git: &dyn Git,
-    (server, runs): (&dyn Server, CiRuns),
+    (server, runs, bots): (&dyn Server, CiRuns, ob_prlist::Bots),
     args: &[&str],
     io: &mut Io<'_>,
 ) -> Exit {
@@ -637,6 +637,7 @@ pub(crate) fn run(
     execute(
         env,
         &Real {
+            bots,
             env,
             git,
             server,

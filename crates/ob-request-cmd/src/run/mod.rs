@@ -57,6 +57,12 @@ pub(crate) struct ExecInput {
     pub(crate) output_bytes: usize,
 }
 
+/// Given the output so far while a command runs; true stops it.
+pub(crate) type Watch<'w> = &'w dyn Fn(&str) -> bool;
+
+/// How often a running command's output is handed to its [`Watch`].
+const WATCH_EVERY: Duration = Duration::from_millis(250);
+
 pub(crate) struct RunCtx<'a> {
     pub(crate) root: &'a str,
     pub(crate) meta: &'a Path,
@@ -76,7 +82,7 @@ pub(crate) struct RunCtx<'a> {
     /// `request.allow`: commands that run with no one to ask.
     pub(crate) allow: &'a [Vec<String>],
     pub(crate) new_id: &'a dyn Fn() -> String,
-    pub(crate) exec: &'a dyn Fn(&ExecInput) -> Finished,
+    pub(crate) exec: &'a dyn Fn(&ExecInput, Watch<'_>) -> Finished,
     pub(crate) config_keys: &'a dyn Fn(&str, &str, &RequestEnv) -> Vec<String>,
 }
 
@@ -133,6 +139,29 @@ const GIT_HARDENING: [(&str, &str); 12] = [
     ("core.editor", "true"),
     ("sequence.editor", "true"),
 ];
+
+/// What a command needs to open a browser in the user's desktop session.
+const DESKTOP: [&str; 6] = [
+    "DISPLAY",
+    "WAYLAND_DISPLAY",
+    "XAUTHORITY",
+    "XDG_RUNTIME_DIR",
+    "DBUS_SESSION_BUS_ADDRESS",
+    "BROWSER",
+];
+
+fn run_env(ctx: &RunCtx<'_>, record: &Record) -> RequestEnv {
+    let desktop = record.why_you.iter().flat_map(|_| {
+        DESKTOP
+            .iter()
+            .filter_map(|key| Some(((*key).to_owned(), (ctx.env)(key)?)))
+    });
+    let mut out = scrubbed_env(ctx, &record.ws);
+
+    out.extend(desktop);
+
+    out
+}
 
 /// Only a few identity variables and a PATH without workspace folders survive.
 pub(crate) fn scrubbed_env(ctx: &RunCtx<'_>, ws: &str) -> RequestEnv {
@@ -443,7 +472,7 @@ fn failed_to_start(err: &std::io::Error) -> Finished {
 }
 
 /// Runs in its own process group, killed on timeout and when the command exits.
-pub(crate) fn execute(input: &ExecInput) -> Finished {
+pub(crate) fn execute(input: &ExecInput, watch: Watch<'_>) -> Finished {
     let started = Instant::now();
     let spawned = Command::new(&input.program)
         .arg0(&input.name)
@@ -471,7 +500,12 @@ pub(crate) fn execute(input: &ExecInput) -> Finished {
     }
     drop(done);
     let limit = Duration::from_millis(u64::try_from(input.timeout_ms).unwrap_or_default());
-    let (status, timed_out) = wait_or_kill(&mut child, started, limit);
+    let so_far = || {
+        let capture = shared.lock().unwrap_or_else(PoisonError::into_inner);
+
+        String::from_utf8_lossy(&capture.bytes).into_owned()
+    };
+    let (status, timed_out) = wait_or_kill(&mut child, (started, limit), &|| watch(&so_far()));
 
     kill_group(child.id());
     let late = (0..2).any(|_| finished.recv_timeout(DRAIN_GRACE).is_err());
@@ -485,16 +519,33 @@ pub(crate) fn execute(input: &ExecInput) -> Finished {
     )
 }
 
+fn due(watched: &mut Instant) -> bool {
+    let due = watched.elapsed() >= WATCH_EVERY;
+
+    if due {
+        *watched = Instant::now();
+    }
+
+    due
+}
+
 /// At the limit kills the group and reaps it; the bool says the limit was hit.
 fn wait_or_kill(
     child: &mut std::process::Child,
-    started: Instant,
-    limit: Duration,
+    (started, limit): (Instant, Duration),
+    stop: &dyn Fn() -> bool,
 ) -> (Option<std::process::ExitStatus>, bool) {
+    let mut watched = started;
+
     loop {
         match child.try_wait() {
             Ok(Some(status)) => return (Some(status), false),
             Ok(None) if started.elapsed() < limit => {
+                if due(&mut watched) && stop() {
+                    kill_group(child.id());
+
+                    return (child.wait().ok(), false);
+                }
                 std::thread::park_timeout(Duration::from_millis(5));
             }
             _ => {
@@ -625,17 +676,19 @@ pub(crate) fn run_now(
         started,
         &event(&running, "approved", Some(decision)),
     );
-    let mut result = (ctx.exec)(&ExecInput {
+    let watch = |output: &str| publish(&running, output, ctx, now());
+    let input = ExecInput {
         program,
         name: Path::new(record.argv.first().map_or("", String::as_str))
             .file_name()
             .map_or_else(String::new, |name| name.to_string_lossy().into_owned()),
         args: record.argv.iter().skip(1).cloned().collect(),
         cwd: record.cwd.clone(),
-        env: scrubbed_env(ctx, &record.ws),
+        env: run_env(ctx, record),
         timeout_ms: record.timeout_ms,
         output_bytes: ctx.output_bytes,
-    });
+    };
+    let mut result = (ctx.exec)(&input, &watch);
 
     result.output = cut_chars(&redact_output(&result.output), ctx.output_bytes);
     settle(&running, &result, decision, ctx, now)
@@ -654,6 +707,26 @@ fn cut_chars(text: &str, cap: usize) -> String {
         .collect()
 }
 
+/// Puts a handed command's output so far where its panel reads it; true when the user asked it to stop.
+fn publish(running: &Record, output: &str, ctx: &RunCtx<'_>, now: i64) -> bool {
+    if running.why_you.is_none() {
+        return false;
+    }
+    // a half-written last line could hold the start of a secret no pattern matches yet
+    let whole: String = output
+        .split_inclusive('\n')
+        .filter(|line| line.ends_with('\n'))
+        .collect();
+    let shown = cut_chars(&redact_output(&whole), ctx.output_bytes);
+    let patch = [("output", json!(shown))];
+
+    // a lost write only delays what the panel shows
+    transition(ctx.meta, &running.id, &[Status::Running], &patch, now)
+        .ok()
+        .flatten()
+        .is_some_and(|found| found.stop)
+}
+
 fn settle(
     running: &Record,
     result: &Finished,
@@ -663,10 +736,14 @@ fn settle(
 ) -> Outcome {
     let ok = result.exit == Some(0);
     let status = if ok { Status::Done } else { Status::Failed };
-    let patch = [
+    let mut patch = vec![
         ("status", json!(status.name())),
         ("result", result.to_json()),
     ];
+
+    if running.why_you.is_some() {
+        patch.push(("output", json!(result.output)));
+    }
     let at = now();
     let done = transition(ctx.meta, &running.id, &[Status::Running], &patch, at)
         .map_err(|err| err.to_string())?;
@@ -748,6 +825,10 @@ pub(crate) fn approve(
 
     if scope == Decision::Workspace && record.tainted {
         return Err("a tainted request can only be approved once".to_owned());
+    }
+
+    if scope == Decision::Workspace && record.why_you.is_some() {
+        return Err("a command handed to you can only be approved once".to_owned());
     }
 
     if record.permission {

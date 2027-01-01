@@ -6,6 +6,8 @@ use serde_json::{Value, json};
 
 use ob_cmd::{Exit, Io};
 
+use super::reviewers::LocalReviewer;
+
 /// JavaScript's truthiness of a JSON value.
 fn truthy(value: Option<&Value>) -> bool {
     match value {
@@ -18,7 +20,10 @@ fn truthy(value: Option<&Value>) -> bool {
 }
 
 /// The reviewer outputs a plan expects, in panel order. None for a plan whose personas are not a list of objects with a string name.
-pub(super) fn expected(plan: &serde_json::Map<String, Value>) -> Option<Vec<String>> {
+pub(super) fn expected(
+    plan: &serde_json::Map<String, Value>,
+    local: &[LocalReviewer],
+) -> Option<Vec<String>> {
     let mut names = Vec::new();
 
     match plan.get("personas") {
@@ -35,9 +40,12 @@ pub(super) fn expected(plan: &serde_json::Map<String, Value>) -> Option<Vec<Stri
         names.push("code-review".to_owned());
     }
 
-    if truthy(plan.get("coderabbit")) {
-        names.push("coderabbit-cli".to_owned());
-    }
+    names.extend(
+        local
+            .iter()
+            .filter(|one| truthy(plan.get(one.id)))
+            .map(|one| one.name.to_owned()),
+    );
 
     Some(names)
 }
@@ -48,7 +56,7 @@ fn written(dir: &Path, name: &str) -> bool {
 }
 
 /// The JSON `review status` prints, or why there is none.
-pub(super) fn status_text(dir: &Path) -> Result<String, String> {
+pub(super) fn status_text(dir: &Path, local: &[LocalReviewer]) -> Result<String, String> {
     let shown = dir.display();
     let file = dir.join("plan.json");
     let rerun = format!("rerun `overbridge review plan --out {shown}`");
@@ -64,7 +72,7 @@ pub(super) fn status_text(dir: &Path) -> Result<String, String> {
         .map_err(|why| format!("{} is not valid JSON ({why}): {rerun}", file.display()))?;
     let names = plan
         .as_object()
-        .and_then(expected)
+        .and_then(|plan| expected(plan, local))
         .ok_or_else(|| format!("{} is not a plan object: {rerun}", file.display()))?;
     let done: Vec<&String> = names.iter().filter(|name| written(dir, name)).collect();
     let pending: Vec<&String> = names.iter().filter(|name| !written(dir, name)).collect();
@@ -76,7 +84,7 @@ pub(super) fn status_text(dir: &Path) -> Result<String, String> {
     )
 }
 
-pub(super) fn run(args: &[&str], io: &mut Io<'_>) -> Exit {
+pub(super) fn run(args: &[&str], local: &[LocalReviewer], io: &mut Io<'_>) -> Exit {
     let [dir] = args else {
         return super::usage(io);
     };
@@ -84,7 +92,7 @@ pub(super) fn run(args: &[&str], io: &mut Io<'_>) -> Exit {
     if dir.starts_with('-') {
         return super::usage(io);
     }
-    let text = match status_text(Path::new(dir)) {
+    let text = match status_text(Path::new(dir), local) {
         Ok(text) => text,
         Err(why) => return super::fail(io, &why),
     };

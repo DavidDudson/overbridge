@@ -180,6 +180,23 @@
           "diff": "--- a/config.yml\n+++ b/config.yml\n"
         }
       }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 15,
+      "method": "tools/call",
+      "params": {
+        "name": "request_for_you",
+        "arguments": {
+          "command": [
+            "vault",
+            "login",
+            "-method=oidc"
+          ],
+          "why": "because",
+          "why-you": "a browser"
+        }
+      }
     }
   ],
   "expect": [
@@ -360,6 +377,19 @@
           {
             "type": "text",
             "text": "{\"argv\":[\"guard\",\"propose\",\"--why\",\"because\",\"--diff\",\"--- a/config.yml\\n+++ b/config.yml\\n\"]}"
+          }
+        ],
+        "isError": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 15,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"argv\":[\"request\",\"for-you\",\"--why\",\"because\",\"--why-you\",\"a browser\",\"--\",\"vault\",\"login\",\"-method=oidc\"]}"
           }
         ],
         "isError": false

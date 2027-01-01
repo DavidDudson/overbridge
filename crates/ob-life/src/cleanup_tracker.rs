@@ -3,22 +3,18 @@
 
 use std::path::{Path, PathBuf};
 
+use ob_tickets::github::{REPO_VIEW, issue_view};
+use ob_tickets::jira::{Ticket, view};
+use ob_tickets::{Kind, Tickets, is_digits, trailing_number};
 use serde_json::Value;
 
 use crate::cleanup_rounds::{Exec, ReadError};
 use crate::cleanup_scan::ItemStatus;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Kind {
-    Github,
-    Jira,
-}
-
 /// A tracker bound to the folder its CLI runs in.
 #[derive(Clone, Debug)]
 pub(crate) struct Tracker {
-    kind: Kind,
-    project: String,
+    tickets: Tickets,
     block: Value,
     workspace_template: Option<String>,
     wt: PathBuf,
@@ -32,78 +28,16 @@ const fn status_of(done: bool) -> ItemStatus {
     }
 }
 
-fn is_digits(text: &str) -> bool {
-    !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit())
-}
-
-/// The digits that end `text` (ignoring trailing blanks when `blanks`), if any.
-fn trailing_digits(text: &str, blanks: bool) -> Option<&str> {
-    let text = if blanks { text.trim_end() } else { text };
-    let start = text
-        .rfind(|letter: char| !letter.is_ascii_digit())
-        .map_or(0, |at| at.saturating_add(1));
-
-    text.get(start..).filter(|digits| !digits.is_empty())
-}
-
-/// `{name}` placeholders filled from `vars`; one with no value stays as written.
-fn render(template: &str, vars: &[(&str, &str)]) -> String {
-    let mut out = String::new();
-    let mut rest = template;
-
-    while let Some(open) = rest.find('{') {
-        let (before, from) = rest.split_at(open);
-        out.push_str(before);
-        let named = from
-            .strip_prefix('{')
-            .and_then(|tail| tail.split_once('}'))
-            .filter(|(name, _after)| {
-                !name.is_empty() && name.bytes().all(|byte| byte.is_ascii_lowercase())
-            });
-        let Some((name, after)) = named else {
-            out.push('{');
-            rest = from.strip_prefix('{').unwrap_or_default();
-            continue;
-        };
-
-        if let Some((_key, value)) = vars.iter().find(|(key, _value)| *key == name) {
-            out.push_str(value);
-        } else {
-            out.push('{');
-            out.push_str(name);
-            out.push('}');
-        }
-        rest = after;
-    }
-    out.push_str(rest);
-
-    out
-}
-
 impl Tracker {
     /// The tracker of a repo's resolved config, or none when it has no `project-management` block or the block's settings are unusable.
     pub(crate) fn from_config(config: &Value, wt: &Path) -> Option<Self> {
         let block = config.get("projectManagement")?;
         let text = |key: &str| block.get(key).and_then(Value::as_str);
-        let project = text("project").filter(|name| !name.is_empty())?;
-        let kind = match text("name")? {
-            "github" => Kind::Github,
-            "jira" => Kind::Jira,
-            _ => return None,
-        };
-        let usable = match kind {
-            Kind::Github => {
-                (ob_ws::is_owner_repo(project) || is_digits(project))
-                    && text("branch").is_none_or(|template| {
-                        template.is_empty() || ob_ws::template_fits(template)
-                    })
-            }
-            Kind::Jira => ob_ws::is_jira_project(&project.to_uppercase()),
-        };
+        ob_config::tracker(block)?;
+        let kind = Kind::from_name(text("name")?)?;
 
-        usable.then(|| Self {
-            kind,
-            project: project.to_owned(),
+        Some(Self {
+            tickets: Tickets::new(kind, text("project")?, text("url")),
             block: block.clone(),
             workspace_template: text("workspace").map(str::to_owned),
             wt: wt.to_path_buf(),
@@ -117,36 +51,19 @@ impl Tracker {
         (!found.is_empty()).then_some(found)
     }
 
-    /// `123` and `#123` become `123`; for Jira `123` and `eng-123` become `ENG-123`.
-    fn normalize(&self, id: &str) -> String {
-        match self.kind {
-            Kind::Github => id.strip_prefix('#').unwrap_or(id).to_owned(),
-            Kind::Jira if is_digits(id) => format!("{}-{id}", self.project.to_uppercase()),
-            Kind::Jira => id.to_uppercase(),
-        }
-    }
-
     /// The workspace name for an item in `repo`.
     pub(crate) fn workspace_name(&self, id: &str, repo: &str) -> String {
-        let default = match self.kind {
-            Kind::Github => ["gh-{repo", "}-{number}"].concat(),
-            Kind::Jira => ["{id", "}"].concat(),
-        };
-        let template = self.workspace_template.as_deref().unwrap_or(&default);
-        let id = self.normalize(id);
-        let number = trailing_digits(&id, true).unwrap_or(&id).to_owned();
-
-        render(
-            template,
-            &[("id", &id), ("number", &number), ("repo", repo)],
-        )
+        self.tickets
+            .workspace_name(id, repo, self.workspace_template.as_deref())
     }
 
     /// The item a workspace name stands for: the id this tracker would name the workspace after.
     pub(crate) fn named_item(&self, ws: &str, repo: &str) -> Option<String> {
         [
             self.id_from_branch(ws),
-            trailing_digits(ws, false).map(str::to_owned),
+            Some(trailing_number(ws))
+                .filter(|digits| is_digits(digits))
+                .map(str::to_owned),
         ]
         .into_iter()
         .flatten()
@@ -159,7 +76,7 @@ impl Tracker {
         id: &str,
         exec: &dyn Exec,
     ) -> Result<Option<ItemStatus>, ReadError> {
-        match self.kind {
+        match self.tickets.kind() {
             Kind::Github => self.github_status(id, exec),
             Kind::Jira => Ok(self.jira_status(id, exec)),
         }
@@ -167,60 +84,31 @@ impl Tracker {
 
     fn github_status(&self, id: &str, exec: &dyn Exec) -> Result<Option<ItemStatus>, ReadError> {
         let repo = self.github_repo(exec)?;
-        let said = exec.run(
-            &[
-                "gh",
-                "issue",
-                "view",
-                &self.normalize(id),
-                "-R",
-                &repo,
-                "--json",
-                "state",
-                "-q",
-                ".state",
-            ],
-            &self.wt,
-        );
+        let number = self.tickets.normalize(id);
+        let words = issue_view(&number, &repo, "state", ".state");
+        let said = exec.run(&[&["gh"], words.as_slice()].concat(), &self.wt);
 
         Ok((said.ok && !said.stdout.is_empty()).then(|| status_of(said.stdout == "CLOSED")))
     }
 
     fn jira_status(&self, id: &str, exec: &dyn Exec) -> Option<ItemStatus> {
-        let said = exec.run(
-            &["jira", "issue", "view", &self.normalize(id), "--raw"],
-            &self.wt,
-        );
-        let raw: Option<Value> = if said.ok {
-            serde_json::from_str(&said.stdout).ok()
-        } else {
-            None
-        };
-        let category = raw
-            .as_ref()
-            .and_then(|ticket| ticket.pointer("/fields/status/statusCategory/key"))
-            .and_then(Value::as_str)?;
+        let key = self.tickets.normalize(id);
+        let said = exec.run(&[&["jira"], view(&key).as_slice()].concat(), &self.wt);
+        let category = said
+            .ok
+            .then(|| Ticket::parse(&said.stdout))
+            .flatten()?
+            .category?;
 
         Some(status_of(category == "done"))
     }
 
     /// `owner/repo`: the project itself, or the repo `gh` says the folder belongs to.
     fn github_repo(&self, exec: &dyn Exec) -> Result<String, ReadError> {
-        if ob_ws::is_owner_repo(&self.project) {
-            return Ok(self.project.clone());
+        if let Some(repo) = self.tickets.repo() {
+            return Ok(repo.to_owned());
         }
-        let said = exec.run(
-            &[
-                "gh",
-                "repo",
-                "view",
-                "--json",
-                "nameWithOwner",
-                "-q",
-                ".nameWithOwner",
-            ],
-            &self.wt,
-        );
+        let said = exec.run(&[&["gh"], REPO_VIEW.as_slice()].concat(), &self.wt);
 
         if !said.ok || said.stdout.is_empty() {
             let why = if said.stderr.is_empty() {
@@ -283,19 +171,5 @@ mod tests {
     #[case::bad_jira_key(json!({"projectManagement": {"name": "jira", "project": "1x"}}))]
     fn unusable_settings_mean_no_tracker(#[case] config: Value) {
         assert!(Tracker::from_config(&config, Path::new("/w")).is_none());
-    }
-
-    #[rstest]
-    #[case("{id}-{x}", "ENG-1-{x}")]
-    #[case("{repo}/{number}", "app/1")]
-    #[case("{", "{")]
-    fn render_leaves_unknown_names_alone(#[case] template: &str, #[case] want: &str) {
-        assert_eq!(
-            render(
-                template,
-                &[("id", "ENG-1"), ("repo", "app"), ("number", "1")]
-            ),
-            want
-        );
     }
 }

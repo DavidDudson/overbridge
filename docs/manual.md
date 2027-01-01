@@ -1294,6 +1294,7 @@ Flags: `--ws`, `--hours`, `--group ws|workflow|job|check`, `--workflow`, `--job`
 | `patterns`, `output`, `retries`, `repl`, `chains`, `failures`, `scripts` | how agents used tools |
 | `usage`, `machine`, `jobs`, `hooks`, `gh`, `lsp`, `context` | resource, server and context cost |
 | `denials`, `errors`, `reviews`, `asks`, `gates` | refused calls, internal errors, reviews, questions asked, gates |
+| `recommended` | how often an answered question took the option marked "(Recommended)", by skill and header |
 
 - **Blocked** is a permission prompt or question; **idle** is a finished turn awaiting you; over 30 minutes is **away**.
 - **CI cost** is estimated at GitHub's list price: each job rounds up to a whole minute, standard runners have built-in rates, and root `runner-rates` (`{<label>: {usd-per-minute, vcpus, public-vcpus}}`) replaces or adds them. An unknown or larger-runner label is not priced; self-hosted is 0. Public repos pay nothing for standard runners, but their figure is still the list price.
@@ -1392,7 +1393,7 @@ The bar turns cyan when mergeable, purple when merged. The least advanced claime
 
 ### Pull requests
 
-**Reviews** (`F3`) lists in its sidebar the PRs waiting for your review and your open PRs (`tab` switches), as cards in folding sections. A card's menu holds its PR actions and its workspace's. PR actions for a workspace are also in its More menu.
+**Reviews** (`F3`) lists in its sidebar the PRs waiting for your review, and **PRs** (`F12`) lists your open PRs full width, each with its CI, as cards in folding sections. A card's menu holds its PR actions and its workspace's. PR actions for a workspace are also in its More menu.
 
 In a window with room for both, the diff of a PR that has a review workspace sits beside a **Claude** panel: that workspace's own session. Click it to type. It attaches to a session that already runs, else it offers **Start agent**. The session starts like any review agent's, so it loads nothing from the pull request's checkout.
 
@@ -1454,7 +1455,7 @@ The header above the agent has one row per PR, then launchers. **Ready**/**Draft
 
 **Diff.** `Alt-D` shows it. **Turns** (`Alt-N`) lists one row per turn (prompt, time, tools, checks, diff size). [GUI keys](https://daviddudson.github.io/overbridge/docs/reference/gui-keys/) lists the keys of both.
 
-**`overbridge diff`** prints the changes since the default branch, focused: `--full`, `--side-by-side`, `--turn`, `--relaxed`, `--keep <kinds>`, `--hide-imports`, `--stats`. Context: `diff.context` (1) and `diff.relaxed-context` (3) in the root config; `diff.generated` adds globs. The focused view hides formatting, imports, comments, moved code, lockfiles, generated files, docs (never agent instruction files), pure renames, repeated renames and identical edits, and new test files. `overbridge diff focus <file>` points the window's diff at a file, `diff panel toggle --edit <id> --path <file>` (or `--turn-at <ms>`) opens one edit or turn, `diff panel close` closes it.
+**`overbridge diff`** prints the changes since the default branch, focused: `--full`, `--side-by-side`, `--turn`, `--relaxed`, `--keep <kinds>`, `--hide-imports`, `--stats`. Context: `diff.context` (1) and `diff.relaxed-context` (3) in the root config; `diff.generated` adds globs. `diff.matters` (root only) says which change blocks always matter: `paths` adds globs, and `off` switches off the built-in rules (`new-item`, `signature`, `tests-weakened`, `contract`, `paths`; agent instruction files always matter). An agent judges the other blocks before a ship (`diff blocks`, then `diff judge --verdicts <json>`); a verdict holds until its block changes. The focused view hides formatting, imports, comments, moved code, lockfiles, generated files, docs (never agent instruction files), pure renames, repeated renames and identical edits, and new test files. `overbridge diff focus <file>` points the window's diff at a file, `diff panel toggle --edit <id> --path <file>` (or `--turn-at <ms>`) opens one edit or turn, `diff panel close` closes it.
 
 ### Native tools (`ob mcp`)
 

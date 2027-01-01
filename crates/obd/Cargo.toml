@@ -25,12 +25,14 @@ ob-decor-run = { path = "../ob-decor-run" }
 ob-diff-panel = { path = "../ob-diff-panel" }
 ob-artifacts = { path = "../ob-artifacts" }
 ob-workitem = { path = "../ob-workitem" }
+ob-lang = { path = "../ob-lang" }
 ob-detect = { path = "../ob-detect" }
 ob-provider-rust = { path = "../ob-provider-rust" }
 ob-provider-rust-syntax = { path = "../ob-provider-rust-syntax" }
 ob-provider-typescript-syntax = { path = "../ob-provider-typescript-syntax" }
 ob-syntax = { path = "../ob-syntax" }
 ob-provider-typescript = { path = "../ob-provider-typescript" }
+ob-provider-languages = { path = "../ob-provider-languages" }
 ob-provider-nx = { path = "../ob-provider-nx" }
 ob-provider-js-package-managers = { path = "../ob-provider-js-package-managers" }
 ob-provider-github = { path = "../ob-provider-github" }
@@ -40,6 +42,8 @@ ob-provider-github-actions-run = { path = "../ob-provider-github-actions-run" }
 ob-provider-jira = { path = "../ob-provider-jira" }
 ob-provider-copilot = { path = "../ob-provider-copilot" }
 ob-provider-coderabbit = { path = "../ob-provider-coderabbit" }
+ob-provider-coderabbit-run = { path = "../ob-provider-coderabbit-run" }
+ob-provider-copilot-run = { path = "../ob-provider-copilot-run" }
 ob-provider-git-hooks = { path = "../ob-provider-git-hooks" }
 ob-provider = { path = "../ob-provider" }
 ob-automation = { path = "../ob-automation" }
@@ -75,6 +79,7 @@ ob-items = { path = "../ob-items" }
 ob-units = { path = "../ob-units" }
 ob-findings = { path = "../ob-findings" }
 ob-fs = { path = "../ob-fs" }
+ob-glob = { path = "../ob-glob" }
 getrandom.workspace = true
 ob-finish = { path = "../ob-finish" }
 ob-git = { path = "../ob-git" }

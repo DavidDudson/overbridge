@@ -93,6 +93,15 @@ fn drawn(this: &Shell, target: &Target) -> bool {
             .controller
             .panel_workspace()
             .is_some_and(|ws| this.shows_agent(ws) && this.heading.has_chips(ws)),
+        Target::PrChecks(url) => {
+            this.overlay == Overlay::Tab(Tab::Mine)
+                && this.tabs.prs().cards().iter().any(|section| {
+                    section
+                        .cards
+                        .iter()
+                        .any(|card| card.url == *url && card.checks.is_some())
+                })
+        }
         Target::Card(ws) => {
             this.controller.column_shown() == Column::List
                 && this.overlay != Overlay::Tab(Tab::Orchestrator)

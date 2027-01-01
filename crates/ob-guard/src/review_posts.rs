@@ -38,19 +38,21 @@ fn fields<'a>(words: &'a [&str]) -> impl Iterator<Item = &'a str> {
     })
 }
 
-fn copilot_only(words: &[&str]) -> bool {
+fn bots_only(words: &[&str], bots: &[&str]) -> bool {
     let mut asked = fields(words).peekable();
 
     !words.iter().any(|word| word.starts_with("--input"))
         && asked.peek().is_some()
         && asked.all(|field| {
-            field
-                .strip_prefix("reviewers[]=")
-                .is_some_and(|who| who.to_ascii_lowercase().contains("copilot"))
+            field.strip_prefix("reviewers[]=").is_some_and(|who| {
+                let who = who.to_ascii_lowercase();
+
+                bots.iter().any(|bot| who.contains(bot))
+            })
         })
 }
 
-fn post_of(args: &[String]) -> Option<ReviewPost> {
+fn post_of(args: &[String], bots: &[&str]) -> Option<ReviewPost> {
     let words: Vec<&str> = without_repo(args).collect();
     let ["api", rest @ ..] = words.as_slice() else {
         return None;
@@ -69,14 +71,14 @@ fn post_of(args: &[String]) -> Option<ReviewPost> {
         })
     })?;
 
-    (posts && copilot_only(rest)).then_some(post)
+    (posts && bots_only(rest, bots)).then_some(post)
 }
 
 #[must_use]
-pub fn review_posts(command: &str) -> Vec<ReviewPost> {
+pub fn review_posts(command: &str, bots: &[&str]) -> Vec<ReviewPost> {
     gh_calls(command)
         .iter()
-        .filter_map(|args| post_of(args))
+        .filter_map(|args| post_of(args, bots))
         .collect()
 }
 
@@ -106,6 +108,8 @@ pub fn advice(posts: &[ReviewPost], repo: &str) -> String {
 mod tests {
     use super::*;
 
+    const BOTS: &[&str] = ob_provider_copilot::PROVIDER.facts.bot_reviewers;
+
     #[rstest::rstest]
     #[case::explicit(
         "gh api -X POST repos/o/lib/pulls/7/requested_reviewers -f 'reviewers[]=copilot-pull-request-reviewer[bot]'",
@@ -124,7 +128,7 @@ mod tests {
         "overbridge pr request-reviews r --pr 7"
     )]
     fn a_copilot_request_is_pointed_at_the_command(#[case] cmd: &str, #[case] want: &str) {
-        let said = advice(&review_posts(cmd), "app");
+        let said = advice(&review_posts(cmd, BOTS), "app");
 
         assert!(said.contains(want), "{said}");
     }
@@ -145,6 +149,6 @@ mod tests {
         "overbridge request -- gh api repos/o/r/pulls/7/requested_reviewers -f reviewers[]=Copilot"
     )]
     fn these_are_left_alone(#[case] cmd: &str) {
-        assert_eq!(review_posts(cmd), Vec::<ReviewPost>::new());
+        assert_eq!(review_posts(cmd, BOTS), Vec::<ReviewPost>::new());
     }
 }

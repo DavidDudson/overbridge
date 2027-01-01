@@ -6,10 +6,10 @@
 use std::collections::BTreeMap;
 
 use jiff::Timestamp;
-use ob_prlist::{Bot, reviewer_statuses};
+use ob_prlist::Bots;
 use serde_json::{Map, Value};
 
-use crate::gates::{is_rabbit, is_running};
+use crate::gates::{is_advisory, is_running};
 use crate::prlist_read::PR_FRAGMENT;
 use crate::query::{nodes_of, obj_of, str_of};
 use crate::reply_error::ReplyError;
@@ -195,11 +195,10 @@ fn list<'a>(node: &'a Value, key: &str) -> Vec<&'a Value> {
     nodes_of(node.get(key))
 }
 
-fn unresolved_json(node: &Value) -> Value {
-    let counts = map_pr(node).reviewer.unresolved;
+fn unresolved_json(bots: Bots, node: &Value) -> Value {
+    let counts = map_pr(bots, node).reviewer.unresolved;
     Value::Object(
-        Bot::ALL
-            .into_iter()
+        bots.all()
             .filter_map(|bot| {
                 let count = counts.of(bot);
                 (count > 0).then(|| (bot.name.to_owned(), count.into()))
@@ -210,8 +209,8 @@ fn unresolved_json(node: &Value) -> Value {
 
 /// One reply node as `gh pr view --json ...` would have printed that PR.
 #[must_use]
-pub(crate) fn view_json(node: &Value) -> Value {
-    let mapped = map_pr(node);
+pub(crate) fn view_json(bots: Bots, node: &Value) -> Value {
+    let mapped = map_pr(bots, node);
     let mut out = Map::new();
     for key in ["url", "title"] {
         put(&mut out, key, text(node, key));
@@ -253,7 +252,7 @@ pub(crate) fn view_json(node: &Value) -> Value {
         "comments".into(),
         Value::Array(list(node, "comments").into_iter().map(comment_of).collect()),
     );
-    out.insert("unresolved".into(), unresolved_json(node));
+    out.insert("unresolved".into(), unresolved_json(bots, node));
     out.insert("humanUnresolved".into(), mapped.human_unresolved.into());
     out.insert("botUnresolved".into(), mapped.bot_unresolved.into());
     put(&mut out, "reviewDecision", decision_of(node));
@@ -276,32 +275,41 @@ pub(crate) fn view_json(node: &Value) -> Value {
 
 /// Nothing the panel shows changes soon: closed or merged, or open with checks done, mergeability known and no bot review running.
 #[must_use]
-pub fn settled(node: &Value) -> bool {
+pub fn settled(bots: Bots, node: &Value) -> bool {
     if str_of(node, "state") != Some("OPEN") {
         return true;
     }
-    let mapped = map_pr(node);
+    let mapped = map_pr(bots, node);
     if str_of(node, "mergeable") == Some("UNKNOWN")
-        || mapped.reviewer.checks.iter().all(is_rabbit)
         || mapped
             .reviewer
             .checks
             .iter()
-            .any(|check| is_running(check) && !is_rabbit(check))
+            .all(|check| is_advisory(bots, check))
+        || mapped
+            .reviewer
+            .checks
+            .iter()
+            .any(|check| is_running(check) && !is_advisory(bots, check))
     {
         return false;
     }
     let url = str_of(node, "url").unwrap_or_default();
 
-    !reviewer_statuses(&mapped.reviewer, url, Timestamp::now())
+    !bots
+        .statuses(&mapped.reviewer, url, Timestamp::now())
         .iter()
         .any(|status| {
-            status.get("name").and_then(Value::as_str) == Some(Bot::COPILOT.name)
+            status
+                .get("name")
+                .and_then(Value::as_str)
+                .and_then(|name| bots.named(name))
+                .is_some_and(|bot| !bot.advisory)
                 && status.get("state").and_then(Value::as_str) == Some("reviewing")
         })
 }
 
-fn held_of(node: Option<&Value>) -> BatchPr {
+fn held_of(bots: Bots, node: Option<&Value>) -> BatchPr {
     let Some(found) = node.filter(|found| found.is_object()) else {
         return BatchPr::Missing;
     };
@@ -310,8 +318,8 @@ fn held_of(node: Option<&Value>) -> BatchPr {
     }
 
     BatchPr::View(Box::new(BatchView {
-        json: view_json(found),
-        settled: settled(found),
+        json: view_json(bots, found),
+        settled: settled(bots, found),
         head: str_of(found, "headRefOid").map(str::to_owned),
         merged: merged_times(found),
     }))
@@ -329,7 +337,7 @@ fn merged_times(node: &Value) -> Option<Value> {
 ///
 /// # Errors
 /// The reply has no repository, or an alias failed for a reason other than a missing PR: a transient fault is not cached as a deleted PR.
-pub fn parse_batch(reply: &Value, numbers: &[u64]) -> Result<BatchReply, ReplyError> {
+pub fn parse_batch(bots: Bots, reply: &Value, numbers: &[u64]) -> Result<BatchReply, ReplyError> {
     let errors: Vec<&Value> = reply
         .get("errors")
         .and_then(Value::as_array)
@@ -357,7 +365,7 @@ pub fn parse_batch(reply: &Value, numbers: &[u64]) -> Result<BatchReply, ReplyEr
     }
     let prs = numbers
         .iter()
-        .map(|number| (*number, held_of(repo.get(format!("p{number}")))))
+        .map(|number| (*number, held_of(bots, repo.get(format!("p{number}")))))
         .collect();
     let cost = data
         .and_then(|found| found.pointer("/rateLimit/cost"))
@@ -416,7 +424,7 @@ mod tests {
     const NUMBERS: [u64; 6] = [7, 8, 9, 10, 11, 12];
 
     fn parsed() -> BatchReply {
-        parse_batch(&reply(), &NUMBERS).unwrap_or_default()
+        parse_batch(crate::testkit_bots::BOTS, &reply(), &NUMBERS).unwrap_or_default()
     }
 
     #[test]
@@ -497,22 +505,25 @@ mod tests {
     fn a_transient_alias_error_fails_the_call_but_a_missing_pr_does_not() {
         let missing = serde_json::json!({ "data": { "repository": { "p1": null } },
             "errors": [{ "type": "NOT_FOUND", "path": ["repository", "p1"], "message": "gone" }] });
-        assert_eq!(parse_batch(&missing, &[1]).map(|got| got.prs.len()), Ok(1));
+        assert_eq!(
+            parse_batch(crate::testkit_bots::BOTS, &missing, &[1]).map(|got| got.prs.len()),
+            Ok(1)
+        );
 
         let timeout = serde_json::json!({ "data": { "repository": { "p1": null } },
             "errors": [{ "type": "RESOURCE_LIMITS", "path": ["repository", "p1"], "message": "too big" }] });
         assert_eq!(
-            parse_batch(&timeout, &[1]),
+            parse_batch(crate::testkit_bots::BOTS, &timeout, &[1]),
             Err(ReplyError::GitHub("too big".to_owned()))
         );
 
         let none = serde_json::json!({ "errors": [{ "message": "Bad credentials" }] });
         assert_eq!(
-            parse_batch(&none, &[1]),
+            parse_batch(crate::testkit_bots::BOTS, &none, &[1]),
             Err(ReplyError::GitHub("Bad credentials".to_owned()))
         );
         assert_eq!(
-            parse_batch(&serde_json::json!({}), &[1]),
+            parse_batch(crate::testkit_bots::BOTS, &serde_json::json!({}), &[1]),
             Err(ReplyError::NoRepository)
         );
     }

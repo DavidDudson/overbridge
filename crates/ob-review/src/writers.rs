@@ -13,6 +13,8 @@ use ob_shellview::redact_command;
 use regress::Regex;
 use serde_json::{Map, Value, json};
 
+use super::reviewers::{CommentReviewer, LocalReviewer, Reviewers};
+
 /// A history file is cut to its newest half past this many bytes.
 const HISTORY_MAX_BYTES: u64 = 4 * 1024 * 1024;
 
@@ -481,6 +483,7 @@ pub(super) type FullBy<'find, 'text> =
 
 /// Where a panel ran, for the stored findings.
 pub(super) struct PanelMeta<'meta> {
+    pub(super) reviewers: Reviewers,
     pub(super) ws: &'meta str,
     pub(super) repo: Option<&'meta str>,
     pub(super) pr: Option<u64>,
@@ -490,31 +493,36 @@ pub(super) struct PanelMeta<'meta> {
     pub(super) sha: Option<&'meta str>,
 }
 
-fn auto_of(outcome: &str) -> Option<(&'static str, &'static str)> {
-    match outcome {
-        "duplicate" => Some((
+fn auto_of(outcome: &str, comments: &[CommentReviewer]) -> Option<(&'static str, String)> {
+    if let Some(one) = comments.iter().find(|one| one.duplicate == outcome) {
+        let note = format!(
+            "dropped by the aggregate: {} already commented on these lines",
+            one.name
+        );
+
+        return Some(("duplicate", note));
+    }
+    let (reason, note) = match outcome {
+        "duplicate" => (
             "duplicate",
             "dropped by the aggregate: a persona already raised it nearby",
-        )),
-        "copilot-duplicate" => Some((
-            "duplicate",
-            "dropped by the aggregate: Copilot already commented on these lines",
-        )),
-        "style-dropped" => Some((
+        ),
+        "style-dropped" => (
             "nitpick-style",
             "dropped by the aggregate: a style nit on someone else's code",
-        )),
-        _ => None,
-    }
+        ),
+        _ => return None,
+    };
+
+    Some((reason, note.to_owned()))
 }
 
-/// `reviewer` is `coderabbit-cli` for the `CodeRabbit` CLI, a panel persona otherwise.
-fn source_of(reviewer: &str) -> &'static str {
-    if reviewer == "coderabbit-cli" {
-        "coderabbit-cli"
-    } else {
-        "panel"
-    }
+/// `reviewer` is its own name for a local reviewer, a panel persona otherwise.
+fn source_of(reviewer: &str, local: &[LocalReviewer]) -> &'static str {
+    local
+        .iter()
+        .find(|one| one.name == reviewer)
+        .map_or("panel", |one| one.name)
 }
 
 fn recommendation(full: &Full<'_>) -> String {
@@ -630,7 +638,7 @@ pub(super) fn panel_records(
                 "id": text("id"),
                 "at": now,
                 "ws": meta.ws,
-                "source": source_of(name),
+                "source": source_of(name, meta.reviewers.local),
                 "reviewer": name,
                 "file": text("file"),
                 "line": line,
@@ -644,7 +652,7 @@ pub(super) fn panel_records(
             add_meta(&mut stored, meta);
             out.push(stored);
 
-            if let Some((reason, note)) = auto_of(text("outcome")) {
+            if let Some((reason, note)) = auto_of(text("outcome"), meta.reviewers.comments) {
                 out.push(json!({
                     "kind": "disposition",
                     "at": now,

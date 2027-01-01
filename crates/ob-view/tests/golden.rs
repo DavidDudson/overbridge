@@ -14,6 +14,7 @@ use ob_view::artifacts::{self, artifacts};
 use ob_view::checkout;
 use ob_view::components::components;
 use ob_view::finished;
+use ob_view::finished_turns;
 use ob_view::held::{self, held};
 use ob_view::inbox::{self, inbox};
 use ob_view::proposals::{self, proposals};
@@ -30,6 +31,15 @@ use serde::{Serialize, de::DeserializeOwned};
 use serde_json::Value;
 
 const MIN_INPUTS: usize = 15;
+
+#[derive(serde::Deserialize)]
+struct TurnLog {
+    #[serde(flatten)]
+    input: finished_turns::Input,
+    said: Vec<finished_turns::Said>,
+    #[serde(default)]
+    turn: u64,
+}
 
 fn build<In: DeserializeOwned, Out: Serialize>(
     input: &Value,
@@ -53,6 +63,12 @@ fn built(input: &Value, file: &str) -> Result<Value, String> {
         }),
         "gui-prs" => build(input, file, |index: prs::Input| -> Prs { prs(index) }),
         "gui-turns" => build(input, file, |index: turns::Input| -> Turns { turns(index) }),
+        "gui-finished-turns" => build(input, file, |index: TurnLog| {
+            finished_turns::turns(&index.input, &index.said)
+        }),
+        "gui-finished-turn" => build(input, file, |index: TurnLog| {
+            finished_turns::turn(&index.input, &index.said, index.turn)
+        }),
         "gui-requests" => build(input, file, |index: requests::Input| -> Requests {
             requests(index)
         }),

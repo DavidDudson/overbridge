@@ -110,7 +110,7 @@ async fn my_prs_are_read_as_the_typescript_code_reads_them() {
         let size = usize::try_from(case["pageSize"].as_u64().unwrap()).unwrap();
         let got = outcome(
             read_my_prs(
-                &Shared(Arc::clone(&fake)),
+                (crate::bots::BOTS, &Shared(Arc::clone(&fake))),
                 &orgs_of(case),
                 size,
                 case["now"].as_u64().unwrap(),
@@ -173,6 +173,7 @@ async fn a_refresh_reads_only_the_prs_that_moved_or_lost_their_parent() {
     ];
 
     let rows = read_full_rows(
+        crate::bots::BOTS,
         &Shared(Arc::clone(&fake)),
         &FullRead {
             kind: PrListKind::Prs,
@@ -228,6 +229,7 @@ async fn reviews_are_read_as_the_typescript_code_reads_them() {
             .collect();
         let got = outcome(
             read_reviews(
+                crate::bots::BOTS,
                 &Shared(Arc::clone(&fake)),
                 ReviewRead {
                     orgs: &orgs_of(case),
@@ -310,7 +312,7 @@ async fn the_full_read_carries_what_the_user_saw() {
         now: 1_773_145_815_250,
         forced: true,
     };
-    let rows = read_full_rows(&Shared(Arc::clone(&fake)), &req)
+    let rows = read_full_rows(crate::bots::BOTS, &Shared(Arc::clone(&fake)), &req)
         .await
         .unwrap();
     let seen: Vec<&str> = rows
@@ -346,7 +348,7 @@ async fn the_reviews_read_needs_a_login() {
         now: 0,
         forced: false,
     };
-    let err = read_full_rows(&Shared(Arc::clone(&fake)), &req)
+    let err = read_full_rows(crate::bots::BOTS, &Shared(Arc::clone(&fake)), &req)
         .await
         .unwrap_err();
     assert_eq!(err.to_string(), "the reviews list needs your login");

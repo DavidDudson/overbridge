@@ -482,6 +482,7 @@ fn open_workspace(ctx: &mut Ctx<'_>, at: &Opened<'_>) -> Result<(), Failure> {
     if let Err(fault) = claimed {
         // a refused claim must not leave an empty workspace behind
         let mut io = RemoveIo {
+            bots: ctx.bots,
             err: &mut *ctx.err,
             var: ctx.var,
             obd: ctx.obd.map(|api| -> &dyn crate::SessionApi { api }),

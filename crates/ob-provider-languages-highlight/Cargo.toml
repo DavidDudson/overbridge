@@ -1,0 +1,23 @@
+[package]
+name = "ob-provider-languages-highlight"
+description = "How a window colours the languages with no tooling"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+ob-provider-languages = { path = "../ob-provider-languages" }
+ob-syntax = { path = "../ob-syntax" }
+tree-sitter-bash.workspace = true
+tree-sitter-json.workspace = true
+tree-sitter-md.workspace = true
+tree-sitter-nix.workspace = true
+tree-sitter-toml-ng.workspace = true
+tree-sitter-yaml.workspace = true
+
+[lints]
+workspace = true

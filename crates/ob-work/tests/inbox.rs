@@ -9,6 +9,12 @@ use ob_work::{Exit, Io, run};
 use pretty_assertions::assert_eq;
 use serde_json::Value;
 
+/// The bots the binaries link.
+const BOTS: ob_prlist::Bots = ob_prlist::Bots(&[
+    ob_provider_copilot_run::BOT,
+    ob_provider_coderabbit_run::BOT,
+]);
+
 type Res<T> = Result<T, Box<dyn Error>>;
 
 fn text(step: &Value, key: &str) -> Option<String> {
@@ -50,7 +56,7 @@ fn inbox_prints_and_writes_what_typescript_did() -> Res<()> {
         );
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let exit = run(
-            &env,
+            (&env, BOTS),
             &args,
             (ob_provider::Registry::new(&[]), CI.runs),
             &mut Io {
@@ -101,7 +107,7 @@ fn a_workspace_that_is_not_in_the_state_is_refused() -> Res<()> {
     };
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let exit = run(
-        &env,
+        (&env, BOTS),
         &["inbox".to_owned(), "read".to_owned()],
         (ob_provider::Registry::new(&[]), CI.runs),
         &mut Io {

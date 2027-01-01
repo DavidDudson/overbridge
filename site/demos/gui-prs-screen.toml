@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data: the PRs screen lists your pull requests with their CI marks, and pointing at a mark shows the job graph."
+width = 1280
+height = 720
+video = "gui-prs-screen-224a8f6f.mp4"
+video_sha256 = "224a8f6f150122e7bb590d0b81473d1ba149fe66c7555262b1d756dbe5c4ead1"
+poster = "gui-prs-screen-e06a23b7.png"
+poster_sha256 = "e06a23b77b56bc3e9d366700a0ebf9972817a05a853a23f6b009915621454bdb"

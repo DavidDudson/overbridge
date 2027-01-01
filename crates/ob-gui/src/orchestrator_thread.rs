@@ -8,8 +8,8 @@ use gpui::{
 use ob_gui_api::metrics::{space, text};
 use ob_gui_api::{Theme, Token};
 use ob_gui_chat::{
-    Block, ChatEvent, EditAt, Group, Kind, Sum, Tool, Transcript, edit_at, first_error, group,
-    own_error, rows, sum, summary, turns,
+    Block, ChatEvent, EditAt, Group, Kind, Pending, Sum, Tool, Transcript, edit_at, first_error,
+    group, own_error, rows, sum, summary, turns,
 };
 use serde::Deserialize;
 
@@ -186,6 +186,7 @@ pub(crate) struct OrchestratorThread {
     body: String,
     transcript: Transcript,
     tails: HashMap<String, String>,
+    waiting: Vec<Pending>,
     terminal: bool,
     seen: bool,
     open: HashSet<(String, bool)>,
@@ -242,6 +243,7 @@ impl OrchestratorThread {
         };
         let at_end =
             f32::from(self.scroll.offset().y) + f32::from(self.scroll.max_offset().y) <= 1.;
+        self.waiting = Pending::waiting_questions(&read.events);
         let mut transcript = Transcript::new();
         for event in read.events {
             transcript.apply(event);
@@ -255,6 +257,11 @@ impl OrchestratorThread {
         }
 
         true
+    }
+
+    /// The questions the session still waits on.
+    pub(crate) fn waiting(&self) -> &[Pending] {
+        &self.waiting
     }
 
     pub(crate) const fn has_thread(&self) -> bool {

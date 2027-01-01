@@ -1,6 +1,7 @@
 //! The refresh commands: they print nothing to stdout, write a cache under `<meta>`, report on stderr and set an exit code, so
 //! `ob` runs them as clients (like `check`) instead of as text commands.
 
+use ob_prlist::Bots;
 use serde_json::Value;
 
 use crate::prlist_refresh::Kind;
@@ -9,6 +10,7 @@ use ob_env::env::Env;
 use ob_git::worktree::Git;
 
 pub struct Server<'a> {
+    pub bots: Bots,
     pub fetch: &'a dyn Fn() -> Option<Value>,
     pub ready: &'a dyn Fn() -> Result<(), String>,
     pub hand: &'a dyn Fn(&Value) -> Result<usize, String>,
@@ -138,6 +140,7 @@ pub(crate) fn float(value: i64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testkit_bots::BOTS;
     use rstest::rstest;
 
     #[rstest]
@@ -165,6 +168,7 @@ mod tests {
     ) -> (Exit, Vec<String>, Vec<String>) {
         let posted = std::cell::RefCell::new(Vec::new());
         let server = Server {
+            bots: BOTS,
             fetch: &|| Some(serde_json::json!({"rows": [{}, {}], "notes": ["app: slow"]})),
             ready: &|| up.then_some(()).ok_or_else(|| "no server".to_owned()),
             hand: &|_| Err("read here".to_owned()),

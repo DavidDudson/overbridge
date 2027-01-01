@@ -38,7 +38,7 @@ pub(crate) const ROUTE_PREFIX: &str = "/view/";
 
 pub(crate) const COMPONENTS: &str = "components";
 
-const BUILT: [&str; 35] = [
+const BUILT: [&str; 37] = [
     "armadas",
     "milestones",
     "departures",
@@ -48,6 +48,8 @@ const BUILT: [&str; 35] = [
     "releases",
     "settings",
     "finished",
+    crate::finished_turns_run::LOG,
+    crate::finished_turns_run::ONE,
     "apps",
     "apps-usage",
     "checkout",
@@ -227,6 +229,7 @@ fn view_settings(root: &Path) -> Settings {
 
     let mut settings = Settings::of(&root_config(root));
     let parse = |text: &str| ob_config::parse_yaml(text, "config.yml").ok();
+    settings.claude_projects = ob_view::restart::projects_dir(&|key| std::env::var(key).ok());
     settings.automation = ob_automation::AutomationSection::of_root(
         ob_config::read_root_text(&root.join("config.yml")),
         parse,
@@ -424,9 +427,13 @@ pub(crate) async fn read(handle: &ViewHandle, rest: &str, tops: Tops) -> Option<
 
         let mut settings = view_settings(&root);
         settings.tops = tops;
-        let mut model = view_with(&meta, &rest, probe, &settings, &|rows| {
-            facts_of(&root, rows, true)
-        })
+        let mut model = view_with(
+            &meta,
+            &rest,
+            (probe, crate::providers::BOTS),
+            &settings,
+            &|rows| facts_of(&root, rows, true),
+        )
         .ok()?;
         with_settings(&root, &meta, &rest, &mut model);
 
@@ -476,6 +483,9 @@ pub(crate) async fn answer(
 
         let mut built = match rest.as_str() {
             "apps" => apps(&meta, &root),
+            _ if crate::finished_turns_run::serves(&rest) => {
+                crate::finished_turns_run::view(&root, &meta, &rest)
+            }
             "settings" => crate::settings_run::view(&program, &root).map_err(ViewError::State),
             _ if rest.split('/').next() == Some("artifacts") => artifacts(&root, &rest),
             "bindings" => bindings(&root),
@@ -509,9 +519,13 @@ pub(crate) async fn answer(
                     );
                 }
 
-                view_with(&meta, &rest, probe, &settings, &|rows| {
-                    facts_of(&root, rows, listed.decorate)
-                })
+                view_with(
+                    &meta,
+                    &rest,
+                    (probe, crate::providers::BOTS),
+                    &settings,
+                    &|rows| facts_of(&root, rows, listed.decorate),
+                )
             }
         };
         if let Ok(model) = &mut built {
@@ -589,6 +603,8 @@ mod tests {
             ViewKey::Prs(PrKind::Reviews),
             ViewKey::Stats,
             ViewKey::Turns(ws()),
+            ViewKey::FinishedTurns(ws()),
+            ViewKey::FinishedTurn(ws(), 1),
             ViewKey::Requests,
             ViewKey::Proposals,
             ViewKey::Review,

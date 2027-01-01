@@ -14,7 +14,9 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use ob_config::{RootLayers, load_root_layers};
-use ob_prlist::{Lookup, NotifAnswer, NotifState, NotifVerdict, RestReply, Reuse, split_reuse};
+use ob_prlist::{
+    Bots, Lookup, NotifAnswer, NotifState, NotifVerdict, RestReply, Reuse, split_reuse,
+};
 use ob_spawn::Group;
 use regress::Regex;
 use serde_json::{Map, Value};
@@ -213,11 +215,11 @@ fn read_probe(gh: &dyn Gh, query: &str) -> Result<Probe, Bad> {
 }
 
 /// GitHub answers a busy moment with a 502 or 504, so a failed call is tried once more.
-fn detail_rows(gh: &dyn Gh, ids: &[String]) -> Result<Vec<Value>, Bad> {
+fn detail_rows(bots: Bots, gh: &dyn Gh, ids: &[String]) -> Result<Vec<Value>, Bad> {
     let once = || {
         reply(
             &call(gh, &detail_command(ids), ASYNC_LIMIT)?,
-            rows_from_details,
+            |out| rows_from_details(bots, out),
             Some("details"),
         )
     };
@@ -230,6 +232,7 @@ fn detail_rows(gh: &dyn Gh, ids: &[String]) -> Result<Vec<Value>, Bad> {
 
 /// One search for the ids, then the details four at a time, four calls at once, in search order.
 fn read_my_prs(
+    bots: Bots,
     gh: &dyn Gh,
     orgs: &[String],
     page_size: usize,
@@ -249,7 +252,7 @@ fn read_my_prs(
             let mut started = Vec::new();
 
             for part in wave {
-                started.push(text_s.spawn(move || detail_rows(gh, part)));
+                started.push(text_s.spawn(move || detail_rows(bots, gh, part)));
             }
 
             started
@@ -278,6 +281,7 @@ fn review_orgs(orgs: &[String]) -> Vec<Option<&str>> {
 
 /// The rows `reuse` keeps and the details of those it does not, for every owner.
 fn read_reviews(
+    bots: Bots,
     gh: &dyn Gh,
     orgs: &[String],
     login: &str,
@@ -294,11 +298,11 @@ fn read_reviews(
                 first_line(&result)
             )));
         }
-        lists.push(rows_from_reviews(&result.stdout, login)?);
+        lists.push(rows_from_reviews(bots, &result.stdout, login)?);
     }
 
     let mut rows = filter_orgs(merge_rows(lists)?, orgs)?;
-    add_linked(gh, &mut rows);
+    add_linked(bots, gh, &mut rows);
 
     Ok(rows)
 }
@@ -310,12 +314,12 @@ fn linked_reply(gh: &dyn Gh, query: &str) -> Value {
         .unwrap_or_default()
 }
 
-fn add_linked(gh: &dyn Gh, rows: &mut [Value]) {
+fn add_linked(bots: Bots, gh: &dyn Gh, rows: &mut [Value]) {
     let mut lookup = Lookup::new(rows);
     while let Some(query) = lookup.query() {
         lookup.read(&linked_reply(gh, &query));
     }
-    lookup.attach(rows, &linked_checks);
+    lookup.attach(rows, &|node| linked_checks(bots, node));
 }
 
 /// Who `gh` is signed in as, kept per account for an hour in `values.json`.
@@ -853,7 +857,13 @@ fn with_gates(env: &Env, cfg: &Config, rows: Vec<Value>) -> Result<Vec<Value>, B
 }
 
 /// The cache to write, and what to log.
-fn refresh(env: &Env, gh: &dyn Gh, kind: Kind, force: bool, held: Held<'_>) -> Result<String, Bad> {
+fn refresh(
+    env: &Env,
+    (bots, gh): (Bots, &dyn Gh),
+    kind: Kind,
+    force: bool,
+    held: Held<'_>,
+) -> Result<String, Bad> {
     let now = gh.now();
     let save = held.save;
     let cfg = config(env)?;
@@ -937,6 +947,7 @@ fn refresh(env: &Env, gh: &dyn Gh, kind: Kind, force: bool, held: Held<'_>) -> R
             login.is_some() && old.get("login").and_then(Value::as_str) == login.as_deref();
         let held = old_signature.filter(|_| current && same_login);
         let ask = ReadRows {
+            bots,
             orgs: &cfg.orgs,
             login: login.as_deref(),
             probes: &probes,
@@ -997,6 +1008,7 @@ fn read_cache(now: i64, rows: Vec<Value>, signature: String, full_at: i64) -> Ob
 
 /// What one read of the rows is asked.
 struct ReadRows<'a> {
+    bots: Bots,
     orgs: &'a [String],
     /// The reviews list's login; none reads the viewer's own PRs.
     login: Option<&'a str>,
@@ -1015,7 +1027,7 @@ fn read_rows(gh: &dyn Gh, ask: &ReadRows<'_>) -> Result<Vec<Value>, Bad> {
                 MAX_PAGE_SIZE.min(page_size_for(pred.count))
             });
 
-            read_my_prs(gh, ask.orgs, size, ask.now)
+            read_my_prs(ask.bots, gh, ask.orgs, size, ask.now)
         },
         |me| {
             let listed = ask
@@ -1024,7 +1036,7 @@ fn read_rows(gh: &dyn Gh, ask: &ReadRows<'_>) -> Result<Vec<Value>, Bad> {
                 .flat_map(|pred| pred.found.iter().take(REVIEW_PAGE_SIZE));
             let reuse = split_reuse(listed, ask.signature, ask.old_rows);
 
-            read_reviews(gh, ask.orgs, me, reuse)
+            read_reviews(ask.bots, gh, ask.orgs, me, reuse)
         },
     )
 }
@@ -1141,7 +1153,7 @@ const STOPPED: &str =
 /// The line to log comes back with the exit instead of through a callback. A refresh this cannot read exits 1 with a line saying so and writes nothing.
 pub fn run_with(
     env: &Env,
-    gh: &dyn Gh,
+    (bots, gh): (Bots, &dyn Gh),
     kind: Kind,
     args: &[&str],
     held: Held<'_>,
@@ -1165,7 +1177,7 @@ pub fn run_with(
         }
     };
 
-    match refresh(env, gh, kind, force, held) {
+    match refresh(env, (bots, gh), kind, force, held) {
         Ok(line) => (Exit::Code(0), Some(line)),
         Err(Bad::Unsupported) => (Exit::Code(1), Some(format!("{}: {STOPPED}", kind.name()))),
         Err(Bad::Error(message)) => (Exit::Code(1), Some(format!("{}: {message}", kind.name()))),
@@ -1209,7 +1221,7 @@ pub fn run(
     };
     let save = |cache: &Value| (server.hand_list)(kind.name(), cache).map(drop);
     let held = Held { old, save: &save };
-    let (exit, line) = run_with(env, &CommandGh, kind, args, held);
+    let (exit, line) = run_with(env, (server.bots, &CommandGh), kind, args, held);
 
     if let Some(line) = line {
         log(&line);

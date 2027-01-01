@@ -10,10 +10,11 @@ use std::sync::Arc;
 
 use ob_fs::outcome::EndStep;
 use ob_ids::GithubRepo;
+use ob_prlist::Bots;
 use ob_proto::agent::TurnSummary;
 use ob_proto::gui::{
-    BrowserCard, CheckKind, Component, Components, ContextUse, FeedbackCounts, Figure, GroupLook,
-    RequestRow, RequestScript, SidebarDecorator, StateCheck,
+    BrowserCard, CheckKind, Component, Components, ContextUse, FeedbackCounts, Figure,
+    FinishedRestart, GroupLook, RequestRow, RequestScript, SidebarDecorator, StateCheck,
 };
 use ob_request::{Kind, Record, Status, Store, shown};
 use ob_section::Section as _;
@@ -23,6 +24,7 @@ use serde::Deserialize as _;
 use serde_json::{Map, Value, json};
 
 use crate::hold::Holds;
+use crate::restart;
 use crate::sidebar::{self, AgentIn, AgentInput, CheckIn, StateIn, TopIn};
 use crate::{
     armada_summary, armadas, automation, caches, components, cost, departures, facts, feedback,
@@ -581,6 +583,46 @@ fn finished_list(meta: &Path, now: u64) -> Result<Value, ViewError> {
     }))
 }
 
+/// Why `ws` cannot be started again, so far as the record, the claims and Claude Code's folder tell.
+fn restart_of(
+    meta: &Path,
+    ws: &str,
+    record: &ob_fs::outcome::Outcome,
+    projects: Option<&Path>,
+) -> Result<FinishedRestart, ViewError> {
+    let state = state_in(meta)?;
+    let root = meta.parent().unwrap_or(meta);
+    let claims = record
+        .end
+        .as_ref()
+        .and_then(|end| end.restart.as_ref())
+        .map_or(&[][..], |held| held.claims.as_slice());
+    let conversation =
+        projects.map(|projects| restart::has_conversation(projects, root, ws, claims));
+    let live = state.workspaces.iter().any(|(name, _)| name == ws);
+    let refused = live
+        .then(|| "it is running".to_owned())
+        .or_else(|| restart::refusal(record, conversation).map(str::to_owned))
+        .or_else(|| {
+            claims.iter().find_map(|claim| {
+                let branch = claim.branch.as_deref()?;
+                // a claim covers the whole stack and the issue its branch names
+                let stacks = ob_stacks::display_stacks(root, &claim.repo).unwrap_or_default();
+                let want = ob_stacks::cover(&stacks, &[Some(branch)], &[claim.pr]);
+                let owner = state.workspaces.iter().find_map(|(owner, held)| {
+                    let (_, other) = held.repos.iter().find(|(repo, _)| *repo == claim.repo)?;
+                    let held = ob_stacks::cover(&stacks, &[other.branch.as_deref()], &[other.pr]);
+
+                    held.overlaps(&want).then(|| owner.to_owned())
+                })?;
+
+                Some(restart::claimed(&claim.repo, branch, &owner))
+            })
+        });
+
+    Ok(FinishedRestart { refused })
+}
+
 /// The rows of the cached work list that name a ticket.
 fn tickets(worklist: Option<&Value>) -> Vec<finished::Ticket> {
     worklist
@@ -594,6 +636,7 @@ fn tickets(worklist: Option<&Value>) -> Vec<finished::Ticket> {
 fn finished_summary(
     meta: &Path,
     ws: &str,
+    projects: Option<&Path>,
     worklist: Option<&Value>,
     now: u64,
 ) -> Result<Value, ViewError> {
@@ -627,7 +670,10 @@ fn finished_summary(
         .and_then(|found| found.rows.into_iter().next())
         .map(|found| found.cost);
 
+    let restart = Some(restart_of(meta, ws, &record, projects)?);
+
     model(&finished::summary(&finished::Input {
+        restart,
         cost,
         ws: ws.to_owned(),
         meta: meta.display().to_string(),
@@ -715,7 +761,13 @@ fn armada_summary_view(
 fn live_steps(draw: &Draw<'_>, ws: &str, probe: Probe<'_>) -> Vec<EndStep> {
     let busy = agent_detail(draw.meta, ws, probe)
         .is_some_and(|file| file.state == ob_proto::agent::AgentState::Busy);
-    let drawn = progress::of(draw.meta, ws, draw.held(ws), busy, &draw.step_facts(ws));
+    let drawn = progress::of(
+        (draw.bots, draw.meta),
+        ws,
+        draw.held(ws),
+        busy,
+        &draw.step_facts(ws),
+    );
 
     serde_json::to_value(drawn)
         .ok()
@@ -757,6 +809,7 @@ fn state_in(meta: &Path) -> Result<StateIn, ViewError> {
 
 /// A busy agent turns a failed current stage into a running one.
 struct Draw<'a> {
+    bots: Bots,
     look: &'a Registry,
     meta: &'a Path,
     now: u64,
@@ -806,13 +859,13 @@ fn card_of(
     let mut drawn = card::card(seen, draw.now, draw.look);
 
     drawn.progress = Some(progress::of(
-        draw.meta,
+        (draw.bots, draw.meta),
         ws,
         draw.held(ws),
         busy,
         &draw.step_facts(ws),
     ));
-    let problems = progress::problems(draw.meta, ws, draw.held(ws), draw.prs());
+    let problems = progress::problems(draw.bots, draw.meta, ws, draw.held(ws), draw.prs());
     drawn.problems = (problems > 0).then(|| u64::from(problems));
     drawn.check = state_check(&seen.checks);
     drawn
@@ -922,16 +975,44 @@ fn request_script(meta: &Path, record: &Record) -> Option<RequestScript> {
     )
 }
 
+/// How long a finished handed command stays listed, so its result can be read.
+const HANDED_LINGER_MS: u64 = 10 * 60_000;
+
+fn listed(record: &Record, now: u64) -> bool {
+    let handed = record.why_you.is_some();
+
+    match record.effective_status(now) {
+        Status::Pending | Status::Manual => true,
+        Status::Running => handed,
+        Status::Done | Status::Failed | Status::Denied => {
+            let ended = record
+                .started_at
+                .zip(record.ran_ms)
+                .map_or(record.decided_at, |(at, ran)| Some(at.saturating_add(ran)));
+
+            handed && ended.is_some_and(|at| now.saturating_sub(at) < HANDED_LINGER_MS)
+        }
+        Status::Expired | Status::Refused => false,
+    }
+}
+
+fn handed(record: &Record) -> Option<Value> {
+    let why_you = record.why_you.as_deref()?;
+    let output = record.output.as_deref().unwrap_or_default();
+
+    Some(json!({
+        "whyYou": shown::claim(Some(why_you)),
+        "output": shown::output_lines(output),
+        "link": shown::link(output),
+        "stopped": record.stop,
+    }))
+}
+
 fn requests_view(meta: &Path, now: u64) -> Result<Value, ViewError> {
     let mut waiting: Vec<_> = Store::new(meta)
         .list()
         .into_iter()
-        .filter(|record| {
-            matches!(
-                record.effective_status(now),
-                Status::Pending | Status::Manual
-            )
-        })
+        .filter(|record| listed(record, now))
         .collect();
 
     waiting.sort_by_key(|record| record.created_at);
@@ -951,7 +1032,7 @@ fn requests_view(meta: &Path, now: u64) -> Result<Value, ViewError> {
             let mut row = json!({
                 "id": record.id, "ws": record.ws, "argv": record.argv, "cwd": record.cwd, "why": record.why,
                 "tainted": record.tainted, "taint": record.taint, "createdAt": record.created_at,
-                "expiresAt": record.expires_at, "timeoutMs": record.timeout_ms, "status": record.status.word(),
+                "expiresAt": record.expires_at, "timeoutMs": record.timeout_ms, "status": record.effective_status(now).word(),
                 "digest": record.digest,
                 "shown": {
                     "heading": shown::heading(record.kind == Some(Kind::Permission)),
@@ -965,6 +1046,7 @@ fn requests_view(meta: &Path, now: u64) -> Result<Value, ViewError> {
                     "undo": (record.kind != Some(Kind::Permission)).then(|| shown::claim(record.undo.as_deref())),
                     "waiting": shown::waiting(held(record), open_tasks(&record.ws)),
                     "script": script,
+                    "handed": handed(record),
                 },
             });
 
@@ -1206,6 +1288,23 @@ fn find_view(meta: &Path, query: &str, now_ms: u64) -> Result<Value, ViewError> 
 }
 
 /// Unreadable task rows are left out.
+fn turns_view(meta: &Path, ws: String, now_ms: u64) -> Result<Value, ViewError> {
+    let ring: Vec<turns::RingTurnIn> =
+        serde_json::from_value(ob_turn::ring::json(&ob_turn::ring::read(meta, &ws)))
+            .map_err(|err| ViewError::State(err.to_string()))?;
+    let history = history_since(meta, &ws, ring.first().map(|turn| turn.at));
+    let context = json_file(&meta.join("context").join(format!("{ws}.json")))
+        .and_then(|reading| serde_json::from_value(reading).ok());
+
+    model(&turns::turns(turns::Input {
+        ws,
+        ring,
+        history,
+        now: now_ms,
+        context,
+    }))
+}
+
 fn tasks_view(meta: &Path, ws: String) -> Result<Value, ViewError> {
     let state = state(meta)?;
     let rows = state
@@ -1406,8 +1505,8 @@ fn sidebar_view(
 ///
 /// `NoView` for an unknown view, bad name or unwanted argument; `NoWorkspace` when not in `state.json`;
 /// `State` for an unparsable `state.json` or unreadable record.
-pub fn view(meta: &Path, path: &str, probe: Probe<'_>) -> Result<Value, ViewError> {
-    view_with(meta, path, probe, &Settings::default(), &|_| {
+pub fn view(meta: &Path, path: &str, probe: Probe<'_>, bots: Bots) -> Result<Value, ViewError> {
+    view_with(meta, path, (probe, bots), &Settings::default(), &|_| {
         worklist::Facts::default()
     })
 }
@@ -1434,6 +1533,8 @@ pub struct Settings {
     pub offset_min: f64,
     /// The automation log's limits, which the caller reads from the root.
     pub automation: ob_automation::AutomationSection,
+    /// Claude Code's `projects` folder, which the caller finds.
+    pub claude_projects: Option<PathBuf>,
 }
 
 pub type Tops = BTreeMap<String, Arc<Value>>;
@@ -1456,6 +1557,7 @@ impl Settings {
             working_hours: working_hours(root),
             offset_min: 0.0,
             automation: ob_automation::AutomationSection::default(),
+            claude_projects: None,
         }
     }
 }
@@ -1673,7 +1775,7 @@ fn agent_view(
 pub fn view_with(
     meta: &Path,
     path: &str,
-    probe: Probe<'_>,
+    (probe, bots): (Probe<'_>, Bots),
     settings: &Settings,
     facts: worklist::FactsOf<'_>,
 ) -> Result<Value, ViewError> {
@@ -1681,6 +1783,7 @@ pub fn view_with(
     let (name, arg, extra) = (parts.next().unwrap_or_default(), parts.next(), parts.next());
     let no_view = || ViewError::NoView(path.to_owned());
     let draw = Draw {
+        bots,
         look: &settings.look,
         meta,
         now: probe.now_ms,
@@ -1720,23 +1823,7 @@ pub fn view_with(
 
             agent_view(meta, ws, probe, &draw)
         }
-        ("turns", _) => {
-            let ws = for_ws()?;
-            let ring: Vec<turns::RingTurnIn> =
-                serde_json::from_value(ob_turn::ring::json(&ob_turn::ring::read(meta, &ws)))
-                    .map_err(|err| ViewError::State(err.to_string()))?;
-            let history = history_since(meta, &ws, ring.first().map(|turn| turn.at));
-            let context = json_file(&meta.join("context").join(format!("{ws}.json")))
-                .and_then(|reading| serde_json::from_value(reading).ok());
-
-            model(&turns::turns(turns::Input {
-                ws,
-                ring,
-                history,
-                now: probe.now_ms,
-                context,
-            }))
-        }
+        ("turns", _) => turns_view(meta, for_ws()?, probe.now_ms),
         ("tasks", _) => tasks_view(meta, for_ws()?),
         ("inbox", _) => inbox_view(meta, for_ws()?, probe.now_ms),
         ("feedback", _) => feedback_view(meta, for_ws()?),
@@ -1756,9 +1843,13 @@ pub fn view_with(
             automation_view(meta, settings.automation, &query)
         }
         ("finished", None) => finished_list(meta, probe.now_ms),
-        ("finished", Some(ws)) => {
-            finished_summary(meta, ws, settings.worklist.as_deref(), probe.now_ms)
-        }
+        ("finished", Some(ws)) => finished_summary(
+            meta,
+            ws,
+            settings.claude_projects.as_deref(),
+            settings.worklist.as_deref(),
+            probe.now_ms,
+        ),
         ("find", Some(query)) => find_view(meta, query, probe.now_ms),
         ("armadas", None) => model(&armadas::armadas(armadas_view(meta))),
         ("armadas", Some(name)) => armada_summary_view(meta, name, &draw, probe),

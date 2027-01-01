@@ -1,0 +1,7 @@
+description = "The full diff on sample data. Matters leaves out the change an agent judged routine and says why the other one matters; pressing it again brings everything back."
+width = 1280
+height = 720
+video = "gui-matters-ec8789d7.mp4"
+video_sha256 = "ec8789d7d379b631929d6ea4757ce6ddc3219d2fb948b20f802e1b1da29a76fc"
+poster = "gui-matters-b6cad2ec.png"
+poster_sha256 = "b6cad2ecd4f2834d89ec9ed718db02f6273f6af519902970cb06401c3339f7e5"

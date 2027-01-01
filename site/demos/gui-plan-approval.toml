@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data. Alt-O shows the waiting plan beside the agent, and y approves it."
+width = 1280
+height = 720
+video = "gui-plan-approval-b95790d0.mp4"
+video_sha256 = "b95790d07326f9dd2976b1d2de7622dccdbbaae0eb7465bb1a22e7b96a584545"
+poster = "gui-plan-approval-5e4a7bdc.png"
+poster_sha256 = "5e4a7bdc52bb6f17f038ec860ffb118f152b4c94e1253d32a6d13f0344ba84e1"

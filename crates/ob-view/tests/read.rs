@@ -14,6 +14,12 @@ const NOW: u64 = 1_760_000_000_000;
 
 type Res = Result<(), String>;
 
+/// The bots the binaries link.
+const BOTS: ob_prlist::Bots = ob_prlist::Bots(&[
+    ob_provider_copilot_run::BOT,
+    ob_provider_coderabbit_run::BOT,
+]);
+
 fn field<'a>(value: &'a Value, key: &str) -> Result<&'a Value, String> {
     value.get(key).ok_or_else(|| format!("no {key}"))
 }
@@ -65,10 +71,13 @@ fn get(meta: &Path, path: &str) -> Result<Value, ViewError> {
     view_with(
         meta,
         path,
-        Probe {
-            now_ms: NOW,
-            alive: &|_| false,
-        },
+        (
+            Probe {
+                now_ms: NOW,
+                alive: &|_| false,
+            },
+            BOTS,
+        ),
         &held(meta),
         &|_| Facts::default(),
     )
@@ -194,7 +203,9 @@ fn the_sidebar_is_built_from_the_state_agent_and_turn_files() -> Res {
             .map_err(|err| err.to_string())?,
         ..Settings::of(&config)
     };
-    let built = view_with(&meta, "sidebar", probe, &settings, &|_| Facts::default());
+    let built = view_with(&meta, "sidebar", (probe, BOTS), &settings, &|_| {
+        Facts::default()
+    });
     let mut view = plain(built.map_err(|err| err.to_string())?);
     let mut want = read_json(&fixture("gui").join("gui-sidebar.full.json"))?;
     let version = |model: &mut Value| model.as_object_mut()?.remove("serverVersion");
@@ -277,7 +288,7 @@ fn a_card_headlines_what_waits_on_you_and_chips_the_rest() -> Res {
         alive: &|pid| pid == 9 || pid == 10,
     };
     let card = field(
-        &view(meta, "sidebar", probe).map_err(|err| err.to_string())?,
+        &view(meta, "sidebar", probe, BOTS).map_err(|err| err.to_string())?,
         "workspaces",
     )?
     .get(0)
@@ -347,8 +358,10 @@ fn a_row_counts_its_problems_and_shows_its_longest_running_check() -> Res {
         now_ms: NOW,
         alive: &|_| true,
     };
-    let sidebar = view_with(meta, "sidebar", probe, &held(meta), &|_| Facts::default())
-        .map_err(|err| err.to_string())?;
+    let sidebar = view_with(meta, "sidebar", (probe, BOTS), &held(meta), &|_| {
+        Facts::default()
+    })
+    .map_err(|err| err.to_string())?;
     let row = field(&sidebar, "workspaces")?.get(0).ok_or("no row")?;
     let card = field(row, "state")?;
 
@@ -380,7 +393,7 @@ fn a_workspace_frozen_on_a_check_names_the_queued_program() -> Res {
         now_ms: NOW,
         alive: &|_| true,
     };
-    let shown = view(meta, "sidebar", probe).map_err(|err| err.to_string())?;
+    let shown = view(meta, "sidebar", probe, BOTS).map_err(|err| err.to_string())?;
 
     assert_eq!(
         shown["workspaces"][0]["hold"],
@@ -410,14 +423,18 @@ fn a_state_section_in_the_root_config_redraws_a_card_row() -> Res {
         &json!({"state": "waiting", "tool": "ExitPlanMode", "at": NOW}),
     )?;
 
-    let drawn = view_with(meta, "agent/ws1", probe, &Settings::of(&config), &|_| {
-        Facts::default()
-    })
+    let drawn = view_with(
+        meta,
+        "agent/ws1",
+        (probe, BOTS),
+        &Settings::of(&config),
+        &|_| Facts::default(),
+    )
     .map_err(|err| err.to_string())?;
     let plain = view_with(
         meta,
         "agent/ws1",
-        probe,
+        (probe, BOTS),
         &Settings::of(&Value::Null),
         &|_| Facts::default(),
     )
@@ -529,6 +546,7 @@ fn turns_come_from_the_ring_file() -> Res {
                 now_ms,
                 alive: &|_| false,
             },
+            BOTS,
         )
         .map_err(|err| err.to_string())
     };
@@ -822,6 +840,7 @@ fn a_done_agent_reads_busy_while_its_subagents_run() -> Res {
             now_ms: now,
             alive: &|_| false,
         },
+        BOTS,
     )
     .map_err(|err| err.to_string())?;
     let row = &got["workspaces"][0];
@@ -873,6 +892,56 @@ fn a_requested_script_is_read_from_disk_up_to_its_cap() -> Res {
         field(shown, "warning")?
             .as_str()
             .is_some_and(|text| text.ends_with("Only its start is shown."))
+    );
+
+    Ok(())
+}
+
+#[test]
+fn a_handed_command_stays_listed_with_its_output_while_it_runs() -> Res {
+    let dir = temp_dir()?;
+    let meta = dir.path();
+    let limits = Limits {
+        max_pending: 10,
+        expiry_ms: 60_000,
+        max_per_hour: 100,
+    };
+    let new = NewRequest {
+        argv: vec!["vault".to_owned(), "login".to_owned()],
+        cwd: "/w/ws1/app".to_owned(),
+        ws: "ws1".to_owned(),
+        session: None,
+        turn: None,
+        why: "needs it".to_owned(),
+        tainted: false,
+        taint: Vec::new(),
+        timeout_ms: 600_000,
+        manual: false,
+        kind: None,
+    };
+    let now = 1_759_999_990_000_u64;
+    let id = "a".repeat(32);
+    Store::new(meta)
+        .create(&new, &id, &limits, now)
+        .map_err(|err| err.to_string())?;
+    let file = meta.join("requests").join(format!("{id}.json"));
+    let mut running = read_json(&file)?;
+    running["whyYou"] = json!("a browser");
+    running["status"] = json!("running");
+    running["startedAt"] = json!(now);
+    running["output"] = json!("open https://id.example/go\n");
+    put(meta, &format!("requests/{id}.json"), &running)?;
+
+    let view = get(meta, "requests").map_err(|err| err.to_string())?;
+
+    assert_eq!(view.pointer("/rows/0/status"), Some(&json!("running")));
+    assert_eq!(
+        view.pointer("/rows/0/shown/handed"),
+        Some(&json!({
+            "whyYou": r#"agent, unverified: "a browser""#,
+            "output": ["open https://id.example/go"],
+            "link": "https://id.example/go",
+        }))
     );
 
     Ok(())
@@ -1193,6 +1262,7 @@ fn an_agent_view_carries_the_workspace_browser_that_is_alive() -> Res {
                 now_ms: NOW,
                 alive: &move |pid| pid == live,
             },
+            BOTS,
         )
         .map(|model| model.get("browser").cloned())
         .map_err(|err| err.to_string())
@@ -1392,6 +1462,7 @@ fn a_worklist_nobody_holds_is_empty_whatever_is_on_disk() -> Res {
             now_ms: NOW,
             alive: &|_| false,
         },
+        BOTS,
     )
     .map_err(|err| err.to_string())?;
 
@@ -1418,9 +1489,11 @@ fn the_worklist_is_ranked_over_the_facts_the_reader_is_given() -> Res {
         &json!({"at": 7, "rows": [row("1"), row("2")], "notes": []}),
     )?;
 
-    let view = view_with(meta, "worklist", probe, &held(meta), &|rows| Facts {
-        silenced: rows.iter().skip(1).map(|row| row.url.clone()).collect(),
-        ..Facts::default()
+    let view = view_with(meta, "worklist", (probe, BOTS), &held(meta), &|rows| {
+        Facts {
+            silenced: rows.iter().skip(1).map(|row| row.url.clone()).collect(),
+            ..Facts::default()
+        }
     })
     .map_err(|err| err.to_string())?;
     let silenced: Vec<&Value> = field(&view, "rows")?
@@ -1469,7 +1542,7 @@ fn a_class_stays_with_its_own_row_when_two_share_a_key_and_labels() -> Res {
         &json!({"at": 7, "rows": [row("web"), row("app")], "notes": []}),
     )?;
 
-    let view = view_with(meta, "worklist", probe, &held(meta), &|_| Facts {
+    let view = view_with(meta, "worklist", (probe, BOTS), &held(meta), &|_| Facts {
         classes: vec![
             Some(RowClass {
                 name: "urgent".to_owned(),
@@ -1622,7 +1695,7 @@ fn a_card_names_the_kind_check_history_records() -> Res {
             alive: &|_| true,
         };
 
-        let sidebar = view(meta, "sidebar", probe).map_err(|err| err.to_string())?;
+        let sidebar = view(meta, "sidebar", probe, BOTS).map_err(|err| err.to_string())?;
 
         assert_eq!(
             sidebar["workspaces"][0]["state"]["check"]["kind"],

@@ -33,6 +33,8 @@ pub struct Ctx {
     pub read_root_config: Option<bool>,
     pub setting: Setting,
     pub deny: Vec<Deny>,
+    /// The linked providers' [`ob_provider::Facts::bot_reviewers`].
+    pub bot_reviewers: Vec<&'static str>,
     /// Whether direct GitHub access is refused.
     pub gh_direct: GhDirect,
     /// `guard.require-check`: programs a Bash call may run only inside `overbridge check`.
@@ -552,6 +554,7 @@ mod tests {
         #[case] refused: bool,
     ) {
         let ctx = Ctx {
+            bot_reviewers: ob_provider_copilot::PROVIDER.facts.bot_reviewers.to_vec(),
             gh_nudge: GhNudge::Unrecorded,
             next_major,
             ..ctx(Path::new("/w"))
