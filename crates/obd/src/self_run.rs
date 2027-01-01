@@ -186,7 +186,6 @@ mod tests {
 
     #[test]
     fn a_failed_request_counts_as_an_error_and_an_unknown_path_not_at_all() {
-        // a 404 from a route is a failure, one from no route is not a row
         let meta = Path::new("/nonexistent");
         let took = Duration::from_millis(5);
 

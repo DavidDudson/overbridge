@@ -15,7 +15,7 @@ const BOUNDS: [u64; 14] = [
 const POINTS: usize = 60;
 
 /// The path words kept as they are. Any other segment is a name or an id, so it is never stored.
-const WORDS: [&str; 112] = [
+const WORDS: [&str; 113] = [
     "action",
     "agent",
     "analytics",
@@ -127,6 +127,7 @@ const WORDS: [&str; 112] = [
     "webhooks",
     "worklist",
     "workspace",
+    "ws",
     "ws-checks",
 ];
 
@@ -411,6 +412,10 @@ mod tests {
         ] {
             assert_eq!(route_of("GET", path), format!("GET {path}"));
         }
+        assert_eq!(
+            route_of("POST", "/ws/w1/spawn/agent"),
+            "POST /ws/*/spawn/agent"
+        );
     }
 
     #[test]
