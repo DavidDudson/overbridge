@@ -142,6 +142,8 @@ pub struct Facts {
     /// Globs of the files others build against: manifests and CI workflows.
     pub contract_globs: &'static [&'static str],
     pub hook_frameworks: &'static [HookFramework],
+    /// Lowercase names of bot reviewers that the guard refuses a hand-written review request for.
+    pub bot_reviewers: &'static [&'static str],
 }
 
 impl Facts {
@@ -156,6 +158,7 @@ impl Facts {
         test_globs: &[],
         contract_globs: &[],
         hook_frameworks: &[],
+        bot_reviewers: &[],
     };
 }
 
@@ -249,6 +252,10 @@ impl Registry {
 
     pub fn hook_frameworks(self) -> impl Iterator<Item = &'static HookFramework> {
         self.facts(|facts| facts.hook_frameworks)
+    }
+
+    pub fn bot_reviewers(self) -> impl Iterator<Item = &'static str> {
+        self.facts(|facts| facts.bot_reviewers).copied()
     }
 
     /// The config sections the providers own, in registration order.

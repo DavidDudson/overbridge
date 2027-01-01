@@ -3,6 +3,8 @@
 //! Its message goes to stderr; success exits 0, failure 1. A non-integer run id or a `gh` that cannot start is
 //! a plain failure message.
 
+pub(crate) use ob_prlist::{Gh, GhReply as Reply};
+
 use ob_prlist::Bots;
 use std::path::Path;
 use std::time::Duration;
@@ -40,19 +42,6 @@ const USAGE: &str = "usage: overbridge prs act <merge|ready|draft|update|rerun|a
 const STACK_LIMIT: usize = 64;
 /// Most open PRs one stack lookup reads; a full page may have cut a layer off.
 const LIST_LIMIT: usize = 200;
-
-/// What one `gh` call said: its exit code and both streams, trimmed.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Reply {
-    pub code: i32,
-    pub stdout: String,
-    pub stderr: String,
-}
-
-/// `gh`, behind a trait so tests replay recorded replies.
-pub(crate) trait Gh {
-    fn run(&self, args: &[String]) -> Reply;
-}
 
 /// The `gh` binary, time-limited.
 #[derive(Debug, Clone, Copy)]

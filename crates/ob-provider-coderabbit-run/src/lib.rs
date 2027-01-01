@@ -1,6 +1,7 @@
 //! The `CodeRabbit` CLI behind the local reviewer port, and the PR reviewer behind the review bot port.
 
 mod classify;
+mod request;
 mod run;
 mod status;
 mod stream;

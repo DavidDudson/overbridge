@@ -5721,6 +5721,8 @@ dependencies = [
  "ob-private",
  "ob-proc",
  "ob-proto",
+ "ob-provider",
+ "ob-provider-copilot",
  "ob-shellview",
  "ob-testkit",
  "pretty_assertions",
@@ -5986,6 +5988,7 @@ dependencies = [
  "ob-proc",
  "ob-proto",
  "ob-provider",
+ "ob-provider-copilot",
  "ob-request",
  "ob-sandbox",
  "ob-section",
@@ -6333,8 +6336,10 @@ dependencies = [
  "pretty_assertions",
  "regex",
  "rstest",
+ "serde",
  "serde_json",
  "tempfile",
+ "thiserror 2.0.27",
  "url",
 ]
 
@@ -6426,6 +6431,7 @@ dependencies = [
  "ob-spawn",
  "pretty_assertions",
  "regex",
+ "rstest",
  "serde_json",
 ]
 
@@ -6443,6 +6449,8 @@ dependencies = [
  "jiff 1.1.1",
  "ob-prlist",
  "ob-review",
+ "pretty_assertions",
+ "rstest",
  "serde_json",
 ]
 

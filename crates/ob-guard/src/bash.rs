@@ -319,7 +319,7 @@ fn raw_gh_reason(
             return Some(crate::log_reads::refusal(&reads, &repo_of(scope, cwd)));
         }
     }
-    let posts: Vec<_> = crate::review_posts::review_posts(cmd)
+    let posts: Vec<_> = crate::review_posts::review_posts(cmd, &ctx.bot_reviewers)
         .into_iter()
         .filter(|post| crate::log_reads::held(post.repo.as_deref(), &scope.ws_path, repos))
         .collect();

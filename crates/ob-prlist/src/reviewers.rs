@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use jiff::Timestamp;
 use serde_json::{Map, Value};
 
+use crate::request::{Requester, text};
 use crate::signals::Classifier;
 
 /// Reads one bot's status off a PR; `None` when the bot never showed up.
@@ -24,6 +25,8 @@ pub struct ReviewBot {
     pub status: Status,
     /// Reads its signals into a state, for a bot that is asked by comment.
     pub classifier: Option<Classifier>,
+    /// How it is asked for a review.
+    pub requester: Option<Requester>,
 }
 
 impl ReviewBot {
@@ -31,6 +34,12 @@ impl ReviewBot {
     #[must_use]
     pub fn matches(self, text: &str) -> bool {
         text.to_ascii_lowercase().contains(self.id)
+    }
+
+    /// Whether this reviewer wrote a review or comment node of `gh pr view`.
+    #[must_use]
+    pub fn wrote(self, node: &Value) -> bool {
+        self.matches(text(node, "/author/login"))
     }
 
     /// The status row [`Status`] answers with.
@@ -305,6 +314,7 @@ mod tests {
         advisory: false,
         status: always,
         classifier: None,
+        requester: None,
     };
     const QUIET: ReviewBot = ReviewBot {
         id: "quiet",
@@ -312,6 +322,7 @@ mod tests {
         advisory: true,
         status: silent,
         classifier: None,
+        requester: None,
     };
     const BOTS: Bots = Bots(&[ALWAYS, QUIET]);
 
