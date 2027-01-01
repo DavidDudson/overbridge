@@ -60,6 +60,7 @@ fn climb(settings: &ItemSettings, read: &mut ItemRead<'_>, id: &str) -> Option<V
                     assignee: ticket.assignee,
                     kind: ticket.kind,
                     hidden: false,
+                    stale: false,
                 },
             })
         })

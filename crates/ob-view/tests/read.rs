@@ -31,6 +31,24 @@ fn put(meta: &Path, rel: &str, body: &Value) -> Res {
     fs::write(&file, body.to_string()).map_err(|err| err.to_string())
 }
 
+fn work_index(meta: &Path) -> Result<Value, String> {
+    let probe = Probe {
+        now_ms: NOW,
+        alive: &|_| false,
+    };
+
+    view_with(meta, "work-index", (probe, BOTS), &held(meta), &|_| {
+        Facts::default()
+    })
+    .map_err(|err| err.to_string())
+}
+
+fn register_app(root: &Path, slug: &str) -> Res {
+    let text = format!("[repos.app]\nurl = \"git@github.com:{slug}.git\"\n");
+
+    fs::write(root.join("repos.toml"), text).map_err(|err| err.to_string())
+}
+
 fn stored(meta: &Path, name: &str) -> Option<std::sync::Arc<Value>> {
     fs::read_to_string(meta.join(name))
         .ok()
@@ -1478,20 +1496,7 @@ fn the_work_index_joins_the_cache_files_with_the_held_work_list() -> Res {
         ] }),
     )?;
 
-    let model = view_with(
-        meta,
-        "work-index",
-        (
-            Probe {
-                now_ms: NOW,
-                alive: &|_| false,
-            },
-            BOTS,
-        ),
-        &held(meta),
-        &|_| Facts::default(),
-    )
-    .map_err(|err| err.to_string())?;
+    let model = work_index(meta)?;
 
     assert_eq!(
         (&model["tickets"][0]["key"], &model["prs"]),
@@ -1503,7 +1508,10 @@ fn the_work_index_joins_the_cache_files_with_the_held_work_list() -> Res {
 #[test]
 fn the_work_index_keys_github_tickets_by_repo_and_links_parents_and_prs() -> Res {
     let dir = temp_dir()?;
-    let meta = dir.path();
+    let meta = dir.path().join(".overbridge");
+    let meta = meta.as_path();
+    fs::create_dir_all(meta).map_err(|err| err.to_string())?;
+    register_app(dir.path(), "o/app")?;
     put(
         meta,
         "state.json",
@@ -1542,20 +1550,7 @@ fn the_work_index_keys_github_tickets_by_repo_and_links_parents_and_prs() -> Res
         }] }),
     )?;
 
-    let model = view_with(
-        meta,
-        "work-index",
-        (
-            Probe {
-                now_ms: NOW,
-                alive: &|_| false,
-            },
-            BOTS,
-        ),
-        &held(meta),
-        &|_| Facts::default(),
-    )
-    .map_err(|err| err.to_string())?;
+    let model = work_index(meta)?;
     let tickets: Vec<(Option<&str>, Option<&str>)> = field(&model, "tickets")?
         .as_array()
         .ok_or("tickets")?
@@ -1579,6 +1574,104 @@ fn the_work_index_keys_github_tickets_by_repo_and_links_parents_and_prs() -> Res
                 (Some("ENG-2"), Some("ENG-1")),
             ],
             vec![(Some(9), Some("ENG-3"))]
+        )
+    );
+    Ok(())
+}
+
+#[test]
+fn the_work_index_trusts_only_state_it_can_date_and_name() -> Res {
+    let dir = temp_dir()?;
+    let meta = dir.path().join(".overbridge");
+    let meta = meta.as_path();
+    let url = |number: u64| format!("https://git.example/o/app/pull/{number}");
+    let listed = |number: u64| json!({ "repo": "o/app", "number": number, "url": url(number), "branch": "x" });
+    let linked = |number: u64, status: Option<&str>, checks: Value| {
+        json!({ "label": "PR", "url": url(number), "status": status, "pr": {
+            "repo": "app", "number": number, "title": "t", "draft": false, "stack": [], "checks": checks,
+        } })
+    };
+    put(
+        meta,
+        "state.json",
+        &json!({ "version": 1, "workspaces": {
+            "live": { "repos": { "app": { "branch": "b", "pr": 1 } } },
+            "cold": { "repos": { "app": { "branch": "c", "pr": 5 } } },
+        } }),
+    )?;
+    put(
+        meta,
+        "top/live.json",
+        &json!({ "at": NOW, "links": [
+            linked(1, Some("conflict"), json!({ "passed": 2, "pending": 0, "failing": [] })),
+            linked(6, None, Value::Null),
+            linked(7, None, Value::Null),
+        ] }),
+    )?;
+    put(
+        meta,
+        "outcomes/cold.json",
+        &json!({ "updatedAt": NOW, "layers": { "app@c": {
+            "repo": "app", "branch": "c", "updatedAt": NOW,
+            "pr": { "number": 5, "url": url(5), "state": "unknown" },
+        } } }),
+    )?;
+    let mut merged = listed(6);
+    merged["merged"] = json!(true);
+    put(
+        meta,
+        "prlist-prs.json",
+        &json!({ "at": NOW, "rows": [merged] }),
+    )?;
+    put(
+        meta,
+        "prlist-reviews.json",
+        &json!({ "at": NOW, "error": "HTTP 502", "rows": [listed(7)] }),
+    )?;
+    put(
+        meta,
+        "worklist.json",
+        &json!({ "at": NOW, "notes": [], "rows": [{
+            "id": "ENG-3", "title": "Sub", "url": "u", "status": "in-progress",
+            "parent": "ENG-2", "epic": "ENG-1",
+        }] }),
+    )?;
+
+    let model = work_index(meta)?;
+    let tickets: Vec<(Option<&str>, Option<&str>)> = field(&model, "tickets")?
+        .as_array()
+        .ok_or("tickets")?
+        .iter()
+        .map(|row| (row["key"].as_str(), row["parent"].as_str()))
+        .collect();
+    let mut prs: Vec<(Option<u64>, Option<&str>, Option<&str>)> = field(&model, "prs")?
+        .as_array()
+        .ok_or("prs")?
+        .iter()
+        .map(|row| {
+            (
+                row["number"].as_u64(),
+                row["state"].as_str(),
+                row["checks"].as_str(),
+            )
+        })
+        .collect();
+    prs.sort_unstable();
+
+    assert_eq!(
+        (tickets, prs),
+        (
+            vec![
+                (Some("ENG-3"), Some("ENG-2")),
+                (Some("ENG-2"), Some("ENG-1")),
+                (Some("ENG-1"), None)
+            ],
+            vec![
+                (Some(1), Some("open"), Some("passing")),
+                (Some(5), None, None),
+                (Some(6), Some("merged"), None),
+                (Some(7), None, None),
+            ]
         )
     );
     Ok(())
@@ -1713,11 +1806,7 @@ fn a_pr_row_is_busy_while_its_workspace_is_not_idle(
     let meta = dir.path().join(".overbridge");
     let meta = meta.as_path();
     fs::create_dir_all(meta).map_err(|err| err.to_string())?;
-    fs::write(
-        dir.path().join("repos.toml"),
-        "[repos.app]\nurl = \"git@github.com:Acme/App.git\"\n",
-    )
-    .map_err(|err| err.to_string())?;
+    register_app(dir.path(), "Acme/App")?;
     // #7 sits above #6 in one stack; the claim names only #7
     let bare = dir.path().join(".bare/app.git");
     fs::create_dir_all(&bare).map_err(|err| err.to_string())?;

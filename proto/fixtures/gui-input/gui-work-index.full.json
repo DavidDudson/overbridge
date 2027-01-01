@@ -163,5 +163,8 @@
         }
       ]
     }
-  ]
+  ],
+  "repos": {
+    "widget": "acme/widget"
+  }
 }

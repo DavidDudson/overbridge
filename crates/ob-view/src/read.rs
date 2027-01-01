@@ -624,6 +624,7 @@ fn work_index_view(meta: &Path, settings: &Settings, now: u64) -> Result<Value, 
             .iter()
             .map(|kind| work_index::rows_of(settings.lists.get(kind)))
             .collect(),
+        repos: registry(meta.parent().unwrap_or(meta)),
         now,
     }))
 }

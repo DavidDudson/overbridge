@@ -102,7 +102,7 @@ fn lineage(settings: &ItemSettings, read: &mut ItemRead<'_>, id: &str) -> Option
     Some(vec![Node {
         id: number.to_owned(),
         title: issue.title,
-        facts: facts(&issue.state, issue.assignee),
+        facts: facts(&issue.state, issue.assignee, false),
         status: issue.state,
         url,
         labels: issue.labels,
@@ -151,7 +151,7 @@ fn parents(
 }
 
 /// GitHub says only whether an issue is finished.
-fn facts(state: &str, assignee: Option<String>) -> Facts {
+fn facts(state: &str, assignee: Option<String>, aged: bool) -> Facts {
     Facts {
         category: state
             .eq_ignore_ascii_case("closed")
@@ -159,6 +159,7 @@ fn facts(state: &str, assignee: Option<String>) -> Facts {
         assignee,
         kind: None,
         hidden: false,
+        stale: aged,
     }
 }
 
@@ -166,7 +167,7 @@ fn issue_row(id: String, item: shared_read::Issue) -> Node {
     Node {
         id,
         title: item.title,
-        facts: facts(&item.state, item.assignee),
+        facts: facts(&item.state, item.assignee, item.stale),
         status: item.state.to_lowercase(),
         url: item.url,
         labels: item.labels,

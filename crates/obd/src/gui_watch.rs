@@ -233,12 +233,16 @@ fn view_keys(dir: &str, name: &str) -> Vec<String> {
         "findings" => name.strip_suffix(".jsonl").map_or_else(Vec::new, |ws| {
             vec!["sidebar".to_owned(), format!("feedback:{ws}")]
         }),
-        "outcomes" => agent_workspace(name).map_or_else(Vec::new, |ws| {
-            let mut keys = finished_keys(ws);
-            keys.push("work-index".to_owned());
+        // unlike an agent file's, an outcome's workspace name may hold a dot
+        "outcomes" => name
+            .strip_suffix(".json")
+            .filter(|ws| !ws.is_empty() && !ws.starts_with('.'))
+            .map_or_else(Vec::new, |ws| {
+                let mut keys = finished_keys(ws);
+                keys.push("work-index".to_owned());
 
-            keys
-        }),
+                keys
+            }),
         "propose" => agent_workspace(name).map_or_else(Vec::new, proposal_keys),
         // what a workspace's step list is read from
         "phase" | "progress" => agent_workspace(name).map_or_else(Vec::new, |ws| {
@@ -824,6 +828,7 @@ mod tests {
     #[case("automation", "idle-open.json", &["automation"])]
     #[case("automation", "lock", &[])]
     #[case("outcomes", "ws1.json", &["finished", "finished:ws1", "work-index"])]
+    #[case("outcomes", "app.v2.json", &["finished", "finished:app.v2", "work-index"])]
     #[case("propose", "ws1.json", &["proposals", "sidebar", "top:ws1"])]
     #[case("progress", "ws1.json", &["sidebar", "top:ws1", "prs:prs"])]
     #[case("phase", "ws1.json", &["sidebar", "top:ws1", "prs:prs"])]

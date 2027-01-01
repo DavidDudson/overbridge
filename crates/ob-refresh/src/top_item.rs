@@ -84,9 +84,10 @@ fn facts_entries(facts: &Facts) -> impl Iterator<Item = (String, Json)> {
     .into_iter()
     .filter_map(|(name, value)| Some((name.to_owned(), Json::Str(value.clone()?))))
     .chain(
-        facts
-            .hidden
-            .then(|| ("hidden".to_owned(), Json::Bool(true))),
+        [("hidden", facts.hidden), ("stale", facts.stale)]
+            .into_iter()
+            .filter(|(_, set)| *set)
+            .map(|(name, _)| (name.to_owned(), Json::Bool(true))),
     )
 }
 
@@ -124,6 +125,7 @@ fn node_of(row: &Json) -> Option<Node> {
             assignee: text("assignee"),
             kind: text("kind"),
             hidden: matches!(row.get("hidden"), Some(Json::Bool(true))),
+            stale: matches!(row.get("stale"), Some(Json::Bool(true))),
         },
     })
 }
