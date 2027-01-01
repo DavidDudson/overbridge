@@ -6,7 +6,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use ob_config::{
-    Approvals, Json, RootLayers, load_config_file, load_root_layers, registry, resolve_config,
+    Approvals, Json, Overrides, RootLayers, load_config_file, load_root_layers, registry,
+    resolve_config,
 };
 
 use crate::agent_settings::{
@@ -436,13 +437,14 @@ pub fn scaffold(
         "{}{}{}",
         dev_shell_section(ws.repos.len(), &with_shell),
         file_link_section(ide.as_ref()),
-        approvals_section(approvals)
+        approvals_section(approvals.overridden(Overrides::read(site.root, Some(ws.name)).as_ref()),)
     );
     let cache = repos_cache(site);
     let listed = fs::read_to_string(&cache)
         .ok()
         .and_then(|text| parse_gh_repos(&text));
-    let local_review = ob_config::needs_local_review(site.root, ws.repos, site.vocabulary);
+    let local_review =
+        ob_config::needs_local_review(site.root, Some(ws.name), ws.repos, site.vocabulary);
     let check_wake = check_wake_from_root(layers.as_ref().ok().map(RootLayers::to_json));
     let brief = render_brief(&Brief {
         workspace: ws.name,

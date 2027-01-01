@@ -4,6 +4,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
+use crate::risk::{Overrides, PR_OPEN};
 use crate::{RootLayers, load_root_layers, registry, resolve_config};
 
 /// How a new PR opens.
@@ -36,7 +37,18 @@ impl PrOpen {
 
 /// The setting for the repo of that folder name. A config that can't be read keeps the draft.
 #[must_use]
-pub fn pr_open(root: &Path, repo: Option<&str>, vocabulary: Vocabulary) -> PrOpen {
+pub fn pr_open(
+    root: &Path,
+    ws: Option<&str>,
+    repo: Option<&str>,
+    vocabulary: Vocabulary,
+) -> PrOpen {
+    let Ok(overrides) = Overrides::read(root, ws) else {
+        return PrOpen::default();
+    };
+    if let Some(set) = overrides.word(PR_OPEN).and_then(PrOpen::from_name) {
+        return set;
+    }
     let Ok(layers) = load_root_layers(&root.join("config.yml"), vocabulary) else {
         return PrOpen::default();
     };
@@ -106,6 +118,7 @@ mod tests {
         assert_eq!(
             pr_open(
                 root.path(),
+                None,
                 Some(repo),
                 ob_provider_all::PROVIDERS.vocabulary()
             ),

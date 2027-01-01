@@ -345,6 +345,7 @@ pub(crate) fn comment_refusal(
 ) -> Option<&'static str> {
     ob_config::comment_mode(
         &ctx.root,
+        Some(&ctx.ws),
         ctx.repos.iter().flatten().cloned().chain(named),
         vocabulary,
     )

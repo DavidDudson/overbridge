@@ -161,6 +161,9 @@ Workspaces
                                         its agent. Keeps claims; refuses with unsaved work. --prune deletes the
                                         repo's icebox.prune paths (never tracked files); --drop-worktree removes
                                         the worktrees, keeping the branches. Without a flag, reclaims nothing
+  overbridge override ls <name>                 a workspace's agent-risk settings, each inherited or overridden
+  overbridge override set <name> <key> <value>  override one for that workspace, live; reset <name> <key>|--all
+                                        removes it. The user only, audited
   overbridge pause <name> [--prune] [--drop-worktree]
                                         pause <name>: like icebox, but the next inbox event (checks, review, CI,
                                         blocker) resumes it, so unsaved work is kept

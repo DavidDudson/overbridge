@@ -2,7 +2,10 @@
 
 use std::path::{Path, PathBuf};
 
+use ob_proto::state_view::StateError;
 use serde_json::Value;
+
+use crate::risk::Overrides;
 
 /// Config names of the kinds, in the order the marker and the brief list them.
 pub const APPROVAL_KINDS: &[&str] = &["agent-files", "readmes", "docs", "comments"];
@@ -93,17 +96,48 @@ impl Approvals {
         self.kinds().iter().flat_map(|kind| [kind, "\n"]).collect()
     }
 
-    /// `None` when no scaffold has written them.
+    /// `ws`'s overrides laid over these; every kind when they cannot be read.
     #[must_use]
-    pub fn read_marker(meta: &Path, ws: &str) -> Option<Self> {
-        let text = std::fs::read_to_string(Self::marker(meta, ws)).ok()?;
-        let mut out = Self([false; 4]);
+    pub fn overridden(self, overrides: Result<&Overrides, &StateError>) -> Self {
+        let Ok(overrides) = overrides else {
+            return Self([true; 4]);
+        };
+        let mut out = self;
 
         for (on, name) in out.0.iter_mut().zip(APPROVAL_KINDS) {
-            *on = text.lines().any(|line| line == *name);
+            if let Some(set) = overrides.flag(&format!("agent.approvals.{name}")) {
+                *on = set;
+            }
         }
 
-        Some(out)
+        out
+    }
+
+    /// The marker the scaffold wrote with the workspace's overrides, read under `meta`'s root.
+    /// `None` when no scaffold has written them and nothing overrides them.
+    #[must_use]
+    pub fn read_marker(meta: &Path, ws: &str) -> Option<Self> {
+        let marked = std::fs::read_to_string(Self::marker(meta, ws))
+            .ok()
+            .map(|text| {
+                let mut out = Self([false; 4]);
+
+                for (on, name) in out.0.iter_mut().zip(APPROVAL_KINDS) {
+                    *on = text.lines().any(|line| line == *name);
+                }
+
+                out
+            });
+        let overrides = meta.parent().map_or_else(
+            || Ok(Overrides::default()),
+            |root| Overrides::read(root, Some(ws)),
+        );
+
+        match (marked, overrides) {
+            (Some(held), overrides) => Some(held.overridden(overrides.as_ref())),
+            (None, Ok(overrides)) if overrides == Overrides::default() => None,
+            (None, overrides) => Some(Self::default().overridden(overrides.as_ref())),
+        }
     }
 }
 

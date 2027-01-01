@@ -14,6 +14,7 @@ granit-parser.workspace = true
 ob-channel = { path = "../ob-channel" }
 ob-fs = { path = "../ob-fs" }
 ob-ids = { path = "../ob-ids" }
+ob-proto = { path = "../ob-proto" }
 ob-request-policy = { path = "../ob-request-policy" }
 ob-section = { path = "../ob-section" }
 ob-shellview = { path = "../ob-shellview" }

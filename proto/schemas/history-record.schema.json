@@ -7,7 +7,9 @@
         "pr-resolve",
         "pr-receipts",
         "scratch-tree",
-        "scratch-remove"
+        "scratch-remove",
+        "override-set",
+        "override-reset"
       ],
       "type": "string"
     },

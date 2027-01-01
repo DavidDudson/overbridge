@@ -19,6 +19,7 @@ paths:
 - `app-settings.json` (the Settings screen's file) sits under `config.yml`; its `repos.<name>` sits between the repo file and `config.yml`'s `repos`. Read the root config through `load_root_layers` or `read_root_text`, never `config.yml` alone, and write the app file only through `save_setting` or `save_settings`. `GET /view/settings` and the `settings-save` check run `config settings` in a child, the only process that knows every section. `migrate` and `guard propose` work on `config.yml` itself.
 - Keep hook commands out of `app-settings.json`: of `hooks` it takes `enabled` alone, so the app never introduces a command to run.
 - Pass top-level `x-*` keys through untouched.
+- Make a setting that changes what an agent may do on its own a row in `RISK_SETTINGS` (`ob-config` `risk.rs`), and read it through a function that takes the workspace, so its override applies. A caller answers its strictest when `Overrides::read` fails.
 - Call `runHooks` outside `withState` so a hook can run overbridge.
 - Add a case to `test/fixtures/config-corpus.json` for each new key or rule.
 - Keep code generic: no repo names, ports, URLs or branch conventions outside config.

@@ -175,7 +175,7 @@ pub(crate) fn ready(
     let state = read_state(env)?.ok_or_else(|| no_workspace(&name))?;
     let current = record_of(&state, &name)?;
 
-    if !ob_config::needs_local_review(env.root, repos_of(current)?, env.vocabulary) {
+    if !ob_config::needs_local_review(env.root, Some(&name), repos_of(current)?, env.vocabulary) {
         return Err(Failure(format!(
             "{name} needs no local review. Commit the work and ship it with the ship-pr skill."
         )));

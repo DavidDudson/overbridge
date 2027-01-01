@@ -3,6 +3,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
+use crate::risk::{LOCAL_REVIEW, Overrides};
 use crate::{RootLayers, load_root_layers, registry, resolve_config};
 
 // Hooks and the guard never call gh, so the role they read is cached here.
@@ -57,9 +58,16 @@ pub fn wants_repo_role(root: &Path, repo: &str, vocabulary: Vocabulary) -> bool 
 #[must_use]
 pub fn needs_local_review<Name: AsRef<str>>(
     root: &Path,
+    ws: Option<&str>,
     repos: impl IntoIterator<Item = Name>,
     vocabulary: Vocabulary,
 ) -> bool {
+    let Ok(overrides) = Overrides::read(root, ws) else {
+        return true;
+    };
+    if let Some(set) = overrides.flag(LOCAL_REVIEW) {
+        return set;
+    }
     let Ok(layers) = load_root_layers(&root.join("config.yml"), vocabulary) else {
         return true;
     };
@@ -141,7 +149,12 @@ mod tests {
             .unwrap();
 
             assert_eq!(
-                needs_local_review(root.path(), repos, ob_provider_all::PROVIDERS.vocabulary()),
+                needs_local_review(
+                    root.path(),
+                    None,
+                    repos,
+                    ob_provider_all::PROVIDERS.vocabulary()
+                ),
                 want,
                 "{config:?} {repos:?}"
             );

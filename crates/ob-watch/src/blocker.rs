@@ -461,6 +461,7 @@ mod tests {
             admin: None,
             review: None,
             local_dir: false,
+            overrides: BTreeMap::default(),
             waits: None,
             repos: BTreeMap::new(),
             removing: None,

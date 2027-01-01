@@ -5444,6 +5444,7 @@ dependencies = [
  "ob-channel",
  "ob-fs",
  "ob-ids",
+ "ob-proto",
  "ob-provider",
  "ob-provider-all",
  "ob-provider-nx",

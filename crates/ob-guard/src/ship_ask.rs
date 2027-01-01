@@ -18,7 +18,7 @@ pub const SHIP_DIRECT_REASON: &str = "Do not ask whether to ship, push or open t
 pub fn needs_review(root: &Path, meta: &Path, ws: &str, vocabulary: Vocabulary) -> bool {
     // a damaged state may hide a repo that wants the review; `claimed` callers report why
     claimed(meta, ws).map_or(true, |repos| {
-        ob_config::needs_local_review(root, repos, vocabulary)
+        ob_config::needs_local_review(root, Some(ws), repos, vocabulary)
     })
 }
 

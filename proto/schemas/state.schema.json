@@ -1267,6 +1267,11 @@
           ],
           "description": "Set by `top sweep` while it waits to remove the workspace; `beginRemoval` consumes it."
         },
+        "overrides": {
+          "additionalProperties": true,
+          "description": "Agent-risk settings the user overrode for this workspace, by config key.",
+          "type": "object"
+        },
         "removalBlocked": {
           "anyOf": [
             {

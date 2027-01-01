@@ -559,9 +559,13 @@ impl Act<'_> {
     fn arm(&self, env: &Env, candidate: &Candidate<'_>) -> String {
         let number = candidate.number;
 
-        if !ob_config::auto_merge_slugs(&env.root, env.vocabulary)
-            .contains(&candidate.repo.to_ascii_lowercase())
-        {
+        let opted = || {
+            ob_config::auto_merge_slugs(&env.root, env.vocabulary)
+                .contains(&candidate.repo.to_ascii_lowercase())
+        };
+        let allowed = ob_config::Overrides::read(&env.root, env.name.as_deref())
+            .is_ok_and(|overrides| overrides.flag(ob_config::AUTO_MERGE).unwrap_or_else(opted));
+        if !allowed {
             return format!("PR #{number}: held: agent.auto-merge is off for this repo");
         }
         let target = Target {

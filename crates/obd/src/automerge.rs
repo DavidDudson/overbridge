@@ -1,5 +1,5 @@
 use std::collections::hash_map::Entry;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, HashMap};
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex, PoisonError};
@@ -148,26 +148,24 @@ fn green_draft(row: &Value) -> bool {
 }
 
 /// A PR GitHub auto-merge could still wait on. `prs act arm` re-reads it live.
-fn armable(opted: &BTreeSet<String>, row: &Value) -> bool {
-    opted.contains(&text(row, "repo").to_ascii_lowercase())
-        && !matches!(
-            text(row, "mergeState"),
-            "CLEAN" | "HAS_HOOKS" | "UNSTABLE" | "DIRTY"
-        )
-        && text(row, "decision") != "CHANGES_REQUESTED"
+fn armable(row: &Value) -> bool {
+    !matches!(
+        text(row, "mergeState"),
+        "CLEAN" | "HAS_HOOKS" | "UNSTABLE" | "DIRTY"
+    ) && text(row, "decision") != "CHANGES_REQUESTED"
         && ["draft", "merged", "crossRepo", "queued", "autoMerge"]
             .iter()
             .all(|key| !on(row, key))
 }
 
-fn opens_on_green(root: &Path, slugs: &Slugs, row: &Value) -> bool {
+fn opens_on_green(root: &Path, ws: Option<&str>, slugs: &Slugs, row: &Value) -> bool {
     let folder = slugs.iter().find_map(|(folder, slug)| {
         slug.as_deref()
             .is_some_and(|known| known.eq_ignore_ascii_case(text(row, "repo")))
             .then_some(folder.as_str())
     });
 
-    ob_config::pr_open(root, folder, crate::providers::PROVIDERS.vocabulary())
+    ob_config::pr_open(root, ws, folder, crate::providers::PROVIDERS.vocabulary())
         == ob_config::PrOpen::ReadyOnGreen
 }
 
@@ -208,6 +206,15 @@ fn holders<'a>(
             })
             .map(move |(folder, _)| (name.as_str(), folder.as_str(), workspace))
     })
+}
+
+/// What the workspaces on the row's PR override `key` to; off wins when they differ.
+fn overridden(state: &State, slugs: &Slugs, row: &Value, key: &str) -> Option<bool> {
+    holders(state, slugs, row)
+        .map(|(name, _, _)| name)
+        .chain(watching(state, row))
+        .filter_map(|name| state.workspaces.get(name)?.overrides.get(key)?.as_bool())
+        .reduce(|held, next| held && next)
 }
 
 fn watching<'a>(state: &'a State, row: &'a Value) -> impl Iterator<Item = &'a str> {
@@ -266,8 +273,11 @@ pub(crate) fn candidates(
     rows.iter()
         .filter(|row| !text(row, "head").is_empty())
         .filter_map(|row| {
-            let merges = may.merge && ready(row);
-            let arms = !merges && armable(&opted, row);
+            let flag = |key| overridden(state, slugs, row, key);
+            let merges = flag(ob_config::AUTOMERGE).unwrap_or(may.merge) && ready(row);
+            let slug = text(row, "repo").to_ascii_lowercase();
+            let opts_in = flag(ob_config::AUTO_MERGE).unwrap_or_else(|| opted.contains(&slug));
+            let arms = !merges && opts_in && armable(row);
             let armed = may.disarm && on(row, "autoMerge");
             let disarms = armed && (blocked(row) || has_findings(root, row));
             if !merges && !arms && !disarms && !green_draft(row) {
@@ -292,7 +302,16 @@ pub(crate) fn candidates(
                 _ if disarms => "disarm",
                 true => "automerge",
                 false if arms => "arm",
-                false if opens_on_green(root, slugs, row) => "ready-green",
+                false
+                    if opens_on_green(
+                        root,
+                        holders(state, slugs, row).map(|(name, _, _)| name).next(),
+                        slugs,
+                        row,
+                    ) =>
+                {
+                    "ready-green"
+                }
                 false => return None,
             };
 
