@@ -68,6 +68,7 @@ ob-machine = { path = "../ob-machine" }
 ob-private = { path = "../ob-private" }
 ob-stack = { path = "../ob-stack" }
 ob-release = { path = "../ob-release" }
+ob-schedules = { path = "../ob-schedules" }
 ob-state = { path = "../ob-state" }
 ob-mcp = { path = "../ob-mcp" }
 ob-prs-run = { path = "../ob-prs-run" }

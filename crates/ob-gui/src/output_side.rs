@@ -102,7 +102,7 @@ fn open(shell: &mut Shell, ws: &str, call: &str, window: &mut Window, cx: &mut C
         return;
     }
     // the diff under the output takes no keys
-    shell.diff_column.blur();
+    shell.diff.column.blur();
     shell.focus_pane(window, cx);
     shell.output = OutputSide {
         shown: Some(Shown {

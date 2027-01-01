@@ -528,7 +528,8 @@ fn reaching(root: &Path, launch: &Launch) -> reach_host::Reach {
 fn opened_layout(root: &Path, launch: &Launch) -> (Saved, ChatSection, sdk_view::SdkViews) {
     let saved = kept_layout(launch.stub.is_some(), root);
     let chat = chat_section(launch.settings.sock.as_deref());
-    let sdk = sdk_view::SdkViews::new(chat.enabled && chat.sessions, saved.sdk.clone());
+    let stubbed = launch.stub.as_ref().map(ob_gui_fixture::Server::scenario);
+    let sdk = sdk_view::SdkViews::opened(&chat, stubbed, &saved.sdk);
 
     (saved, chat, sdk)
 }
@@ -4316,6 +4317,9 @@ impl Shell {
                 self.panes.use_host(server.session_sock());
                 format!("Scenario: {}", scenario.name())
             });
+            if self.reach.stub.is_some() {
+                sdk_view::stubbed(scenario, self.settings.sock.clone(), cx);
+            }
             return;
         }
         if let Some(top) = self.tops.shown.as_mut() {
