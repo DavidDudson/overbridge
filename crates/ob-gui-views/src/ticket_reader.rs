@@ -1,4 +1,4 @@
-//! The full-screen ticket reader: where it is, what it draws and how tracker text is made safe to draw.
+//! The full-screen ticket reader: where it is, what it draws and what of tracker text reaches it.
 
 use ob_gui_api::Token;
 use ob_proto::gui::{TicketDoc, TicketLink, WorkRow};
@@ -219,7 +219,8 @@ impl TicketReader {
             .collect()
     }
 
-    /// The main column: the description, then each comment, as safe markdown blocks of their own.
+    /// The main column: the description, then each comment, as markdown blocks of their own.
+    /// The text is untrusted: the renderer must parse no raw HTML and load no image.
     #[must_use]
     pub fn body(&self, now_ms: i64) -> Vec<Block> {
         let Read::Shown(doc) = &self.read else {
@@ -227,7 +228,7 @@ impl TicketReader {
         };
         let description = match doc.description.trim() {
             "" => "No description.".to_owned(),
-            text => safe_markdown(text),
+            text => clean(text),
         };
         let shown = u64::try_from(doc.comments.len()).unwrap_or(u64::MAX);
         let earlier = doc.comment_count.saturating_sub(shown);
@@ -244,7 +245,7 @@ impl TicketReader {
                 comment.author,
                 age(&comment.at, now_ms)
             ))),
-            markdown: safe_markdown(&comment.body),
+            markdown: clean(&comment.body),
         });
 
         [
@@ -284,97 +285,11 @@ pub struct Block {
     pub markdown: String,
 }
 
+/// Tracker text without control characters, its line breaks and tabs kept.
 fn clean(text: &str) -> String {
-    text.chars().filter(|ch| !ch.is_control()).collect()
-}
-
-/// A code fence's mark and length, when `line` opens or closes one.
-fn fence(line: &str) -> Option<(char, usize, &str)> {
-    let rest = line.trim_start_matches(' ');
-    if line.len().saturating_sub(rest.len()) > 3 {
-        return None;
-    }
-    let mark = rest.chars().next().filter(|ch| matches!(ch, '`' | '~'))?;
-    let info = rest.trim_start_matches(mark);
-    let length = rest.len().saturating_sub(info.len());
-
-    (length >= 3 && !(mark == '`' && info.contains('`'))).then_some((mark, length, info))
-}
-
-/// One line outside a fence: no raw HTML and no images. Text in a code span is left as written.
-fn safe_line(line: &str) -> String {
-    let mut out = String::with_capacity(line.len());
-    let mut rest = line;
-    let mut escaped = false;
-
-    while let Some(ch) = rest.chars().next() {
-        let after = rest.get(ch.len_utf8()..).unwrap_or_default();
-        if ch == '`' && !escaped {
-            let ticks = rest
-                .len()
-                .saturating_sub(rest.trim_start_matches('`').len());
-            let (open, tail) = rest.split_at(ticks);
-            let end = closing(tail, ticks);
-            let (code, next) = tail.split_at(end.unwrap_or_default());
-            out.push_str(open);
-            out.push_str(code);
-            rest = next;
-            continue;
-        }
-        match ch {
-            '<' if !escaped => out.push_str("\\<"),
-            '!' if !escaped && after.starts_with('[') => {}
-            _ => out.push(ch),
-        }
-        escaped = ch == '\\' && !escaped;
-        rest = after;
-    }
-    out
-}
-
-/// Where the code span that `ticks` backticks opened ends in `text`, past its closing run.
-fn closing(text: &str, ticks: usize) -> Option<usize> {
-    let mut from = 0;
-    while let Some(found) = text.get(from..)?.find('`') {
-        let start = from.saturating_add(found);
-        let run = text.get(start..)?;
-        let length = run.len().saturating_sub(run.trim_start_matches('`').len());
-        from = start.saturating_add(length);
-        if length == ticks {
-            return Some(from);
-        }
-    }
-    None
-}
-
-/// Tracker markdown with nothing that loads or runs: raw HTML shows as text and an image as its link.
-#[must_use]
-pub fn safe_markdown(text: &str) -> String {
-    let mut open: Option<(char, usize)> = None;
-
-    text.lines()
-        .map(|line| {
-            let line: String = line
-                .chars()
-                .filter(|ch| !ch.is_control() || *ch == '\t')
-                .collect();
-            match (open, fence(&line)) {
-                (None, Some((mark, length, _))) => {
-                    open = Some((mark, length));
-                    line
-                }
-                (Some((mark, length)), Some((other, run, info)))
-                    if mark == other && run >= length && info.trim().is_empty() =>
-                {
-                    open = None;
-                    line
-                }
-                (Some(_), _) => line,
-                (None, None) => safe_line(&line),
-            }
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
+    text.chars()
+        .filter(|ch| !ch.is_control() || matches!(ch, '\n' | '\t'))
+        .collect()
 }
 
 #[cfg(test)]
@@ -385,22 +300,9 @@ mod tests {
 
     use super::*;
 
-    #[rstest]
-    #[case::html("<img src=x>", "\\<img src=x>")]
-    #[case::already_escaped("\\<b>", "\\<b>")]
-    #[case::escaped_backslash("\\\\<b>", "\\\\\\<b>")]
-    #[case::image("![a](http://t.test/p.png)", "[a](http://t.test/p.png)")]
-    #[case::bang("wow! [x](y)", "wow! [x](y)")]
-    #[case::code_span("`<a>` <a>", "`<a>` \\<a>")]
-    #[case::double_ticks("`` ` <a> `` <a>", "`` ` <a> `` \\<a>")]
-    #[case::unclosed_tick("` <a>", "` \\<a>")]
-    #[case::escaped_tick("\\`<a>`", "\\`\\<a>`")]
-    #[case::fenced("```\n<a> ![b](c)\n```\n<a>", "```\n<a> ![b](c)\n```\n\\<a>")]
-    #[case::shorter_close("~~~~\n~~~\n<a>", "~~~~\n~~~\n<a>")]
-    #[case::not_a_fence("``` a`b\n<a>", "``` a`b\n\\<a>")]
-    #[case::controls("a\u{1b}[2Jb", "a[2Jb")]
-    fn tracker_text_loads_and_runs_nothing(#[case] text: &str, #[case] expected: &str) {
-        assert_eq!(safe_markdown(text), expected);
+    #[test]
+    fn tracker_text_keeps_its_lines_and_drops_control_characters() {
+        assert_eq!(clean("a\u{1b}[2J\r\n\tb"), "a[2J\n\tb");
     }
 
     #[rstest]
@@ -479,6 +381,6 @@ mod tests {
             heads[1].as_deref(),
             Some("Comments (2), 1 earlier ones open in the browser")
         );
-        assert_eq!(reader.body(0)[2].markdown, "\\<hi>");
+        assert_eq!(reader.body(0)[2].markdown, "<hi>");
     }
 }
