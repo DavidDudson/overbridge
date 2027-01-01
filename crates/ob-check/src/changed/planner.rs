@@ -3,6 +3,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
+use ob_proto::history::NxStats;
+use ob_shellview::Vocabulary;
 use serde_json::Value;
 
 use super::summary::Summary;
@@ -49,6 +51,37 @@ pub struct Planner {
     pub heavy: fn(&str, &[String]) -> Option<bool>,
     /// Walk the project graph, one check per project, and return the exit code.
     pub graph_build: Option<fn(&GraphBuild, &dyn Steps) -> i32>,
+    /// The variables that cap a run at its share of the cores, except those the caller exports.
+    pub run_env: fn(Option<u64>, Lookup<'_>) -> Vec<(String, String)>,
+    /// Whether the command runs this tool's compiler, which shares the job server and the compiler cache.
+    pub compiles_with: fn(&[String], Vocabulary) -> bool,
+    /// Whether the caller already set this tool's job count or job server.
+    pub brings_jobs: fn(&[String], Lookup<'_>) -> bool,
+    /// The caller's variables the scope check reads.
+    pub scope_env: &'static [&'static str],
+    /// Whether `argv` is one project's step, as `--changed` plans for a lint target.
+    pub plans_step: fn(&[String]) -> bool,
+    pub profile: Option<Profile>,
+    /// The test targets the command's flags name, each the stem of a spec file.
+    pub spec_targets: fn(&[String]) -> Vec<String>,
+    /// The variable that moves this tool's build output, so a base run keeps its own.
+    pub build_dir_env: Option<&'static str>,
+}
+
+/// A variable's value by name.
+pub type Lookup<'a> = &'a dyn Fn(&str) -> Option<String>;
+
+/// What a tool reports about one run in a file it is told to write.
+#[derive(Debug, Clone, Copy)]
+pub struct Profile {
+    /// The variable naming the file.
+    pub env: &'static str,
+    /// The folder of the files under the meta folder.
+    pub dir: &'static str,
+    /// The variable's value for a file.
+    pub value: fn(&Path) -> String,
+    /// The stats of a run that began at this epoch ms, from the file's text.
+    pub stats: fn(&str, i64, Lookup<'_>) -> Option<NxStats>,
 }
 
 impl Planner {
@@ -65,5 +98,13 @@ impl Planner {
         counts: |_| None,
         heavy: |_, _| None,
         graph_build: None,
+        run_env: |_, _| Vec::new(),
+        compiles_with: |_, _| false,
+        brings_jobs: |_, _| false,
+        scope_env: &[],
+        plans_step: |_| false,
+        profile: None,
+        spec_targets: |_| Vec::new(),
+        build_dir_env: None,
     };
 }

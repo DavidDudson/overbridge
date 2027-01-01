@@ -2,6 +2,7 @@
 
 mod graph;
 mod output;
+mod profile;
 #[cfg(test)]
 mod recorded_tests;
 #[cfg(test)]
@@ -13,7 +14,7 @@ use ob_check::changed::summary::{
     Failure, Outcome, Row, Summary, SummaryInput, build_summary, failures_by_file, outcome_of_exit,
 };
 use ob_check::changed::{
-    ChangedPlan, Deps, Planner, Step, StepKind, exit_only, outcome_of, say, shell_join,
+    ChangedPlan, Deps, Planner, Profile, Step, StepKind, exit_only, outcome_of, say, shell_join,
     step_failures, tail, timed_row,
 };
 use ob_check::targets::{name, positionals};
@@ -34,6 +35,23 @@ pub const PLANNER: Planner = Planner {
     counts: |_| None,
     heavy,
     graph_build: Some(graph::graph_build),
+    run_env: |_, _| Vec::new(),
+    compiles_with: |_, _| false,
+    brings_jobs: |_, _| false,
+    scope_env: &["NX_SKIP_NX_CACHE"],
+    plans_step: |argv| matches!(argv, [nx, run, ..] if nx == "nx" && run == "run"),
+    profile: Some(Profile {
+        env: "NX_PROFILE",
+        dir: "nx-profile",
+        value: profile::env_value,
+        stats: |text, started_ms, vars| {
+            let daemon = vars("NX_DAEMON").and_then(|value| value.parse().ok());
+
+            profile::stats(text, started_ms, daemon)
+        },
+    }),
+    spec_targets: |_| Vec::new(),
+    build_dir_env: None,
 };
 
 /// `nx` subcommands that only read the project graph or configuration.

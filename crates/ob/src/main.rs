@@ -309,6 +309,7 @@ fn fails_on_base(args: &[std::ffi::OsString]) -> Handled {
 
     Some(ob_check::run_fails_on_base(
         &Env::from_process(providers::PROVIDERS.vocabulary())?,
+        providers::PLANNERS,
         &words?,
     ))
 }

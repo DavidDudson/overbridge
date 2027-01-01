@@ -7,7 +7,7 @@ use ob_check::counts::counts_of;
 use ob_check::is_heavy;
 use ob_check::targets::{Targets, targets_of};
 
-use super::PLANNER;
+use super::{PLANNER, brings_jobs, compiles_with, run_env, spec_targets};
 
 const WORDS: ob_shellview::Vocabulary = ob_provider_all::PROVIDERS.vocabulary();
 
@@ -108,4 +108,57 @@ fn sums_cargo_summaries(#[case] tool: &str, #[case] output: &str, #[case] want: 
 #[case::another_tools_line("✖ 5 problems (2 errors, 3 warnings)")]
 fn reads_nothing_without_its_own_summary(#[case] output: &str) {
     assert_eq!(counts_of("cargo test", output, &[PLANNER]), None);
+}
+
+#[rstest]
+#[case("cargo clippy -p ob", true)]
+#[case("just rs-test", true)]
+#[case("nix develop -c cargo build", true)]
+#[case("cargo fmt", true)]
+#[case("vitest run a.ts", false)]
+#[case("pnpm build", false)]
+fn knows_cargo_commands(#[case] command: &str, #[case] cargo: bool) {
+    let words: Vec<String> = command.split_whitespace().map(str::to_owned).collect();
+
+    assert_eq!(compiles_with(&words, WORDS), cargo, "{command}");
+}
+
+#[rstest]
+#[case::nothing_set("cargo build", &[], false)]
+#[case::a_jobserver("cargo build", &[("CARGO_MAKEFLAGS", "--jobserver-auth=3,4")], true)]
+#[case::a_job_count("cargo build", &[("CARGO_BUILD_JOBS", "2")], true)]
+#[case::a_jobs_flag("cargo build -j2", &[], true)]
+#[case::a_long_jobs_flag("cargo build --jobs=2", &[], true)]
+fn sees_the_callers_jobs(#[case] command: &str, #[case] env: &[(&str, &str)], #[case] want: bool) {
+    let words: Vec<String> = command.split_whitespace().map(str::to_owned).collect();
+    let vars = |name: &str| {
+        env.iter()
+            .find(|(key, _)| *key == name)
+            .map(|(_, value)| (*value).to_owned())
+    };
+
+    assert_eq!(brings_jobs(&words, &vars), want);
+}
+
+#[test]
+fn caps_jobs_and_test_threads_except_exported_ones() {
+    let env = run_env(Some(8), &|name| {
+        (name == "CARGO_BUILD_JOBS").then(|| "3".to_owned())
+    });
+
+    assert_eq!(
+        env,
+        [("NEXTEST_TEST_THREADS", "8"), ("RUST_TEST_THREADS", "8")]
+            .map(|(name, value)| (name.to_owned(), value.to_owned()))
+    );
+}
+
+#[test]
+fn reads_the_targets_of_both_test_flag_forms() {
+    let words: Vec<String> = "cargo test --test a --test=b -p c"
+        .split_whitespace()
+        .map(str::to_owned)
+        .collect();
+
+    assert_eq!(spec_targets(&words), ["a", "b"]);
 }

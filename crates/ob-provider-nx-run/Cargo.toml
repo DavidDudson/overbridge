@@ -11,6 +11,7 @@ publish.workspace = true
 
 [dependencies]
 ob-check = { path = "../ob-check" }
+ob-proto = { path = "../ob-proto" }
 ob-shellview = { path = "../ob-shellview" }
 ob-termtext = { path = "../ob-termtext" }
 serde_json = { workspace = true, features = ["preserve_order"] }

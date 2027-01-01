@@ -2,7 +2,6 @@ use pretty_assertions::assert_eq;
 use rstest::rstest;
 
 use super::*;
-use crate::flow_heavy::uses_cargo;
 
 const WORDS: Vocabulary = ob_provider_all::PROVIDERS.vocabulary();
 
@@ -50,34 +49,36 @@ fn knows_heavy_commands(#[case] command: &str, #[case] heavy: bool) {
     );
 }
 
-#[rstest]
-#[case("cargo clippy -p ob", true)]
-#[case("just rs-test", true)]
-#[case("nix develop -c cargo build", true)]
-#[case("cargo fmt", true)]
-#[case("vitest run a.ts", false)]
-#[case("pnpm build", false)]
-fn knows_cargo_commands(#[case] command: &str, #[case] cargo: bool) {
-    assert_eq!(uses_cargo(&words(command), WORDS), cargo, "{command}");
-}
+/// Stands in for a compiling build tool, which only a provider implements.
+const PLANNERS: &[Planner] = &[Planner {
+    run_env: |jobs, _| {
+        jobs.map(|count| ("COMPILE_JOBS".to_owned(), count.to_string()))
+            .into_iter()
+            .collect()
+    },
+    brings_jobs: |argv, _| argv.iter().any(|arg| arg == "-j2"),
+    ..Planner::NONE
+}];
 
 #[rstest]
-#[case::a_cargo_run_shares(28, true, "cargo build", &[], Some(28))]
-#[case::another_tool_does_not(28, false, "nx build", &[], None)]
-#[case::zero_turns_it_off(0, true, "cargo build", &[], None)]
-#[case::a_callers_jobserver_stays(28, true, "cargo build", &[("MAKEFLAGS", "-j --jobserver-auth=3,4")], None)]
-#[case::plain_make_flags_do_not_count(28, true, "cargo build", &[("MAKEFLAGS", "-s")], Some(28))]
-#[case::a_callers_job_count_stays(28, true, "cargo build", &[("CARGO_BUILD_JOBS", "2")], None)]
-#[case::a_jobs_flag_stays(28, true, "cargo build -j2", &[], None)]
-#[case::a_long_jobs_flag_stays(28, true, "cargo build --jobs=2", &[], None)]
-fn shares_jobs_with_cargo_runs(
+#[case::a_compiling_run_shares(28, "build", &[], Some(28))]
+#[case::zero_turns_it_off(0, "build", &[], None)]
+#[case::a_callers_jobserver_stays(28, "build", &[("MAKEFLAGS", "-j --jobserver-auth=3,4")], None)]
+#[case::plain_make_flags_do_not_count(28, "build", &[("MAKEFLAGS", "-s")], Some(28))]
+#[case::a_tools_own_job_count_stays(28, "build -j2", &[], None)]
+fn shares_jobs_with_compiling_runs(
     #[case] budget: u64,
-    #[case] cargo: bool,
     #[case] command: &str,
     #[case] env: &[(&str, &str)],
     #[case] want: Option<usize>,
 ) {
-    let jobs = shared_jobs(budget, cargo, &words(command), Path::new("/m"), &vars(env));
+    let jobs = shared_jobs(
+        budget,
+        PLANNERS,
+        &words(command),
+        Path::new("/m"),
+        &vars(env),
+    );
 
     assert_eq!(jobs.map(|jobs| jobs.budget), want);
 }
@@ -119,7 +120,7 @@ const CAPS: Caps = Caps {
     threads: 2,
     heavy_threads: 1,
     heavy_memory_mb: 4096,
-    cargo_jobs: Some(8),
+    compile_jobs: Some(8),
     job_budget: 28,
 };
 
@@ -132,14 +133,18 @@ const WHO: Who<'static> = Who {
 
 #[test]
 fn caps_every_tool_and_shares_one_nx_cache_per_repo() {
-    let env = check_env(PROVIDERS, &CAPS, &WHO, Path::new("/m"), &vars(&[]));
+    let env = check_env(
+        (PROVIDERS, PLANNERS),
+        &CAPS,
+        &WHO,
+        Path::new("/m"),
+        &vars(&[]),
+    );
 
     assert_eq!(
         pairs(&env),
         vec![
-            ("CARGO_BUILD_JOBS", "8"),
-            ("NEXTEST_TEST_THREADS", "8"),
-            ("RUST_TEST_THREADS", "8"),
+            ("COMPILE_JOBS", "8"),
             ("NX_DAEMON", "false"),
             ("NX_PARALLEL", "2"),
             ("NG_BUILD_MAX_WORKERS", "2"),
@@ -154,7 +159,7 @@ fn caps_every_tool_and_shares_one_nx_cache_per_repo() {
 #[test]
 fn a_review_workspace_gets_its_own_cache_and_a_heavy_run_its_own_width_and_memory() {
     let env = check_env(
-        PROVIDERS,
+        (PROVIDERS, PLANNERS),
         &CAPS,
         &Who {
             heavy: true,
@@ -168,9 +173,7 @@ fn a_review_workspace_gets_its_own_cache_and_a_heavy_run_its_own_width_and_memor
     assert_eq!(
         pairs(&env),
         vec![
-            ("CARGO_BUILD_JOBS", "8"),
-            ("NEXTEST_TEST_THREADS", "8"),
-            ("RUST_TEST_THREADS", "8"),
+            ("COMPILE_JOBS", "8"),
             ("NX_DAEMON", "false"),
             ("NX_PARALLEL", "1"),
             ("NG_BUILD_MAX_WORKERS", "1"),
@@ -186,7 +189,7 @@ fn a_review_workspace_gets_its_own_cache_and_a_heavy_run_its_own_width_and_memor
 #[test]
 fn an_exported_cache_stays_and_zero_threads_adds_only_memory() {
     let kept = check_env(
-        PROVIDERS,
+        (PROVIDERS, PLANNERS),
         &CAPS,
         &WHO,
         Path::new("/m"),
@@ -198,14 +201,14 @@ fn an_exported_cache_stays_and_zero_threads_adds_only_memory() {
         ..CAPS
     };
     let heavy = check_env(
-        PROVIDERS,
+        (PROVIDERS, PLANNERS),
         &zero,
         &Who { heavy: true, ..WHO },
         Path::new("/m"),
         &vars(&[]),
     );
     let own = check_env(
-        PROVIDERS,
+        (PROVIDERS, PLANNERS),
         &CAPS,
         &Who { heavy: true, ..WHO },
         Path::new("/m"),
@@ -224,33 +227,18 @@ fn an_exported_cache_stays_and_zero_threads_adds_only_memory() {
     assert!(!pairs(&own).iter().any(|(kind, _)| *kind == "NODE_OPTIONS"));
 }
 
-#[test]
-fn an_exported_cargo_variable_stays() {
-    let env = check_env(
-        PROVIDERS,
-        &CAPS,
-        &WHO,
-        Path::new("/m"),
-        &vars(&[("CARGO_BUILD_JOBS", "3")]),
-    );
-    let names: Vec<&str> = pairs(&env).iter().map(|(name, _)| *name).collect();
-
-    assert!(!names.contains(&"CARGO_BUILD_JOBS"));
-    assert!(names.contains(&"RUST_TEST_THREADS"));
-}
-
 #[rstest]
 #[case::one_heavy_slot_sets_nothing(28, 1, None)]
 #[case::two_slots_split_them(28, 2, Some(14))]
 #[case::no_cap(28, 0, None)]
 #[case::more_slots_than_cores(2, 8, Some(1))]
 #[case::one_core(1, 2, None)]
-fn cargo_jobs_is_the_share_of_one_heavy_slot(
+fn a_compiler_gets_the_share_of_one_heavy_slot(
     #[case] cores: u64,
     #[case] slots: u64,
     #[case] want: Option<u64>,
 ) {
-    assert_eq!(cargo_jobs(cores, slots), want);
+    assert_eq!(job_share(cores, slots), want);
 }
 
 #[test]

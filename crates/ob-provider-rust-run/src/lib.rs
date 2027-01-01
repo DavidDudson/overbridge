@@ -10,12 +10,12 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use ob_check::changed::summary::Summary;
 use ob_check::changed::{
-    ChangedPlan, Deps, Planner, Step, StepKind, configured_step, run_planned, say, words_of,
+    ChangedPlan, Deps, Lookup, Planner, Step, StepKind, configured_step, run_planned, say, words_of,
 };
 use ob_check::counts::Format;
 use ob_check::targets::{name, positionals, values};
 use ob_checkq::scope::{Rule, find_refusal};
-use ob_shellview::{Vocabulary, split_command};
+use ob_shellview::{Vocabulary, invocations, split_command};
 use serde_json::Value;
 
 use cargo::Reach;
@@ -32,6 +32,14 @@ pub const PLANNER: Planner = Planner {
     counts,
     heavy,
     graph_build: None,
+    run_env,
+    compiles_with,
+    brings_jobs,
+    scope_env: &[],
+    plans_step: |_| false,
+    profile: None,
+    spec_targets,
+    build_dir_env: Some("CARGO_TARGET_DIR"),
 };
 
 /// `cargo` flags whose value is the next word.
@@ -64,6 +72,51 @@ const LIGHT_CARGO: &[&str] = &[
 ];
 /// `cargo` flags before the subcommand whose value is the next word.
 const LIGHT_VALUE_FLAGS: &[&str] = &["--color", "--config", "-C", "-Z"];
+
+/// The job and test-thread caps of a run, except those the caller exports.
+fn run_env(jobs: Option<u64>, vars: Lookup<'_>) -> Vec<(String, String)> {
+    let keys = [
+        "CARGO_BUILD_JOBS",
+        "NEXTEST_TEST_THREADS",
+        "RUST_TEST_THREADS",
+    ];
+
+    jobs.map_or_else(Vec::new, |count| {
+        keys.iter()
+            .filter(|key| vars(key).is_none_or(|value| value.is_empty()))
+            .map(|key| ((*key).to_owned(), count.to_string()))
+            .collect()
+    })
+}
+
+/// Whether the command runs cargo, itself or through a `just` recipe.
+fn compiles_with(argv: &[String], vocabulary: Vocabulary) -> bool {
+    invocations(argv, 0, vocabulary)
+        .iter()
+        .any(|inv| !inv.is_package_script && matches!(inv.program.as_str(), "cargo" | "just"))
+}
+
+fn brings_jobs(argv: &[String], vars: Lookup<'_>) -> bool {
+    vars("CARGO_MAKEFLAGS").is_some_and(|flags| flags.contains("--jobserver"))
+        || vars("CARGO_BUILD_JOBS").is_some_and(|value| !value.is_empty())
+        || argv
+            .iter()
+            .any(|arg| arg.starts_with("-j") || arg.starts_with("--jobs"))
+}
+
+/// The values of the `--test` flags of `command`.
+fn spec_targets(command: &[String]) -> Vec<String> {
+    let split = command
+        .iter()
+        .zip(command.iter().skip(1))
+        .filter(|(flag, _)| *flag == "--test")
+        .map(|(_, value)| value.as_str());
+    let joined = command
+        .iter()
+        .filter_map(|word| word.strip_prefix("--test="));
+
+    split.chain(joined).map(str::to_owned).collect()
+}
 
 fn targets(program: &str, args: &[String]) -> Option<(String, Vec<String>)> {
     (program == "cargo").then(|| {

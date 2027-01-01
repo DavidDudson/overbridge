@@ -1,7 +1,6 @@
 //! Which commands count as heavy: they wait in the check queue.
 
 use ob_provider::Registry;
-use ob_shellview::Vocabulary;
 use ob_shellview::invocations;
 
 use crate::changed::Planner;
@@ -91,13 +90,6 @@ fn is_format_recipe(name: &str) -> bool {
 /// Whether a program was only asked for its version or help.
 fn is_light(args: &[String]) -> bool {
     args.iter().any(|lhs| lhs == "--version" || lhs == "--help")
-}
-
-/// Whether the command runs cargo, itself or through a `just` recipe.
-pub(crate) fn uses_cargo(argv: &[String], vocabulary: Vocabulary) -> bool {
-    invocations(argv, 0, vocabulary)
-        .iter()
-        .any(|inv| !inv.is_package_script && matches!(inv.program.as_str(), "cargo" | "just"))
 }
 
 /// Whether the command compiles or runs a whole toolchain.
