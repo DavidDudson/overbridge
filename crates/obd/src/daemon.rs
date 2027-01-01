@@ -18,6 +18,7 @@ use hyper_util::rt::TokioIo;
 use tokio::net::UnixListener;
 use tokio::task::JoinSet;
 
+use crate::close_down::close_down;
 use crate::daemon_beats::{
     Beat, Beats, PassState, delayed, owned_passes, stop_upstream, sweep_exit, upstream_status,
 };
@@ -30,6 +31,7 @@ use crate::pane_run::PaneHandle;
 use crate::schedule_run::ScheduleHandle;
 use crate::upstream::{Body, ProxyError, Upstream, forward, full};
 use crate::version::{self, BuildId};
+use crate::window;
 
 /// How often the daemon checks that its code and its files are still its own.
 pub const SWEEP_TICK: Duration = Duration::from_secs(5);
@@ -126,6 +128,7 @@ pub struct Daemon {
     idle_check: Duration,
     idle_exit: Duration,
     ticker: Option<Arc<crate::ticker::Ticker>>,
+    root: PathBuf,
     watch: Option<Arc<crate::watch_run::WatchTimer>>,
     /// The live stats export, when this daemon owns it and `perf.live-export` leaves it on.
     export: Option<Arc<crate::export_run::Live>>,
@@ -188,6 +191,7 @@ impl Daemon {
             sock,
             pid_file,
             bound_inode,
+            root: cfg.root.clone(),
             idle_check: IDLE_CHECK,
             idle_exit: IDLE_EXIT,
             watch: cfg.watch.clone().map(|shim| {
@@ -339,10 +343,8 @@ impl Daemon {
         false
     }
 
-    /// Serve until `stop` resolves, a client of a newer build replaces this daemon, or it sits
-    /// idle; then give the files back only while they are still ours.
-    pub async fn run(self, stop: impl Future<Output = ()>) {
-        let mut beats = Beats {
+    fn beats(&self) -> Beats {
+        Beats {
             idle: tokio::time::interval(self.idle_check),
             keepalive: tokio::time::interval(UPSTREAM_KEEPALIVE),
             sweep: tokio::time::interval(SWEEP_TICK),
@@ -352,7 +354,13 @@ impl Daemon {
                 .map(|_| delayed(ob_machine::pass::PASS_TICK)),
             watch: self.watch.as_ref().map(|_| delayed(WATCH_POLL)),
             export: self.export.as_ref().map(|_| delayed(crate::export::TICK)),
-        };
+        }
+    }
+
+    /// Serve until `stop` resolves, the last GUI window closes, a client of a newer build replaces this daemon, or it sits
+    /// idle; then give the files back only while they are still ours.
+    pub async fn run(self, stop: impl Future<Output = ()>) {
+        let mut beats = self.beats();
         let passes = PassState {
             busy: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             last: Arc::new(std::sync::Mutex::new(std::collections::HashMap::new())),
@@ -360,7 +368,9 @@ impl Daemon {
         };
         let mut conns: JoinSet<()> = JoinSet::new();
         let mut tracker = HoldTracker::default();
-        tokio::pin!(stop);
+        let told = (Arc::clone(&self.core), self.root.clone());
+        let mut stop = std::pin::pin!(told_to_leave(stop, told));
+        let resume = tokio::spawn(resume_parked(Arc::clone(&self.core)));
         // the pid file sits in the meta folder
         let own_stats =
             crate::self_run::Recording::start(self.pid_file.parent(), self.core.events());
@@ -368,7 +378,6 @@ impl Daemon {
         loop {
             tokio::select! {
                 () = &mut stop => break,
-                () = self.core.drained() => break,
                 // a finished connection is collected here, or the set never empties and the daemon
                 // never goes idle
                 Some(_done) = conns.join_next(), if !conns.is_empty() => {}
@@ -380,6 +389,7 @@ impl Daemon {
                 accepted = self.listener.accept() => accept(accepted, &self.core, &mut conns),
             }
         }
+        resume.abort();
         self.shut_down(conns, own_stats).await;
     }
 
@@ -500,6 +510,11 @@ async fn answered(core: &Arc<Core>, req: Request<Incoming>, now: Instant) -> Res
             .body(
                 core.events()
                     .subscribe(HEARTBEAT, last_event_id(req.headers()))
+                    .with_lease(
+                        req.headers()
+                            .contains_key(window::HEADER)
+                            .then(|| core.windows().open()),
+                    )
                     .map_err(|never| match never {})
                     .boxed_unsync(),
             )
@@ -602,6 +617,57 @@ async fn prlist(core: &Arc<Core>, req: &Request<Incoming>) -> Response<Body> {
 fn sessions_busy(core: &Core) -> bool {
     core.sessions()
         .is_some_and(crate::session_run::SessionHandle::busy)
+}
+
+/// Resolves when `stop` does, a client of a newer build drains the daemon, or the last window has closed and
+/// everything else of `root` is stopped.
+async fn told_to_leave(stop: impl Future<Output = ()>, (core, root): (Arc<Core>, PathBuf)) {
+    tokio::select! {
+        () = stop => {}
+        () = core.drained() => {}
+        () = closed(&core, &root) => {}
+    }
+}
+
+/// Resolves once the last window has closed and everything is stopped.
+async fn closed(core: &Arc<Core>, root: &Path) {
+    loop {
+        core.windows().all_closed(window::GRACE).await;
+        if close_down(core, root).await {
+            return;
+        }
+        // a window came back while the agents stopped: bring them back to it
+        tokio::spawn(resume_parked(Arc::clone(core)));
+    }
+}
+
+/// Resume parked `id` under its workspace's driver claim, as an ensure does: one the message stream took stays
+/// parked, as does one that does not come back.
+async fn resume_one(core: &Core, sessions: &crate::session_run::SessionHandle, id: &str) {
+    let prefix = ob_pty::agent_id("");
+    let ws = id.strip_prefix(prefix.as_str()).unwrap_or(id);
+    let _driver = match core.chat() {
+        Some(host) => Some(host.drivers.claim(ws).await),
+        None => None,
+    };
+    if core.chat().is_none_or(|host| !host.chat.running(ws)) {
+        let _stays_parked = sessions.resume(id).await;
+    }
+}
+
+/// Bring back, for the first window, the agents the last one's close parked.
+async fn resume_parked(core: Arc<Core>) {
+    core.windows().opened().await;
+    // the host is installed just after the socket serves
+    while core.sessions().is_none() {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    if let Some(sessions) = core.sessions() {
+        sessions.restored().await;
+        for id in sessions.parked() {
+            resume_one(&core, sessions, &id).await;
+        }
+    }
 }
 
 /// A message-stream agent is obd's own child, so it ends with obd.

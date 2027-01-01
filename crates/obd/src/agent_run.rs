@@ -178,6 +178,10 @@ pub(crate) async fn answer(
     if !valid_id(&id) {
         return failure(400, "bad session id");
     }
+    // a parked agent comes back on its conversation before anything can start a new one
+    if let Err(why) = sessions.resume(&id).await {
+        return failure(503, why);
+    }
     // a supervised session that is between two starts is not replaced
     if sessions.running(&id) || sessions.watched(&id) {
         return Reply::json(200, &json!({ "id": id, "started": false }));

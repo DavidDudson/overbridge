@@ -14,7 +14,7 @@ pub(crate) struct Options {
 }
 
 /// Set to anything but empty or `0`.
-fn is_on(value: Option<String>) -> bool {
+pub(crate) fn is_on(value: Option<String>) -> bool {
     value.is_some_and(|text| !text.is_empty() && text != "0")
 }
 

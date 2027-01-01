@@ -48,6 +48,7 @@ use crate::upstream::Upstream;
 use crate::version::{BuildId, PROTOCOL, should_replace};
 use crate::view_run::{ViewHandle, view_of};
 use crate::watch_route::{EXPIRE as WATCH_EXPIRE, WAKE as WATCH_WAKE, WakeHandle};
+use crate::window::Windows;
 use crate::worklist_run::{ROUTE as WORKLIST, WorklistHandle};
 use crate::worklist_store::{RESULT_ROUTE as WORKLIST_RESULT, WorklistStore, WorklistStores};
 
@@ -62,6 +63,7 @@ pub struct Core {
     id: BuildId,
     pid: u32,
     events: Events,
+    windows: Windows,
     /// None means obd answers alone (the sidecar).
     upstream: Option<Upstream>,
     /// The TS server answers when obd has no service.
@@ -115,6 +117,12 @@ impl Core {
         self.pid
     }
 
+    /// The connected GUI windows.
+    #[must_use]
+    pub const fn windows(&self) -> &Windows {
+        &self.windows
+    }
+
     /// The event stream every request publishes to.
     #[must_use]
     pub const fn events(&self) -> &Events {
@@ -136,6 +144,7 @@ impl Core {
             id,
             pid,
             events: Events::from_clock(),
+            windows: Windows::default(),
             upstream,
             prlist: OnceLock::new(),
             silence: OnceLock::new(),

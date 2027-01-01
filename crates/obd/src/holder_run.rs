@@ -10,6 +10,7 @@ use std::process::{Command, Stdio};
 use std::sync::mpsc::channel;
 use std::thread;
 
+use ob_proto::identity::BuildId;
 use ob_pty::Size;
 use ob_pty::holder::{Launch, Stop};
 use rustix::process::{Pid, Signal, kill_process_group};
@@ -71,14 +72,31 @@ fn body_path(dir: &Path, id: &str) -> PathBuf {
     dir.join(format!("{id}.body"))
 }
 
+/// The build holder `stem` recorded at its start.
+#[must_use]
+pub fn build_of(dir: &Path, stem: &str) -> Option<BuildId> {
+    let text = std::fs::read(ob_pty::holder::version_path(dir, stem)).ok()?;
+    let record: serde_json::Value = serde_json::from_slice(&text).ok()?;
+
+    Some(BuildId {
+        version: record.get("version")?.as_str()?.to_owned(),
+        build_time: record.get("buildTime").and_then(serde_json::Value::as_f64),
+    })
+}
+
 /// Remember how `body`'s session is supervised, for an obd that finds its holder again.
-pub fn write_body(dir: &Path, body: &SpawnBody) {
+pub fn write_body(dir: &Path, body: &SpawnBody) -> bool {
     let Ok(text) = serde_json::to_vec(body) else {
-        return;
+        return false;
     };
+    // the parked folder does not exist until something is parked
+    drop(std::fs::create_dir_all(dir));
     if let Err(err) = ob_fs::write_atomic(&body_path(dir, &body.id), &text) {
         tracing::warn!(session = %body.id, error = %err, "could not record how the session is supervised; a restart will not supervise it");
+        return false;
     }
+
+    true
 }
 
 /// How session `id` is supervised, when it was recorded.

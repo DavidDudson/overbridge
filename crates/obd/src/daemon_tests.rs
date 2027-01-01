@@ -117,6 +117,35 @@ async fn a_running_session_keeps_an_idle_daemon_up_until_it_ends() {
 }
 
 #[tokio::test]
+async fn closing_the_last_window_ends_the_daemon_and_its_sessions() {
+    let dir = short_tmp();
+    let item = cfg(dir.path(), 100, "v1", None);
+    let entry = start(&item, true).unwrap();
+    let handle = crate::session_run::SessionHandle::native();
+    entry.core().set_sessions(handle.clone());
+    let body = serde_json::json!({ "id": "w", "argv": ["cat"], "cwd": dir.path() }).to_string();
+    let spawned =
+        crate::session_run::answer(&handle, &crate::session_route::Call::Spawn, body.as_bytes());
+    assert_eq!(spawned.status, 200);
+    let task = tokio::spawn(entry.run(std::future::pending()));
+
+    let mut window = UnixStream::connect(item.sock()).await.unwrap();
+    let req = format!(
+        "GET /events HTTP/1.1\r\nhost: x\r\n{}: 1\r\n\r\n",
+        window::HEADER
+    );
+    window.write_all(req.as_bytes()).await.unwrap();
+    let mut head = [0_u8; 16];
+    window.read_exact(&mut head).await.unwrap();
+    // killed or closed, the socket drops the same way
+    drop(window);
+
+    let ended = tokio::time::timeout(Duration::from_secs(30), task).await;
+    assert!(ended.is_ok(), "the daemon follows its window");
+    assert!(!handle.running("w"));
+}
+
+#[tokio::test]
 async fn serves_status_on_a_0600_socket() {
     let dir = short_tmp();
     let item = cfg(dir.path(), 100, "v1", None);

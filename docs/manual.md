@@ -1319,7 +1319,7 @@ Flags: `--ws`, `--hours`, `--group ws|workflow|job|check`, `--workflow`, `--job`
 
 #### PTY host
 
-`obd` hosts terminal sessions that survive the GUI closing. `pty: {scrollback-kib: 1024}` (max 8192) sets replay length.
+`obd` hosts the terminal sessions. Closing the last GUI window ends the daemon, every session and the running commands in them; the next window resumes the agents with `--continue`. A new build relaunches each running agent once its turn is over. `pty: {scrollback-kib: 1024}` (max 8192) sets replay length.
 
 ### Artifacts
 

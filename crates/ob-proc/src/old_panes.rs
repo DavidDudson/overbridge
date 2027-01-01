@@ -41,6 +41,17 @@ fn ob_args(command: &str) -> Option<impl Iterator<Item = &str>> {
     ours.then_some(words)
 }
 
+/// Whether `command` runs overbridge, its daemon or a holder.
+#[must_use]
+pub fn is_ob(command: &str) -> bool {
+    command.split_whitespace().next().is_some_and(|program| {
+        matches!(
+            basename(program.trim_matches(['\'', '"'])),
+            "ob" | "overbridge" | "obd" | ".ob-wrapped" | ".overbridge-wrapped" | ".obd-wrapped"
+        )
+    })
+}
+
 /// The commands the old build ran as panes. A terminal pane ran `ob shell`, which holds the user's own programs.
 fn is_view(command: &str) -> bool {
     let words: Vec<&str> = ob_args(command).into_iter().flatten().collect();

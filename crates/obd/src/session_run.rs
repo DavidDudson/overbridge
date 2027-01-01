@@ -12,6 +12,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -21,18 +22,20 @@ use ob_fs::SystemPace;
 use ob_inbox::Notice;
 use ob_inbox::store::push;
 use ob_launch::Supervised;
+use ob_proc::model::ProcInfo;
 use ob_proto::gui::Restore;
+use ob_proto::identity::{BuildId, should_replace};
 use ob_proto::state::Workspace;
 use ob_pty::holder::Listed;
 use ob_pty::policy::{AfterExit, ExitFacts, after_agent_exit, launch_args, restart_after};
 use ob_pty::supervise::{
-    Launcher, RelaunchRequest, clear_launcher, now_ms, relaunch_extra, take_relaunch_request,
-    write_launcher,
+    Launcher, RelaunchRequest, SessionMode, clear_launcher, now_ms, relaunch_extra,
+    take_relaunch_request, write_launcher,
 };
 use ob_pty::{Event, ExitInfo, Host, NativePty, Session, Signal, Spawned, error};
 use ob_ws::LaunchRole;
 use serde_json::{Value, json};
-use tokio::sync::{mpsc, watch};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore, mpsc, watch};
 
 use crate::handler::Reply;
 use crate::session_route::{
@@ -69,8 +72,14 @@ pub struct SessionHandle {
     holders: Option<PathBuf>,
     /// Reads the workspace's launch settings again before a relaunch.
     rebuild: Option<Rebuild>,
+    /// This daemon's build; a holder older than it is relaunched.
+    build: Option<BuildId>,
     /// Some while the holders of a previous obd are being taken over.
     restore: Arc<watch::Sender<Option<Restore>>>,
+    /// Counts the parks. A supervisor started before the last one leaves its session alone.
+    parks: Arc<AtomicU64>,
+    /// One park or resume at a time.
+    turn: Arc<Semaphore>,
 }
 
 /// The parts of a supervised start that the launch settings decide, for one workspace.
@@ -93,7 +102,10 @@ impl SessionHandle {
             owed: Arc::default(),
             holders: None,
             rebuild: None,
+            build: None,
             restore: Arc::default(),
+            parks: Arc::default(),
+            turn: Arc::new(Semaphore::new(1)),
         }
     }
 
@@ -140,6 +152,14 @@ impl SessionHandle {
     #[must_use]
     pub fn with_rebuild(mut self, rebuild: Rebuild) -> Self {
         self.rebuild = Some(rebuild);
+
+        self
+    }
+
+    /// Relaunch the terminals a holder of an older build than `build` keeps.
+    #[must_use]
+    pub fn with_build(mut self, build: BuildId) -> Self {
+        self.build = Some(build);
 
         self
     }
@@ -196,15 +216,25 @@ impl SessionHandle {
         };
         let mut taken = 0_usize;
         for (index, holder) in held.iter().enumerate() {
-            if ob_pty::holder::adopt(dir, holder)
-                .is_some_and(|spawned| self.take_over(dir, holder.id(), spawned))
-            {
+            if self.restore_one(dir, holder) {
                 taken = taken.saturating_add(1);
             }
             let next = index.saturating_add(1);
             self.restore
                 .send_replace((next < held.len()).then(|| progress(held, next)));
             step();
+        }
+
+        taken
+    }
+
+    fn restore_one(&self, dir: &Path, holder: &Listed) -> bool {
+        // read before the adopt: a holder that has left takes its record with it
+        let stale = self.stale(dir, holder);
+        let taken = ob_pty::holder::adopt(dir, holder)
+            .is_some_and(|spawned| self.take_over(dir, holder.id(), spawned));
+        if taken && stale {
+            self.replace(dir, holder.id());
         }
 
         taken
@@ -233,10 +263,216 @@ impl SessionHandle {
         };
         if let Some(sup) = body.supervise.clone() {
             self.supervising(id, &sup);
-            tokio::spawn(supervise(self.clone(), body, sup));
+            tokio::spawn(supervise(self.clone(), body, sup, self.parks()));
         }
 
         true
+    }
+
+    /// Whether `holder` runs an older build; one that recorded none predates the record.
+    fn stale(&self, dir: &Path, holder: &Listed) -> bool {
+        self.build.as_ref().is_some_and(|own| {
+            crate::holder_run::build_of(dir, holder.stem())
+                .is_none_or(|held| should_replace(own, &held))
+        })
+    }
+
+    /// Put a taken-over session of an older build on this one: an agent once its turn is over, an unsupervised
+    /// terminal at once unless it runs something.
+    fn replace(&self, dir: &Path, id: &str) {
+        let Some(sup) = crate::holder_run::read_body(dir, id).and_then(|body| body.supervise)
+        else {
+            return self.end_idle(id);
+        };
+        if ob_pty::supervise::relaunch_request_path(&sup.meta, &sup.ws).exists() {
+            return;
+        }
+        let request = RelaunchRequest {
+            session: SessionMode::Continue,
+            prompt: String::new(),
+            requested_at_ms: now_ms(),
+            when_idle: true,
+        };
+        if let Err(err) = ob_pty::supervise::write_relaunch_request(&sup.meta, &sup.ws, &request) {
+            tracing::warn!(session = %id, error = %err, "the agent stays on its old build");
+        }
+    }
+
+    /// Kill terminal `id` when it is a shell at its prompt, and drop it, so the next open starts a new one. Anything
+    /// else may hold work, as an editor does. Blocks: it runs before the take-over ends, so no window attaches to it.
+    fn end_idle(&self, id: &str) {
+        let Ok(session) = self.host.get(id) else {
+            return;
+        };
+        let (Some(pid), Ok(runtime)) = (session.pid(), tokio::runtime::Handle::try_current())
+        else {
+            return;
+        };
+        // its own thread, which may block on the runtime wherever this is called from
+        let idle = std::thread::scope(|scope| {
+            scope
+                .spawn(|| runtime.block_on(ob_proc::read::Procs::system().list_default()))
+                .join()
+        })
+        .is_ok_and(|procs| procs.is_some_and(|procs| idle_shell(&procs, pid)));
+        let events = session.attach().events;
+        if !idle || session.signal(Signal::Kill).is_err() {
+            return;
+        }
+        while events
+            .recv_timeout(PARK_WAIT)
+            .is_ok_and(|event| !matches!(event, Event::Exit(_)))
+        {}
+        self.clear(id);
+    }
+
+    /// The process of every running session.
+    pub(crate) fn pids(&self) -> Vec<u32> {
+        self.host
+            .list()
+            .into_iter()
+            .filter(|session| session.exit.is_none())
+            .filter_map(|session| session.pid)
+            .collect()
+    }
+
+    /// Stop every session, keeping how each supervised one started so [`SessionHandle::resume`] brings it
+    /// back. No turn is settled: what an agent still owes is resumed with it. Nothing is resumed while the
+    /// returned permit is held, and nothing starts until [`SessionHandle::reopen`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Unsaved`], with every session left running, when a record could not be kept.
+    pub async fn park_all(&self) -> Result<Option<OwnedSemaphorePermit>, Unsaved> {
+        let turn = Arc::clone(&self.turn).acquire_owned().await.ok();
+        let ids: Vec<String> = self
+            .supervised
+            .lock()
+            .map_or_default(|held| held.iter().cloned().collect());
+        self.host.refuse_starts(true);
+        if !self.keep_parked(&ids) {
+            self.reopen();
+            return Err(Unsaved);
+        }
+        self.parks.fetch_add(1, Ordering::SeqCst);
+        for id in &ids {
+            self.forget(id);
+        }
+        for signal in [Signal::Term, Signal::Kill] {
+            self.host.stop_all(signal);
+            if tokio::time::timeout(PARK_WAIT, self.quiet()).await.is_ok() {
+                break;
+            }
+        }
+
+        Ok(turn)
+    }
+
+    /// Record how each of `ids` starts, for a resume; one asked to stop stays down. `false`, keeping none, when one
+    /// record cannot be written.
+    fn keep_parked(&self, ids: &[String]) -> bool {
+        let Some(dir) = &self.holders else {
+            return true;
+        };
+        let saved = ids
+            .iter()
+            .filter(|id| !self.asked_to_stop(id))
+            .filter_map(|id| crate::holder_run::read_body(dir, id))
+            .all(|body| crate::holder_run::write_body(&parked_dir(dir), &body));
+        if !saved {
+            for id in ids {
+                crate::holder_run::remove_body(&parked_dir(dir), id);
+            }
+        }
+
+        saved
+    }
+
+    /// Allow starts again, after a park that did not end in a close.
+    pub fn reopen(&self) {
+        self.host.refuse_starts(false);
+    }
+
+    fn parks(&self) -> u64 {
+        self.parks.load(Ordering::SeqCst)
+    }
+
+    /// Drop what is kept to supervise session `id`.
+    fn forget(&self, id: &str) {
+        self.forget_stop(id);
+        if let Ok(mut text) = self.supervised.lock() {
+            text.remove(id);
+        }
+        if let Some(dir) = &self.holders {
+            crate::holder_run::remove_body(dir, id);
+        }
+    }
+
+    /// Leave every parked agent to the next daemon.
+    pub fn leave_parked(&self) {
+        self.turn.close();
+    }
+
+    /// Returns once no session runs.
+    async fn quiet(&self) {
+        while self.host.busy() {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    }
+
+    /// The sessions [`SessionHandle::park_all`] stopped that have not come back.
+    #[must_use]
+    pub fn parked(&self) -> Vec<String> {
+        let Some(entries) = self
+            .holders
+            .as_deref()
+            .and_then(|dir| std::fs::read_dir(parked_dir(dir)).ok())
+        else {
+            return Vec::new();
+        };
+
+        entries
+            .flatten()
+            .filter_map(|entry| {
+                let name = entry.file_name().into_string().ok()?;
+                name.strip_suffix(".body").map(str::to_owned)
+            })
+            .collect()
+    }
+
+    /// Start agent `id` again on its conversation, if it is parked. Its record goes once it runs, or can never.
+    ///
+    /// # Errors
+    ///
+    /// Returns why nothing may start `id` here: the parked agents are left to the next daemon, or this one did not
+    /// come back and is still parked.
+    pub async fn resume(&self, id: &str) -> Result<(), &'static str> {
+        let Some(dir) = self.holders.as_deref().map(parked_dir) else {
+            return Ok(());
+        };
+        let Ok(_turn) = self.turn.acquire().await else {
+            return Err("the server is closing");
+        };
+        let Some(mut body) = crate::holder_run::read_body(&dir, id) else {
+            return Ok(());
+        };
+        let Some(mut sup) = body.supervise.clone() else {
+            return Ok(());
+        };
+        if !self.running(id) && !kept_down(&sup.meta, &sup.ws) && Path::new(&body.cwd).is_dir() {
+            self.clear(id);
+            refresh(self, &mut body, &mut sup).await;
+            sup.extra = vec![ob_pty::policy::CONTINUE_FLAG.to_owned()];
+            body.supervise = Some(sup);
+            let reply = start(self, &body);
+            if reply.status != 200 {
+                tracing::warn!(session = %id, reply = %reply.body, "the agent did not come back");
+                return Err("the parked agent did not come back");
+            }
+        }
+        crate::holder_run::remove_body(&dir, id);
+
+        Ok(())
     }
 
     /// Whether session `id` exists and still runs.
@@ -319,6 +555,44 @@ impl SessionHandle {
     pub fn stop_all(&self) {
         self.host.stop_all(Signal::Term);
     }
+}
+
+/// A park record that could not be written.
+#[derive(Debug, Clone, Copy)]
+pub struct Unsaved;
+
+/// How long a parked session has to exit on each signal.
+const PARK_WAIT: Duration = Duration::from_secs(5);
+
+fn parked_dir(holders: &Path) -> PathBuf {
+    holders.join("parked")
+}
+
+const SHELLS: [&str; 7] = ["sh", "bash", "zsh", "fish", "dash", "ksh", "nu"];
+
+/// Whether `pid` is a shell that runs no script and no child.
+fn idle_shell(procs: &[ProcInfo], pid: u32) -> bool {
+    let shell = procs
+        .iter()
+        .find(|proc| proc.pid == pid)
+        .is_some_and(|proc| {
+            let mut args = proc.command.split_whitespace();
+            let name = args
+                .next()
+                .and_then(|path| Path::new(path).file_name()?.to_str())
+                .map(|name| name.trim_start_matches('-'));
+
+            name.is_some_and(|name| SHELLS.contains(&name)) && args.all(|arg| arg.starts_with('-'))
+        });
+
+    // a busy one runs a loop of builtins; `ps` gives no state
+    let resting = procs
+        .iter()
+        .filter(|proc| proc.pid == pid)
+        .filter_map(|proc| proc.proc_state.as_ref())
+        .all(|(state, _)| state.starts_with('S'));
+
+    shell && resting && !procs.iter().any(|proc| proc.ppid == pid)
 }
 
 /// The progress with the first `done` of `held` taken over. Only agent sessions count.
@@ -504,12 +778,14 @@ async fn respawn(
     handle: &SessionHandle,
     body: &SpawnBody,
     sup: &Supervise,
+    born: u64,
     mut restart: Restart,
 ) -> Option<Restarted> {
     let id = &body.id;
     loop {
         tokio::time::sleep(restart.delay).await;
         if !handle.supervised.lock().is_ok_and(|text| text.contains(id))
+            || handle.parks() != born
             || handle.asked_to_stop(id)
             || kept_down(&sup.meta, &sup.ws)
         {
@@ -734,7 +1010,7 @@ fn taken(
     (stopped, request)
 }
 
-async fn supervise(handle: SessionHandle, mut body: SpawnBody, mut sup: Supervise) {
+async fn supervise(handle: SessionHandle, mut body: SpawnBody, mut sup: Supervise, born: u64) {
     let id = body.id.clone();
     let mut streak = 0_u32;
     let mut started = Instant::now();
@@ -748,6 +1024,10 @@ async fn supervise(handle: SessionHandle, mut body: SpawnBody, mut sup: Supervis
         record_launcher(&sup, &id, child);
         let ended_to_relaunch = wait_for_exit(&session, &sup).await;
         clear_launcher(&sup.meta, &sup.ws, child);
+        // a park is no exit: nothing of it is handled
+        if handle.parks() != born {
+            return;
+        }
         if kept_down(&sup.meta, &sup.ws) {
             break;
         }
@@ -784,22 +1064,19 @@ async fn supervise(handle: SessionHandle, mut body: SpawnBody, mut sup: Supervis
             refresh(&handle, &mut body, &mut sup).await;
         }
 
-        let Some(again) = respawn(&handle, &body, &sup, restart).await else {
-            return finish(&handle, &id);
+        let Some(again) = respawn(&handle, &body, &sup, born, restart).await else {
+            return finish(&handle, &id, born);
         };
         streak = again.streak;
         started = again.started;
     }
-    finish(&handle, &id);
+    finish(&handle, &id, born);
 }
 
-fn finish(handle: &SessionHandle, id: &str) {
-    handle.forget_stop(id);
-    if let Ok(mut text) = handle.supervised.lock() {
-        text.remove(id);
-    }
-    if let Some(dir) = &handle.holders {
-        crate::holder_run::remove_body(dir, id);
+/// A park since `born` has forgotten the session, and what has its id now is a newer supervisor's.
+fn finish(handle: &SessionHandle, id: &str, born: u64) {
+    if handle.parks() == born {
+        handle.forget(id);
     }
 }
 
@@ -912,10 +1189,13 @@ fn with_session(
 }
 
 fn spawn(handle: &SessionHandle, bytes: &[u8]) -> Reply {
-    let body: SpawnBody = match json_body(bytes) {
-        Ok(right) => right,
-        Err(reply) => return reply,
-    };
+    match json_body(bytes) {
+        Ok(body) => start(handle, &body),
+        Err(reply) => reply,
+    }
+}
+
+fn start(handle: &SessionHandle, body: &SpawnBody) -> Reply {
     if !crate::session_route::valid_id(&body.id) {
         return error(400, "bad session id");
     }
@@ -939,10 +1219,11 @@ fn spawn(handle: &SessionHandle, bytes: &[u8]) -> Reply {
             ));
         }
         if let Some(dir) = &handle.holders {
-            crate::holder_run::write_body(dir, &body);
+            // a failed write is logged, and the agent runs without it
+            let _recorded = crate::holder_run::write_body(dir, body);
         }
         handle.supervising(&body.id, &sup);
-        tokio::spawn(supervise(handle.clone(), body.clone(), sup));
+        tokio::spawn(supervise(handle.clone(), body.clone(), sup, handle.parks()));
     }
 
     Reply::json(200, &json!({ "id": body.id, "pid": session.pid() }))
@@ -1005,7 +1286,6 @@ impl Body for AttachStream {
 
 #[cfg(test)]
 mod tests {
-    use ob_pty::supervise::SessionMode;
     use rstest::rstest;
 
     use super::*;
@@ -1302,6 +1582,99 @@ mod tests {
             (ended, handle.running("w"), handle.watched("w")),
             (true, false, false)
         );
+    }
+
+    #[tokio::test]
+    async fn a_parked_agent_comes_back_on_its_conversation() {
+        let dir = tempfile::tempdir().unwrap();
+        let meta = dir.path().join("meta");
+        let out = dir.path().join("runs");
+        let mut handle = SessionHandle::native();
+        handle.holders = Some(crate::holder_run::holders_dir(&meta));
+        let script = format!("echo \"$@\" >> {}; cat", out.display());
+        let body = spawn_body("w", &script, dir.path(), Some(&meta));
+        assert_eq!(answer(&handle, &Call::Spawn, body.as_bytes()).status, 200);
+        wait_for_lines(&out, 1).await;
+
+        drop(handle.park_all().await);
+        let parked = (handle.running("w"), handle.busy());
+        handle.reopen();
+        for id in handle.parked() {
+            handle.resume(&id).await.unwrap();
+        }
+        wait_for_lines(&out, 2).await;
+        handle.stop_all();
+
+        assert_eq!(parked, (false, false));
+        let runs = std::fs::read_to_string(&out).unwrap();
+        assert_eq!(runs.lines().collect::<Vec<_>>(), ["", "--continue"]);
+    }
+
+    #[tokio::test]
+    async fn a_server_that_is_closing_brings_no_parked_agent_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut handle = SessionHandle::native();
+        handle.holders = Some(crate::holder_run::holders_dir(dir.path()));
+
+        let before = handle.resume("w").await;
+        handle.leave_parked();
+
+        assert_eq!(
+            (before, handle.resume("w").await),
+            (Ok(()), Err("the server is closing"))
+        );
+    }
+
+    #[rstest]
+    #[case::older(Some(r#"{"version":"1.0.0","buildTime":1.0}"#), true)]
+    #[case::same(Some(r#"{"version":"1.0.0","buildTime":2.0}"#), false)]
+    #[case::unrecorded(None, true)]
+    fn only_a_holder_of_an_older_build_is_stale(#[case] record: Option<&str>, #[case] want: bool) {
+        let meta = tempfile::tempdir().unwrap();
+        let dir = crate::holder_run::holders_dir(meta.path());
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("agent-w.id"), "agent-w").unwrap();
+        if let Some(record) = record {
+            std::fs::write(ob_pty::holder::version_path(&dir, "agent-w"), record).unwrap();
+        }
+        let handle = SessionHandle::native().with_build(BuildId {
+            version: "1.0.0".into(),
+            build_time: Some(2.0),
+        });
+
+        let held = ob_pty::holder::listed(&dir);
+
+        assert_eq!(handle.stale(&dir, &held[0]), want);
+    }
+
+    #[rstest]
+    #[case::prompt("/usr/bin/zsh -i", false, true)]
+    #[case::login("-bash", false, true)]
+    #[case::running_something("/bin/bash", true, false)]
+    #[case::script("bash build.sh", false, false)]
+    #[case::editor("/usr/bin/vim notes.md", false, false)]
+    fn only_a_shell_at_its_prompt_is_idle(
+        #[case] command: &str,
+        #[case] child: bool,
+        #[case] want: bool,
+    ) {
+        let info = |pid, ppid, command: &str| ProcInfo {
+            pid,
+            ppid,
+            comm: String::new(),
+            command: command.to_owned(),
+            cpu_percent: 0.0,
+            cpu_seconds: 0.0,
+            rss_kb: 0,
+            elapsed_seconds: 0.0,
+            env: BTreeMap::new().into_iter().collect(),
+            cwd: None,
+            proc_state: None,
+        };
+        let mut procs = vec![info(7, 1, command)];
+        procs.extend(child.then(|| info(8, 7, "make build")));
+
+        assert_eq!(idle_shell(&procs, 7), want);
     }
 
     async fn stop_and_wait(handle: &SessionHandle) {
@@ -1759,7 +2132,7 @@ mod tests {
             delay: Duration::ZERO,
         };
 
-        assert!(respawn(&handle, &body, &sup, restart).await.is_none());
+        assert!(respawn(&handle, &body, &sup, 0, restart).await.is_none());
     }
 
     #[tokio::test]

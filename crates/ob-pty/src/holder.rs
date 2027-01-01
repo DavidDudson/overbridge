@@ -436,6 +436,12 @@ impl Listed {
     pub fn id(&self) -> &str {
         &self.id
     }
+
+    /// What its files are named after.
+    #[must_use]
+    pub fn stem(&self) -> &str {
+        &self.stem
+    }
 }
 
 /// Connects to none.

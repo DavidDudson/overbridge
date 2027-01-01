@@ -17,6 +17,7 @@ use ob_gui_screensaver::ScreensaverSection;
 use ob_gui_views::{
     Fetch as _, FetchError, GuiViewsSection, PrKind, Request, ViewKey, std_duration,
 };
+use ob_proto::identity::WINDOW_HEADER;
 use ob_section::Section as _;
 
 use crate::daemon::{Daemon, own_build};
@@ -221,7 +222,14 @@ struct Worker {
     events: async_channel::Sender<Event>,
     /// Cut once the window drops the [`Link`].
     cut: Cut,
+    /// What marks the event stream as a window's, whose close closes the server.
+    window_headers: &'static [(&'static str, &'static str)],
 }
+
+const OWNING: &[(&str, &str)] = &[(WINDOW_HEADER, "1")];
+
+/// The longest a window's stream stays away: the server counts a longer gap as a closed window.
+const WINDOW_RETRY: Duration = Duration::from_secs(1);
 
 impl Worker {
     /// False once the window is gone.
@@ -340,9 +348,14 @@ impl Worker {
     /// The wait between attempts grows while the server is away. One `Feed` lives across reconnects, so the server sends only what
     /// was missed. The wait ends when the window drops `stop`'s sender.
     fn watch(&self, stop: &mpsc::Receiver<()>) {
+        let longest = if self.window_headers.is_empty() {
+            Duration::MAX
+        } else {
+            WINDOW_RETRY
+        };
         let mut backoff = Backoff::new(
-            std_duration(self.section.reconnect_delay),
-            std_duration(self.section.reconnect_max),
+            std_duration(self.section.reconnect_delay).min(longest),
+            std_duration(self.section.reconnect_max).min(longest),
         );
         let mut feed = Feed::new();
         loop {
@@ -368,7 +381,7 @@ impl Worker {
         let gone = Cell::new(false);
         let opened = Cell::new(false);
         let link = Stream {
-            headers: &[],
+            headers: self.window_headers,
             idle: STREAM_IDLE,
             cut: Some(&self.cut),
         };
@@ -502,6 +515,12 @@ fn screensaver_of(body: Option<&str>) -> Option<ScreensaverSection> {
 /// None when `settings` names no socket.
 pub(crate) fn start(ws: Option<&str>, settings: &Settings) -> Option<Link> {
     let sock = settings.sock.clone()?;
+    // closing the window closes the server, but not for a run that quits after its first frame
+    let window_headers = if crate::options::is_on(std::env::var("OB_GUI_EXIT").ok()) {
+        &[]
+    } else {
+        OWNING
+    };
     let (commands, wanted) = mpsc::channel();
     let (events, arrived) = async_channel::unbounded();
     let ws = ws.map(str::to_owned);
@@ -533,6 +552,7 @@ pub(crate) fn start(ws: Option<&str>, settings: &Settings) -> Option<Link> {
             section,
             events,
             cut,
+            window_headers,
         });
         let watching = std::sync::Arc::clone(&worker);
         std::thread::spawn(move || watching.watch(&stopped));
@@ -586,6 +606,7 @@ mod tests {
             events,
             reads,
             cut: Cut::default(),
+            window_headers: &[],
         };
 
         assert!(
@@ -833,6 +854,7 @@ mod tests {
             events,
             reads: mpsc::channel().0,
             cut: Cut::default(),
+            window_headers: &[],
         };
         let (retry, stop) = mpsc::channel();
         std::thread::spawn(move || worker.watch(&stop));
@@ -952,6 +974,7 @@ mod tests {
             events,
             reads: mpsc::channel().0,
             cut: Cut::default(),
+            window_headers: &[],
         };
 
         let notes = [
