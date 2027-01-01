@@ -9,7 +9,7 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::os::unix::process::ExitStatusExt as _;
 use std::process::{Child, Command, Stdio};
 
-use common::{Opts, Ran, Res, World, drive_with, world};
+use common::{BOTS, Opts, Ran, Res, World, drive_with, world};
 use fake_obd::FakeObd;
 use ob_life::{RemoveError, RemoveIo, remove_workspace};
 use pretty_assertions::assert_eq;
@@ -221,6 +221,7 @@ fn the_library_entry_words_a_refusal_as_an_error_and_removes_an_orphan() -> Res<
     let var = |_name: &str| None;
     let mut err = Vec::new();
     let mut io = RemoveIo {
+        bots: BOTS,
         err: &mut err,
         var: &var,
         obd: None,
@@ -408,7 +409,8 @@ fn identity(world: &World, repo: &str) -> Res<()> {
 
 /// The digest `GET /view/local/<ws>` would list now.
 fn listed_digest(world: &World, ws: &str) -> Res<String> {
-    let claims = ob_ws::local_claims(&world.root.join(".overbridge"), ws).ok_or("no workspace")?;
+    let claims =
+        ob_ws::read_local_claims(&world.root.join(".overbridge"), ws)?.ok_or("no workspace")?;
     let found = ob_ws::snapshots(&ob_ws::SystemLocalGit, &world.root.join(ws), &claims);
 
     Ok(ob_ws::digest(&found))

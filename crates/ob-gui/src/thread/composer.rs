@@ -85,8 +85,9 @@ type OnAction = Rc<dyn Fn(ComposerAction, &mut Window, &mut App)>;
 pub(crate) struct Composer {
     id: SharedString,
     input: Entity<TextareaState>,
-    agent: Picker,
+    agent: Option<Picker>,
     permission: Picker,
+    attach: bool,
     theme: Theme,
     branch: Option<SharedString>,
     queued: Option<SharedString>,
@@ -109,15 +110,15 @@ impl Composer {
     pub(crate) fn new(
         id: impl Into<SharedString>,
         input: &Entity<TextareaState>,
-        agent: Picker,
         permission: Picker,
         theme: &Theme,
     ) -> Self {
         Self {
             id: id.into(),
             input: input.clone(),
-            agent,
+            agent: None,
             permission,
+            attach: false,
             theme: theme.clone(),
             branch: None,
             queued: None,
@@ -125,6 +126,18 @@ impl Composer {
             show_focus: false,
             on_action: None,
         }
+    }
+
+    /// Which agent answers, where more than one can.
+    pub(crate) fn agent(mut self, picker: Picker) -> Self {
+        self.agent = Some(picker);
+        self
+    }
+
+    /// Offers to attach a file.
+    pub(crate) const fn attachable(mut self) -> Self {
+        self.attach = true;
+        self
     }
 
     pub(crate) fn branch(mut self, branch: impl Into<SharedString>) -> Self {
@@ -229,7 +242,16 @@ impl Composer {
                 .child(Icon::new(Lucide::GitBranch).with_size(px(f32::from(size::ICON))))
                 .child(div().truncate().typeset(text::READOUT).child(branch))
         });
-        let attach = self.click(ComposerAction::Attach);
+        let attach = self.attach.then(|| {
+            let attach = self.click(ComposerAction::Attach);
+            IconButton::new(
+                self.part("attach"),
+                Lucide::Paperclip,
+                "Attach a file",
+                &self.theme,
+            )
+            .on_press(COMPOSER_ATTACH, move |_, window, cx| attach(window, cx))
+        });
         let (action, label, variant, icon, off) = primary(self.running, draft);
         let act = self.click(action);
         div()
@@ -237,16 +259,8 @@ impl Composer {
             .flex_wrap()
             .items_center()
             .gap(px(f32::from(space::S8)))
-            .child(
-                IconButton::new(
-                    self.part("attach"),
-                    Lucide::Paperclip,
-                    "Attach a file",
-                    &self.theme,
-                )
-                .on_press(COMPOSER_ATTACH, move |_, window, cx| attach(window, cx)),
-            )
-            .child(pick(&self.agent, "Agent"))
+            .children(attach)
+            .children(self.agent.as_ref().map(|agent| pick(agent, "Agent")))
             .child(pick(&self.permission, "Permission mode"))
             .children(branch)
             .child(div().flex_1())

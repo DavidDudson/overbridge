@@ -26,6 +26,7 @@ pub(super) fn fold(
         Some(section) => pane.toggle(section),
         None => pane.toggle_all(),
     }
+    shell.read_picked_unread(cx);
     cx.notify();
 }
 

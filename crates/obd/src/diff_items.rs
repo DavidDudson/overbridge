@@ -4,7 +4,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
 
 use ob_config_run::diff_settings::Settings;
-use ob_diff::{DiffLine, FileDiff, FileStatus, Grammar, LineKind, MAX_WHOLE_BYTES};
+use ob_diff::{DiffLine, FileDiff, FileStatus, LineKind, MAX_WHOLE_BYTES};
 use ob_items::{Change, Edit, FileText, Item, Kind, Status};
 use ob_proto::gui::{DiffNotes, FileNote, ItemNote, ItemSpan, ItemStatus, SourceNote};
 use ob_syntax::Language;
@@ -13,7 +13,18 @@ use ob_worktree::Git;
 
 use crate::diff_matters::{blocks_of, item_rule};
 use crate::diff_verdicts::key_hunk;
-use crate::providers::LANGUAGES;
+use crate::providers::{COLOURED, LANGUAGES};
+
+/// Whether the window colours this file, so it needs its text.
+fn is_coloured(path: &str) -> bool {
+    path.rsplit_once('.').is_some_and(|(_, extension)| {
+        COLOURED
+            .iter()
+            .copied()
+            .flatten()
+            .any(|known| known.contains(&extension))
+    })
+}
 
 /// Over this many files of a known language, no lists.
 const MAX_FILES: usize = 100;
@@ -71,7 +82,7 @@ fn listed(files: &[FileDiff]) -> bool {
 fn colourable(file: &FileDiff) -> bool {
     matches!(file.status, FileStatus::Modified | FileStatus::Renamed)
         && !file.hunks.is_empty()
-        && Grammar::for_path(&file.path).is_some()
+        && is_coloured(&file.path)
 }
 
 /// Every id read below, asked of git at once.

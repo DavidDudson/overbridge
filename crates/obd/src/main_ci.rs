@@ -91,7 +91,7 @@ pub(crate) fn refresh(
     let wanted: Vec<String> = repos.iter().map(|(_, slug)| slug.clone()).collect();
     let held = claimed(state);
     let mut reply = String::new();
-    let found = (crate::providers::CI.main_status)(&wanted, &mut |query| {
+    let found = (crate::providers::CI.main_status)(crate::providers::BOTS, &wanted, &mut |query| {
         reply = run(query);
         reply.clone()
     });

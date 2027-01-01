@@ -1,6 +1,7 @@
 //! The ending of a workspace's outcome record: read before the removal deletes what the steps come from, written
 //! after it succeeds.
 
+use ob_prlist::Bots;
 use std::sync::Arc;
 
 use ob_cli::Env;
@@ -92,6 +93,7 @@ fn restartable(ws: &str, record: &Record) -> Restart {
 
 /// What is known of a workspace about to be removed.
 pub(crate) struct Removal<'a> {
+    pub(crate) bots: Bots,
     pub(crate) record: &'a Record,
     pub(crate) top: Option<&'a Record>,
     pub(crate) cause: &'a str,
@@ -112,6 +114,7 @@ pub(crate) fn ending_now(ctx: &Ctx<'_>, ws: &str, cause: &str) -> Option<End> {
         env,
         ws,
         &Removal {
+            bots: ctx.bots,
             record: &record,
             top: top.as_ref(),
             cause,
@@ -123,6 +126,7 @@ pub(crate) fn ending_now(ctx: &Ctx<'_>, ws: &str, cause: &str) -> Option<End> {
 /// How `ws` stands as it is removed.
 pub(crate) fn ending_of(env: &Env, ws: &str, removal: &Removal<'_>) -> End {
     let Removal {
+        bots,
         record,
         top,
         cause,
@@ -145,9 +149,13 @@ pub(crate) fn ending_of(env: &Env, ws: &str, removal: &Removal<'_>) -> End {
         now_ms: now,
         alive: &pid_alive,
     };
-    let view = view_with(&env.meta(), &format!("top/{ws}"), probe, &settings, &|_| {
-        Facts::default()
-    })
+    let view = view_with(
+        &env.meta(),
+        &format!("top/{ws}"),
+        (probe, bots),
+        &settings,
+        &|_| Facts::default(),
+    )
     .ok();
 
     End {

@@ -18,6 +18,12 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 
+/// The bots the binaries link.
+const BOTS: ob_prlist::Bots = ob_prlist::Bots(&[
+    ob_provider_copilot_run::BOT,
+    ob_provider_coderabbit_run::BOT,
+]);
+
 const KEYS: [&str; 18] = [
     "draftHold",
     "onlyWithMain",
@@ -156,7 +162,7 @@ fn failing_check_names() -> Res<()> {
     for case in list(&cases()?["failing"])? {
         let contexts: Vec<CheckContext> = de(&case["input"])?;
         assert_eq!(
-            ser(&failing_checks(&contexts))?,
+            ser(&failing_checks(BOTS, &contexts))?,
             norm(case["failing"].clone())
         );
     }
@@ -355,7 +361,7 @@ fn main_red_replies() -> Res<()> {
     for case in list(&cases()?["mainRed"]["parse"])? {
         let slugs: Vec<String> = de(&case["slugs"])?;
         let out = text(&case["out"]).expect("out");
-        match parse_main_red(out, &slugs) {
+        match parse_main_red(BOTS, out, &slugs) {
             Ok(red) => {
                 assert_eq!(
                     ser::<BTreeMap<_, _>>(&red)?,

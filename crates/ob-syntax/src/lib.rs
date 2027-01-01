@@ -77,6 +77,45 @@ pub struct Language {
     pub items: &'static ItemRules,
 }
 
+/// How a file's text is coloured.
+#[derive(Debug, Clone, Copy)]
+pub struct Highlight {
+    /// Unique among the registered: a built configuration is kept by it, and an injection names it.
+    pub name: &'static str,
+    pub extensions: &'static [&'static str],
+    pub grammar: fn() -> Grammar,
+    /// Read in order: a later pattern of a node wins.
+    pub queries: &'static [&'static str],
+    pub injections: &'static str,
+    /// What the injections parse as.
+    pub injected: Option<&'static Self>,
+}
+
+/// The highlights a binary registers, one list per provider.
+#[derive(Debug, Clone, Copy)]
+pub struct Highlights(&'static [&'static [Highlight]]);
+
+impl Highlights {
+    pub const NONE: Self = Self(&[]);
+
+    #[must_use]
+    pub const fn new(providers: &'static [&'static [Highlight]]) -> Self {
+        Self(providers)
+    }
+
+    /// By the extension; `None` draws plain.
+    #[must_use]
+    pub fn for_path(self, path: &str) -> Option<&'static Highlight> {
+        let (_, extension) = path.rsplit_once('.')?;
+
+        self.0
+            .iter()
+            .copied()
+            .flatten()
+            .find(|highlight| highlight.extensions.contains(&extension))
+    }
+}
+
 /// The languages a binary registers.
 #[derive(Debug, Clone, Copy)]
 pub struct Languages(&'static [Language]);

@@ -67,9 +67,7 @@ pub(crate) fn record(meta: &Path, kind: PrListKind, old: &[Value], new: &[Value]
         .parent()
         .and_then(|root| repo_slugs(root).ok())
         .unwrap_or_default();
-    let state: Option<State> = std::fs::read_to_string(meta.join("state.json"))
-        .ok()
-        .and_then(|text| serde_json::from_str(&text).ok());
+    let state = crate::state_read::typed(meta);
     let next = log.with(
         found,
         crate::watch_run::epoch_ms(),

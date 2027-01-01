@@ -17,8 +17,11 @@ path = "src/main.rs"
 ob-config-run = { path = "../ob-config-run" }
 ob-diff = { path = "../ob-diff" }
 ob-proto = { path = "../ob-proto" }
+ob-lang = { path = "../ob-lang" }
+ob-provider-languages = { path = "../ob-provider-languages" }
 serde.workspace = true
 ob-detect = { path = "../ob-detect" }
+ob-prlist = { path = "../ob-prlist" }
 ob-provider-rust = { path = "../ob-provider-rust" }
 ob-provider-typescript = { path = "../ob-provider-typescript" }
 ob-provider-nx = { path = "../ob-provider-nx" }
@@ -30,6 +33,8 @@ ob-provider-github-actions-run = { path = "../ob-provider-github-actions-run" }
 ob-provider-jira = { path = "../ob-provider-jira" }
 ob-provider-copilot = { path = "../ob-provider-copilot" }
 ob-provider-coderabbit = { path = "../ob-provider-coderabbit" }
+ob-provider-coderabbit-run = { path = "../ob-provider-coderabbit-run" }
+ob-provider-copilot-run = { path = "../ob-provider-copilot-run" }
 ob-provider-git-hooks = { path = "../ob-provider-git-hooks" }
 ob-provider = { path = "../ob-provider" }
 anyhow.workspace = true

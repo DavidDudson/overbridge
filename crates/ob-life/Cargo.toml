@@ -16,6 +16,7 @@ name = "ob_life"
 ob-tickets = { path = "../ob-tickets" }
 ob-config-run = { path = "../ob-config-run" }
 ob-decor-run = { path = "../ob-decor-run" }
+ob-prlist = { path = "../ob-prlist" }
 ob-provider = { path = "../ob-provider" }
 ob-termtext = { path = "../ob-termtext" }
 ob-automation = { path = "../ob-automation" }
@@ -64,6 +65,8 @@ thiserror.workspace = true
 toml.workspace = true
 
 [dev-dependencies]
+ob-provider-coderabbit-run = { path = "../ob-provider-coderabbit-run" }
+ob-provider-copilot-run = { path = "../ob-provider-copilot-run" }
 pretty_assertions.workspace = true
 rstest.workspace = true
 regex.workspace = true

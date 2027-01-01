@@ -122,6 +122,7 @@ impl Inner {
         let read = crate::meter::blocking("view", "worklist".to_owned(), move || {
             let values = Values::new(&env.meta()).forced(force);
             let ctx = Ctx {
+                bots: crate::providers::BOTS,
                 runner: &CommandRunner,
                 values: &values,
                 vars: &|name| std::env::var(name).ok(),

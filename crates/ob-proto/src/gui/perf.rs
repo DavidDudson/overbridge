@@ -6,7 +6,6 @@
     reason = "the schemas' definitions are flat, so each model names Perf itself"
 )]
 
-use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{CostBreakdown, Figure};
@@ -24,7 +23,8 @@ wire_enum! {
 }
 
 /// How often one thing ran and how long it took.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PerfTally {
     pub name: String,
@@ -34,7 +34,8 @@ pub struct PerfTally {
 }
 
 /// The check runs of one group.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PerfCheckGroup {
     pub name: String,
@@ -52,7 +53,8 @@ pub fn real_part(total: f64, cache: f64) -> f64 {
 }
 
 /// What the turns that invoked a skill spent.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PerfSkill {
     pub name: String,
@@ -76,7 +78,8 @@ impl PerfSkill {
 }
 
 /// Token counts. `hit_pct` is absent when nothing was read, `mean_context` is per turn.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PerfTokens {
     pub input: Figure,
@@ -94,7 +97,8 @@ pub struct PerfTokens {
 }
 
 /// Cost over the turns that could be priced.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PerfCost {
     pub usd: Figure,
@@ -105,7 +109,8 @@ pub struct PerfCost {
 }
 
 /// Context compactions.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PerfCompaction {
     pub count: Figure,
@@ -120,7 +125,8 @@ pub struct PerfCompaction {
 }
 
 /// Subagent runs.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PerfSubagents {
     pub count: Figure,
@@ -144,7 +150,8 @@ impl PerfSubagents {
 }
 
 /// What the person typed and answered.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PerfHuman {
     pub prompts: i64,
@@ -164,7 +171,8 @@ pub struct PerfHuman {
 }
 
 /// The folded history of a window, for all workspaces or one.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PerfSummary {
     pub sessions: Figure,
@@ -200,7 +208,8 @@ pub struct PerfSummary {
 }
 
 /// One lifecycle stage.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PerfStage {
     pub stage: String,
@@ -248,7 +257,8 @@ impl PerfStage {
 }
 
 /// A workspace whose processes the reclaimer stopped.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PerfReclaim {
     pub ws: String,
@@ -263,7 +273,8 @@ pub struct PerfReclaim {
 }
 
 /// One pull request of the window.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PerfPr {
     pub ws: String,
@@ -295,7 +306,8 @@ pub struct PerfPr {
 }
 
 /// A workspace from creation to merge.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PerfCycle {
     pub ws: String,
@@ -311,7 +323,8 @@ pub struct PerfCycle {
 }
 
 /// Check queue wait by cause.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PerfWaits {
     pub queue: Figure,
@@ -327,7 +340,8 @@ pub struct PerfWaits {
 }
 
 /// Queue pressure in one hour of the day.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PerfHour {
     pub hour: Figure,
@@ -342,7 +356,8 @@ pub struct PerfHour {
 }
 
 /// Check queue pressure.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PerfPressure {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -387,7 +402,8 @@ wire_enum! {
 }
 
 /// Why a row stands out, and the chips it matches.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PerfMarks {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -404,7 +420,8 @@ impl PerfMarks {
 }
 
 /// A command by how long it took.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PerfCommand {
     pub source: String,
@@ -424,7 +441,8 @@ pub struct PerfCommand {
     pub marks: PerfMarks,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 #[expect(
     clippy::struct_excessive_bools,
@@ -450,7 +468,8 @@ pub struct PerfCall {
 }
 
 /// A claim with no turn in a while.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PerfIdle {
     pub ws: String,
@@ -460,7 +479,8 @@ pub struct PerfIdle {
 }
 
 /// What the dashboard shows beyond the rows of the other views.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PerfDashboard {
     pub summary: PerfSummary,
@@ -478,7 +498,8 @@ pub struct PerfDashboard {
 }
 
 /// One workspace of the sessions view.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PerfWorkspace {
     pub ws: String,
@@ -489,7 +510,8 @@ pub struct PerfWorkspace {
 }
 
 /// One check group of a repo, with the commands it ran.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PerfRepoGroup {
     pub name: String,
@@ -501,7 +523,8 @@ pub struct PerfRepoGroup {
 }
 
 /// One repo of the sessions view.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PerfRepo {
     pub repo: String,
@@ -513,7 +536,8 @@ pub struct PerfRepo {
 }
 
 /// One refusal case.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PerfDenial {
     pub source: String,
@@ -530,7 +554,8 @@ pub struct PerfDenial {
 }
 
 /// Average, 95th percentile and maximum.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PerfStat {
     pub avg: Figure,
@@ -539,7 +564,8 @@ pub struct PerfStat {
 }
 
 /// The memory and CPU of one workspace.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PerfUsage {
     pub ws: String,
@@ -561,7 +587,8 @@ pub struct PerfUsage {
 }
 
 /// One of Claude's usage limit windows.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PerfLimit {
     pub pct: PerfStat,
@@ -575,7 +602,8 @@ pub struct PerfLimit {
 }
 
 /// Claude's usage limits.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PerfLimits {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -585,7 +613,8 @@ pub struct PerfLimits {
 }
 
 /// One kind of process start and how often it happened.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PerfSpawnRow {
     pub program: String,
@@ -599,7 +628,8 @@ pub struct PerfSpawnRow {
 }
 
 /// Processes started per minute. The series holds one value per bucket, `null` where nothing was recorded.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PerfSpawns {
     pub from: Figure,
@@ -620,7 +650,8 @@ pub struct PerfSpawns {
 }
 
 /// The whole machine. A series holds one value per bucket, `null` where no sample falls.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PerfMachine {
     pub samples: i64,
@@ -679,7 +710,8 @@ wire_enum! {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PerfThreshold {
     pub graph: PerfGraph,
@@ -688,7 +720,8 @@ pub struct PerfThreshold {
 }
 
 /// The operation an error failed in.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PerfErrorOp {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -702,7 +735,8 @@ pub struct PerfErrorOp {
 }
 
 /// One internal error, by fingerprint.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PerfError {
     pub component: String,
@@ -728,7 +762,8 @@ pub struct PerfError {
 pub const MAX_ROWS: usize = 500;
 
 /// `GET /view/perf/<window>`: one window of history. `at` is when the views were computed; `problem` says why they are not current. Rows are in the order the Perf pane shows them.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Perf {
     pub window: String,
@@ -822,7 +857,8 @@ pub struct PerfOverbridge {
 }
 
 /// The answered questions of the window by what was picked, over every skill and per skill.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PerfPicks {
     pub total: PerfPick,
@@ -830,7 +866,8 @@ pub struct PerfPicks {
 }
 
 /// One row of [`PerfPicks`]: `noted` is part of `recommended`; `unmarked` and `multi` are outside `rate`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PerfPick {
     pub skill: String,
@@ -846,7 +883,8 @@ pub struct PerfPick {
 }
 
 /// One control's clicks on one screen: `count` within the window, `last_ms` (epoch ms) ever.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PerfControl {
     pub id: String,
@@ -873,7 +911,8 @@ wire_enum! {
 }
 
 /// Trends over the window: check totals per ended workspace, and turns per merged PR or ended workspace.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PerfTrends {
     /// The bucket size: `5m`, `1h`, `1d` or `1w`.
@@ -904,7 +943,8 @@ pub struct PerfTrends {
 }
 
 /// One per-PR metric's buckets, over every repo or one.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PerfPrTrend {
     pub metric: PerfPrMetric,
@@ -918,7 +958,8 @@ pub struct PerfPrTrend {
 }
 
 /// The PRs merged in one bucket of local time; no mean or median when none did.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PerfPrTrendBucket {
     pub start_ms: Figure,
@@ -932,7 +973,8 @@ pub struct PerfPrTrendBucket {
 }
 
 /// One stage's time from a workspace's first record to its first entry; workspaces that skipped it are left out.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PerfTrendReach {
     pub stage: String,
@@ -953,7 +995,8 @@ wire_enum! {
 }
 
 /// One cycle time, over every repo or one.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PerfCycleTrend {
     pub metric: PerfCycleMetric,
@@ -967,7 +1010,8 @@ pub struct PerfCycleTrend {
 }
 
 /// One stage's time in the workspaces that ended, over every repo or one; a workspace that skipped it counts as none.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PerfSpentTrend {
     pub stage: String,
@@ -988,7 +1032,8 @@ wire_enum! {
 }
 
 /// The average feedback loops of one kind of thing, over every repo or one.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PerfLoopTrend {
     pub per: PerfLoopPer,
@@ -1000,7 +1045,8 @@ pub struct PerfLoopTrend {
 }
 
 /// What merged or finished in one bucket of local time; no mean when nothing did.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PerfLoopBucket {
     pub start_ms: Figure,
@@ -1021,7 +1067,8 @@ wire_enum! {
 }
 
 /// Turns per merged PR or ended workspace, bucket by bucket.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PerfTurnTrend {
     pub per: PerfTurnsPer,
@@ -1035,7 +1082,8 @@ pub struct PerfTurnTrend {
 }
 
 /// The PRs merged or workspaces ended in one bucket of local time; no mean or median when none were.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PerfTurnBucket {
     pub start_ms: Figure,
@@ -1049,7 +1097,8 @@ pub struct PerfTurnBucket {
 }
 
 /// One metric's buckets, over every repo or one.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PerfTrend {
     pub metric: PerfTrendMetric,
@@ -1063,7 +1112,8 @@ pub struct PerfTrend {
 }
 
 /// The workspaces that ended in one bucket of local time; no mean or median when none did.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PerfTrendBucket {
     pub start_ms: Figure,
@@ -1077,7 +1127,8 @@ pub struct PerfTrendBucket {
 }
 
 /// A process and the processes it started.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PerfProc {
     pub pid: i64,
@@ -1093,7 +1144,8 @@ pub struct PerfProc {
 }
 
 /// A running subagent.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PerfSubagent {
     pub id: String,
@@ -1101,7 +1153,8 @@ pub struct PerfSubagent {
 }
 
 /// One workspace's (or stray session's) processes.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PerfProcGroup {
     pub name: String,
@@ -1122,7 +1175,8 @@ pub struct PerfProcGroup {
 }
 
 /// One past sample of a group.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PerfProcPoint {
     pub cpu_pct: Figure,
@@ -1132,7 +1186,8 @@ pub struct PerfProcPoint {
 }
 
 /// `GET /view/procs`: the latest process sample, taken `at`; absent before the first.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Procs {
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -427,9 +427,13 @@ pub(crate) async fn read(handle: &ViewHandle, rest: &str, tops: Tops) -> Option<
 
         let mut settings = view_settings(&root);
         settings.tops = tops;
-        let mut model = view_with(&meta, &rest, probe, &settings, &|rows| {
-            facts_of(&root, rows, true)
-        })
+        let mut model = view_with(
+            &meta,
+            &rest,
+            (probe, crate::providers::BOTS),
+            &settings,
+            &|rows| facts_of(&root, rows, true),
+        )
         .ok()?;
         with_settings(&root, &meta, &rest, &mut model);
 
@@ -515,9 +519,13 @@ pub(crate) async fn answer(
                     );
                 }
 
-                view_with(&meta, &rest, probe, &settings, &|rows| {
-                    facts_of(&root, rows, listed.decorate)
-                })
+                view_with(
+                    &meta,
+                    &rest,
+                    (probe, crate::providers::BOTS),
+                    &settings,
+                    &|rows| facts_of(&root, rows, listed.decorate),
+                )
             }
         };
         if let Ok(model) = &mut built {

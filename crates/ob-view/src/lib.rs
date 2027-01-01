@@ -20,6 +20,7 @@ mod facts;
 pub mod feedback;
 pub mod find;
 pub mod finished;
+pub mod finished_diff;
 pub mod finished_turns;
 pub mod held;
 pub mod hold;
@@ -44,6 +45,8 @@ mod silence;
 mod state;
 mod steps;
 pub mod tasks;
+#[cfg(test)]
+mod testkit_bots;
 pub mod top;
 pub mod turns;
 mod whole;

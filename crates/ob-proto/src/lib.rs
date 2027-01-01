@@ -14,6 +14,7 @@ pub mod gui;
 pub mod history;
 pub mod hook;
 pub mod identity;
+#[cfg(feature = "schema")]
 pub mod schema;
 pub mod state;
 pub mod state_view;

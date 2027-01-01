@@ -9,7 +9,9 @@ use std::time::Duration;
 use ob_cli::Env;
 use ob_git::CliGit;
 use ob_proc::tree::is_orchestration_tab;
-use ob_ws::{Snapshot, SystemLocalGit, digest, local_claims, local_work, snapshots};
+use ob_ws::{
+    LocalClaim, Snapshot, SystemLocalGit, digest, local_work, read_local_claims, snapshots,
+};
 
 use crate::rm::{RemoveIo, limits, listed_workspaces, millis, remove_guarded};
 use crate::rm_types::{Guard, RemoveError, failed, orchestration_refusal};
@@ -22,10 +24,15 @@ const HELD: [(&str, &str); 3] = [
     ("iceboxed", "iceboxed"),
 ];
 
+fn claims_of(env: &Env, ws: &str) -> Result<Vec<LocalClaim>, RemoveError> {
+    read_local_claims(&env.meta(), ws)
+        .map_err(|fault| failed(fault.to_string()))?
+        .ok_or_else(|| failed(format!("no workspace '{ws}'")))
+}
+
 /// What `rm <ws> --local` prints: the list and the digest `--backup` takes, as JSON.
 pub(crate) fn listed(env: &Env, ws: &str) -> Result<String, RemoveError> {
-    let claims =
-        local_claims(&env.meta(), ws).ok_or_else(|| failed(format!("no workspace '{ws}'")))?;
+    let claims = claims_of(env, ws)?;
     let found = snapshots(&SystemLocalGit, &env.root.join(ws), &claims);
 
     serde_json::to_string(&local_work(ws, found)).map_err(|fault| failed(fault.to_string()))
@@ -40,8 +47,7 @@ pub(crate) fn remove_backed_up(
 ) -> Result<(), RemoveError> {
     refuse_held(env, ws)?;
     let limit = millis(limits(&env.root)?.git_timeout);
-    let claims =
-        local_claims(&env.meta(), ws).ok_or_else(|| failed(format!("no workspace '{ws}'")))?;
+    let claims = claims_of(env, ws)?;
     let dir = env.root.join(ws);
     let found = snapshots(&SystemLocalGit, &dir, &claims);
 
@@ -65,10 +71,9 @@ pub(crate) fn remove_backed_up(
     }
     let unchanged = || {
         // the claims too: a repo added while the pushes ran has not been backed up
-        let now = local_claims(&env.meta(), ws)
-            .map(|claims| digest(&snapshots(&SystemLocalGit, &dir, &claims)));
+        let now = digest(&snapshots(&SystemLocalGit, &dir, &claims_of(env, ws)?));
 
-        if now.as_deref() == Some(seen) {
+        if now == seen {
             return Ok(());
         }
 

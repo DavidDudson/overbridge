@@ -1,0 +1,16 @@
+[package]
+name = "ob-provider-languages"
+description = "Languages with no tooling of their own: the files they are"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+ob-lang = { path = "../ob-lang" }
+
+[lints]
+workspace = true

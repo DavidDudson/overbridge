@@ -2,6 +2,7 @@
 
 use ob_findings::human::{Note, record_notes};
 use ob_gh::Graphql;
+use ob_proto::state_view::{Claim, Record, Workspaces};
 use serde_json::Value;
 
 /// The store for a PR no workspace holds: `findings stats` reads every store.
@@ -66,26 +67,28 @@ pub(crate) fn body_note(repo: &str, number: u64, body: &str) -> Option<Note> {
 
 /// The review workspace of the PR, else one with a claim recorded on it.
 fn workspace_of(state: &Value, repo: &str, number: u64) -> Option<String> {
-    let workspaces = state.get("workspaces")?.as_object()?;
+    let all = Workspaces::of(state)
+        .inspect_err(|error| crate::state_read::report(error))
+        .ok()?;
     let name = repo.rsplit('/').next()?;
-    let reviews = |found: &Value| {
-        found.pointer("/review/slug").and_then(Value::as_str) == Some(repo)
-            && found.pointer("/review/pr").and_then(Value::as_u64) == Some(number)
+    let reviews = |found: Record<'_>| {
+        found.fields().get("review").is_some_and(|review| {
+            review.get("slug").and_then(Value::as_str) == Some(repo)
+                && review.get("pr").and_then(Value::as_u64) == Some(number)
+        })
     };
-    let claims = |found: &Value| {
+    let claims = |found: Record<'_>| {
         found
-            .get("repos")
-            .and_then(|repos| repos.get(name))
-            .and_then(|claim| claim.get("pr"))
-            .and_then(Value::as_u64)
-            == Some(number)
+            .claim(name)
+            .and_then(|claim| claim.map(Claim::pr).transpose())
+            .inspect_err(|error| crate::state_read::report(error))
+            .is_ok_and(|pr| pr.flatten() == Some(number))
     };
 
-    workspaces
-        .iter()
-        .find(|(_, found)| reviews(found))
-        .or_else(|| workspaces.iter().find(|(_, found)| claims(found)))
-        .map(|(ws, _)| ws.clone())
+    all.records()
+        .find(|(_, found)| reviews(*found))
+        .or_else(|| all.records().find(|(_, found)| claims(*found)))
+        .map(|(ws, _)| ws.to_owned())
 }
 
 /// Read before the submit, while the comments are still marked pending. A failed read keeps none.
@@ -112,10 +115,8 @@ pub(crate) fn keep(repo: &str, number: u64, notes: &[Note]) {
     }
     let stored = ob_cmd::private::root().and_then(|root| {
         let meta = crate::files::meta_dir(&root);
-        let ws = std::fs::read_to_string(meta.join("state.json"))
-            .ok()
-            .and_then(|text| serde_json::from_str::<Value>(&text).ok())
-            .and_then(|state| workspace_of(&state, repo, number));
+        let ws =
+            crate::state_read::reported(&meta).and_then(|state| workspace_of(&state, repo, number));
 
         record_notes(
             &meta,

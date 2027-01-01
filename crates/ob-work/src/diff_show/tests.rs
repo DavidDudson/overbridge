@@ -3,6 +3,12 @@ use rstest::rstest;
 
 use super::*;
 
+const LANGUAGES: Languages = Languages::new(&[
+    ob_provider_rust::DIFF,
+    ob_provider_typescript::DIFF,
+    ob_provider_languages::DIFF,
+]);
+
 /// Git as a script: the diff and numstat it prints, and what it says of the default branch.
 struct Fake {
     diff: Option<&'static str>,
@@ -66,7 +72,7 @@ fn over(env: &Env, git: &dyn DiffGit, args: &[&str]) -> ((Exit, String), String)
         out: &mut out,
         err: &mut err,
     };
-    let exit = run(env, git, args, &mut io);
+    let exit = run(env, git, (args, LANGUAGES), &mut io);
 
     (
         (exit, String::from_utf8(out).expect("utf8")),

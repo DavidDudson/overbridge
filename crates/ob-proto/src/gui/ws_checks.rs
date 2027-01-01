@@ -1,12 +1,12 @@
 //! One workspace's running and queued checks, and its latest finished runs.
 
-use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::checks::CheckOutcome;
 
 /// A running or queued check. Times are epoch ms, so a client counts them down itself.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct WsCheck {
     pub id: String,
@@ -29,7 +29,8 @@ pub struct WsCheck {
     pub done_at_ms: Option<u64>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct WsCheckRun {
     pub check: String,
@@ -40,7 +41,8 @@ pub struct WsCheckRun {
     pub outcome: CheckOutcome,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct WsChecks {
     /// Running first, then queued in start order.

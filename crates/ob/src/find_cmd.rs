@@ -35,9 +35,14 @@ fn local(env: &Env, path: &str) -> Result<String, String> {
         alive: &pid_alive,
     };
 
-    view(&env.meta(), path.trim_start_matches("view/"), probe)
-        .map(|model| model.to_string())
-        .map_err(|why| why.to_string())
+    view(
+        &env.meta(),
+        path.trim_start_matches("view/"),
+        probe,
+        ob::providers::BOTS,
+    )
+    .map(|model| model.to_string())
+    .map_err(|why| why.to_string())
 }
 
 fn answer(args: &[std::ffi::OsString]) -> Result<String, String> {

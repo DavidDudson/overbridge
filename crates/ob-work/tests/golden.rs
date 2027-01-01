@@ -10,6 +10,12 @@ use ob_work::skill::{Host, begin, prereqs};
 use ob_work::{Exit, Io, ROUTES, run};
 use pretty_assertions::assert_eq;
 
+/// The bots the binaries link.
+const BOTS: ob_prlist::Bots = ob_prlist::Bots(&[
+    ob_provider_copilot_run::BOT,
+    ob_provider_coderabbit_run::BOT,
+]);
+
 const PROVIDERS: ob_provider::Registry = ob_provider::Registry::new(&[
     ob_provider_typescript::PROVIDER,
     ob_provider_git_hooks::PROVIDER,
@@ -129,7 +135,7 @@ fn printed(world: &World, args: &[&str]) -> Res<String> {
 
                 begin(&world.env, &GitCli, &world.host, &rest, &mut io)
             }
-            _ => run(&world.env, &args, (PROVIDERS, CI.runs), &mut io),
+            _ => run((&world.env, BOTS), &args, (PROVIDERS, CI.runs), &mut io),
         }
     };
 
@@ -243,7 +249,7 @@ fn init_and_repo_add_write_what_typescript_writes() -> Res<()> {
         let args: Vec<String> = args.iter().map(|left| (*left).to_owned()).collect();
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let exit = run(
-            &writer.env,
+            (&writer.env, BOTS),
             &args,
             (PROVIDERS, CI.runs),
             &mut Io {
@@ -376,7 +382,7 @@ fn gh_prints_what_typescript_prints() -> Res<()> {
             .collect();
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let exit = ob_work::run_with(
-            &ws.env,
+            (&ws.env, BOTS),
             &words,
             &Replay(reply.clone()),
             (PROVIDERS, CI.runs),
@@ -493,7 +499,7 @@ fn stack_verify_prints_what_typescript_prints() -> Res<()> {
         let words: Vec<String> = args.iter().map(|arg_a| (*arg_a).to_owned()).collect();
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let exit = run(
-            &ws_w.env,
+            (&ws_w.env, BOTS),
             &words,
             (PROVIDERS, CI.runs),
             &mut Io {
@@ -523,7 +529,7 @@ fn stack_verify_stops_a_stack_past_max_depth() -> Res<()> {
     )?;
 
     let exit = run(
-        &ws_w.env,
+        (&ws_w.env, BOTS),
         &words,
         (PROVIDERS, CI.runs),
         &mut Io {
@@ -765,7 +771,7 @@ fn every_route_has_a_golden_case() {
             // `review draft|summary` are pinned by the unit tests in ob-review/src/draft.rs
             "draft",
             "summary",
-            // `review coderabbit` is replayed from ob-review/tests/golden/review-coderabbit.json by the unit tests in ob-review/src/coderabbit_tests.rs
+            // `review coderabbit` is replayed from ob-provider-coderabbit-run/tests/golden/review-coderabbit.json by the unit tests in ob-provider-coderabbit-run/src/tests.rs
             "coderabbit",
             // `prs triage` is replayed from tests/golden/prs-triage by tests/prs_triage.rs
             "triage",
@@ -842,7 +848,7 @@ fn silence(env: &Env, server: &dyn ob_work::Server, args: &[&str]) -> Res<(Exit,
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let server = Holding(server, env.meta());
     let exit = ob_work::run_with(
-        env,
+        (env, BOTS),
         &words,
         &server,
         (PROVIDERS, CI.runs),
@@ -869,7 +875,7 @@ fn local_review_clear_drops_only_the_mark_that_was_shown() -> Res<()> {
         let words = ["local-review", "clear", "--ws", "w", "--since", since].map(str::to_owned);
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let exit = ob_work::run_with(
-            &env,
+            (&env, BOTS),
             &words,
             &ob_work::NoServer,
             (PROVIDERS, CI.runs),
@@ -963,7 +969,7 @@ fn silence_toggle_refuses_an_unlisted_url_while_the_work_list_is_unknown() -> Re
     let url = "https://github.com/acme/app/issues/9";
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let exit = ob_work::run_with(
-        &env,
+        (&env, BOTS),
         &["silence".to_owned(), "toggle".to_owned(), url.to_owned()],
         &ob_work::NoServer,
         (PROVIDERS, CI.runs),

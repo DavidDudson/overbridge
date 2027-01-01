@@ -43,6 +43,7 @@ fn facts(shell: &mut Shell, cx: &App) -> Vec<String> {
     }
     facts.extend(
         shell
+            .panes
             .terminals
             .shown_text(cx)
             .into_iter()

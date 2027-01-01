@@ -68,7 +68,7 @@ use crate::chords::{
     tab_move, under_agent,
 };
 use crate::click_log;
-use crate::composer_host::{ComposerHost, Send};
+use crate::composer_host::{ComposerHost, Composers, Send};
 use crate::controller::{Controller, DIFF_KEY, OPEN_PALETTE, Outcome, SHELL_KEY};
 use crate::controls::button::{Button, Variant};
 use crate::controls::clickable::Clickable as _;
@@ -144,6 +144,7 @@ use crate::worker::{self, Event, Settings, open_link};
 use crate::workspace_list::{self, ListState, Shown};
 use crate::{component_gallery, gallery, kit, stub};
 use ob_gui_views::{PrKind, ViewKey};
+use panes_host::Revival;
 
 #[cfg(not(test))]
 use crate::worker::start as start_link;
@@ -169,6 +170,8 @@ const ASK_BENEATH: u16 = 2 * size::PANE_HEADER;
 mod act_dialogs;
 #[path = "agent_start.rs"]
 mod agent_start;
+#[path = "agent_start_glue.rs"]
+mod agent_start_glue;
 #[path = "armada_host.rs"]
 mod armada_host;
 #[path = "armada_sidebar.rs"]
@@ -195,6 +198,8 @@ mod findings_glue;
 mod findings_host;
 #[path = "finish_bar.rs"]
 mod finish_bar;
+#[path = "finished_diff_host.rs"]
+mod finished_diff_host;
 #[path = "finished_glue.rs"]
 mod finished_glue;
 #[path = "finished_host.rs"]
@@ -221,6 +226,8 @@ mod more_host;
 mod new_workspace;
 #[path = "panel_host.rs"]
 mod panel_host;
+#[path = "panes_host.rs"]
+mod panes_host;
 #[path = "pending_side.rs"]
 mod pending_side;
 #[path = "popout_host.rs"]
@@ -448,20 +455,11 @@ pub(crate) struct Shell {
     top: Option<TopState>,
     /// The panels of a screen that draws none, still fed by their reads.
     parked: Option<TopState>,
-    /// The workspace whose terminal the last frame attached.
-    attached: Option<String>,
     link: link_host::LinkHost,
     running: RunningScreen,
     repos: ReposScreen,
     top_focused: bool,
-    terminals: Terminals,
-    /// The focus of an agent pane just replaced, which the next frame hands on.
-    replaced: Option<FocusHandle>,
-    /// Some while a replacement check runs, true when another is owed.
-    reviving: Option<bool>,
-    shells: HashSet<String>,
-    /// Until the editor exits.
-    editors: HashMap<String, Vec<String>>,
+    panes: panes_host::PanesHost,
     diffs: Diffs,
     requests: RequestsHost,
     asks: requests_side::RequestsSide,
@@ -492,8 +490,7 @@ pub(crate) struct Shell {
     work: WorkHost,
     search: list_search::ListSearch,
     finished: finished_host::FinishedFind,
-    agent_starts: agent_start::AgentStarts,
-    composers: HashMap<String, ComposerHost>,
+    composers: Composers,
     diff_column: DiffColumn,
     contents: content_host::ContentReads,
     inbox: inbox_host::InboxHost,
@@ -507,8 +504,6 @@ pub(crate) struct Shell {
     switch_error: Option<(String, String)>,
     /// The window title last set, so the platform is told only when it changes.
     title: String,
-    /// Dropping a task stops its loop.
-    follows: HashMap<String, Task<()>>,
 }
 
 /// A stub window shows the same layout on every machine, and a test never reads the real one.
@@ -569,7 +564,11 @@ impl Shell {
         let reach = reaching(&root, &launch);
         let (saved, chat, sdk) = opened_layout(&root, &launch);
         Self {
-            terminals: sdk.hold_all(window_terminals(root.clone(), &launch, &section)),
+            panes: panes_host::PanesHost::new(sdk.hold_all(window_terminals(
+                root.clone(),
+                &launch,
+                &section,
+            ))),
             needed: needed::Menu::default(),
             milestones: milestones::Menu::default(),
             work: WorkHost::new(window, cx),
@@ -618,7 +617,7 @@ impl Shell {
             thread: OrchestratorThread::default(),
             chat,
             sdk,
-            composers: HashMap::new(),
+            composers: Composers::default(),
             diffs: capped_diffs(&root, &launch.theme, reach.daemon.clone(), section.pane_cap),
             diff_column: DiffColumn::new(&saved),
             welcome: welcome_host::State::load(&root, keep),
@@ -634,10 +633,8 @@ impl Shell {
             window: window.window_handle(),
             edit_request: None,
             diff_error: None,
-            agent_starts: agent_start::AgentStarts::default(),
             switch_error: None,
             title: String::new(),
-            follows: HashMap::new(),
             options: launch.options,
             theme: launch.theme,
             controller,
@@ -652,23 +649,14 @@ impl Shell {
             bench: None,
             top: None,
             parked: None,
-            attached: None,
             top_focused: false,
-            shells: HashSet::new(),
-            editors: HashMap::new(),
-            replaced: None,
-            reviving: None,
             reach: reach.with_stub(launch.stub),
         }
     }
 
     fn kind_of(&self, workspace: &str) -> PaneKind {
         let beside = split_view::split_sides(self).is_some_and(|sides| sides.shows(Content::Shell));
-        if self.shells.contains(workspace) && !beside {
-            PaneKind::Shell
-        } else {
-            PaneKind::Claude
-        }
+        self.panes.kind_of(workspace, beside)
     }
 
     fn shell_chord(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
@@ -686,9 +674,7 @@ impl Shell {
         let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
             return;
         };
-        if !self.shells.remove(&workspace) {
-            self.shells.insert(workspace);
-        }
+        self.panes.toggle_shell(workspace);
     }
 
     /// `OB_GUI_EDIT` is `path[:line]`.
@@ -715,17 +701,12 @@ impl Shell {
         cx: &mut Context<'_, Self>,
     ) -> bool {
         self.uncover();
-        let id = self.terminals.open_editor(workspace, (file, line), cx);
-        if let Some(message) = self.terminals.take_failure(&id) {
+        if let Err(message) = self.panes.open_editor(workspace, (file, line), cx) {
             self.report(format!(
                 "Editor {} did not start: {message}",
                 file.display()
             ));
             return false;
-        }
-        let stack = self.editors.entry(workspace.to_owned()).or_default();
-        if !stack.contains(&id) {
-            stack.push(id);
         }
         split_view::make_room_for_editor(self, cx);
         self.focus_tab(window, cx);
@@ -781,19 +762,7 @@ impl Shell {
         let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
             return;
         };
-        let Some(id) = self
-            .editors
-            .get(&workspace)
-            .and_then(|stack| stack.last())
-            .cloned()
-        else {
-            return;
-        };
-        if self.terminals.is_over(&id) {
-            self.terminals.close(&id);
-            if let Some(stack) = self.editors.get_mut(&workspace) {
-                stack.pop();
-            }
+        if self.panes.close_finished_editor(&workspace) {
             self.diff_column.read = None;
             let back = self.over.back.remove(&workspace);
             if back.is_some_and(|back| back.pane) {
@@ -871,17 +840,10 @@ impl Shell {
     /// and a change during it asks for one more.
     fn revive_agent(&mut self, cx: &Context<'_, Self>) {
         review_agent::changed(self, cx);
-        if let Some(again) = &mut self.reviving {
-            *again = true;
-            return;
-        }
-        let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
+        let shown = self.controller.workspaces().focused();
+        let Some((workspace, check)) = self.panes.revive(shown) else {
             return;
         };
-        let Some(check) = self.terminals.replacement_check(&workspace) else {
-            return;
-        };
-        self.reviving = Some(false);
         cx.spawn(async move |this, cx| {
             let running = cx.background_executor().spawn(async move { check() }).await;
             this.update(cx, |shell, cx| shell.finish_revive(&workspace, running, cx))
@@ -891,27 +853,21 @@ impl Shell {
     }
 
     fn finish_revive(&mut self, workspace: &str, running: bool, cx: &mut Context<'_, Self>) {
-        let again = self.reviving.take() == Some(true);
-        if running {
-            let id = session_id(workspace, PaneKind::Claude);
-            let focus = self.terminals.focus_handle(&id, cx);
-            if self.terminals.replace_agent(workspace, cx) {
-                self.replaced = focus;
-                cx.notify();
-            }
-        } else if again {
-            self.revive_agent(cx);
+        match self.panes.finish_revive(workspace, running, cx) {
+            Revival::Replaced => cx.notify(),
+            Revival::Again => self.revive_agent(cx),
+            Revival::Done => {}
         }
     }
 
     fn session_of(&mut self, workspace: &str, cx: &mut App) -> Option<String> {
         if split_view::editor_on_screen(self, workspace)
-            && let Some(id) = self.editors.get(workspace).and_then(|stack| stack.last())
+            && let Some(id) = self.panes.top_editor(workspace)
         {
             return Some(id.clone());
         }
         let kind = split_view::tab_kind(self, workspace)?;
-        self.terminals.ensure(workspace, kind, cx);
+        self.panes.terminals.ensure(workspace, kind, cx);
         Some(session_id(workspace, kind))
     }
 
@@ -921,12 +877,12 @@ impl Shell {
         };
         if !split_view::focus_shell_side(self, window, cx) {
             if split_view::split_sides(self).is_none_or(|sides| sides.shows(Content::Claude)) {
-                self.shells.insert(workspace.clone());
+                self.panes.show_shell(workspace.clone());
             }
             self.reveal_agent();
             self.focus_tab(window, cx);
         }
-        if let Err(message) = self.terminals.resume_in_shell(&workspace) {
+        if let Err(message) = self.panes.terminals.resume_in_shell(&workspace) {
             log::warn!("resume {workspace}: {message}");
         }
     }
@@ -1063,7 +1019,7 @@ impl Shell {
             .workspaces()
             .focused()
             .map(|ws| session_id(ws, PaneKind::Shell))
-            .and_then(|id| self.terminals.focus_handle(&id, cx))
+            .and_then(|id| self.panes.terminals.focus_handle(&id, cx))
             .is_some_and(|handle| handle.is_focused(window));
         sides
             .side_of(Content::Shell)
@@ -1089,7 +1045,7 @@ impl Shell {
             return;
         }
         let shown = split_view::sessions_shown(self, &workspace);
-        let editor = self.editors.get(&workspace).and_then(|stack| stack.last());
+        let editor = self.panes.top_editor(&workspace);
         let hidden: Vec<String> = [
             session_id(&workspace, self.kind_of(&workspace)),
             session_id(&workspace, PaneKind::Shell),
@@ -1099,7 +1055,8 @@ impl Shell {
         .filter(|id| !shown.contains(id))
         .collect();
         let typing = hidden.iter().any(|id| {
-            self.terminals
+            self.panes
+                .terminals
                 .focus_handle(id, cx)
                 .is_some_and(|handle| handle.is_focused(window))
         });
@@ -1269,8 +1226,9 @@ impl Shell {
     fn attach_visible_terminal(&mut self, cx: &mut Context<'_, Self>) {
         match self.overlay {
             Overlay::Tab(Tab::Orchestrator) => {
-                if !self.terminals.has(&Terminals::orchestrator_id()) {
-                    self.terminals
+                if !self.panes.terminals.has(&Terminals::orchestrator_id()) {
+                    self.panes
+                        .terminals
                         .ensure_orchestrator(self.reach.daemon.as_ref(), cx);
                 }
                 return;
@@ -1280,7 +1238,7 @@ impl Shell {
                     .controller
                     .workspaces()
                     .focused()
-                    .is_some_and(|ws| self.composers.contains_key(ws)) =>
+                    .is_some_and(|ws| self.composers.has(ws)) =>
             {
                 return;
             }
@@ -1290,20 +1248,11 @@ impl Shell {
         let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
             return;
         };
-        self.terminals
+        self.panes
+            .terminals
             .show(split_view::sessions_shown(self, &workspace));
         let kinds = split_view::terminals_shown(self, &workspace);
-        if kinds.is_empty() {
-            return;
-        }
-        // A move retries a failed attach; a frame on the same workspace does not.
-        let moved = self.attached.as_ref() != Some(&workspace);
-        for kind in kinds {
-            if moved || !self.terminals.has(&session_id(&workspace, kind)) {
-                self.terminals.ensure(&workspace, kind, cx);
-            }
-        }
-        self.attached = Some(workspace);
+        self.panes.attach(workspace, kinds, cx);
     }
 
     /// A full pane left open on a workspace whose diff the cap dropped.
@@ -1565,7 +1514,7 @@ impl Shell {
             .filter(|pane| pane.following())
             .map(|pane| pane.follow_interval())
         else {
-            self.follows.remove(workspace);
+            self.diffs.unfollow(workspace);
             return;
         };
         let name = workspace.to_owned();
@@ -1579,7 +1528,7 @@ impl Shell {
                 alive = show_loaded(&this, &name, loaded, cx);
             }
         });
-        self.follows.insert(workspace.to_owned(), task);
+        self.diffs.follow(workspace, task);
     }
 
     const fn open_tab(&self) -> Option<Tab> {
@@ -1608,7 +1557,7 @@ impl Shell {
             window.focus(&self.focus, cx);
             return;
         };
-        if let Some(handle) = self.terminals.focus_handle(&id, cx) {
+        if let Some(handle) = self.panes.terminals.focus_handle(&id, cx) {
             window.focus(&handle, cx);
         }
     }
@@ -1881,7 +1830,7 @@ impl Shell {
                 self.follow_turn_diff(&target.ws, target.turn_at, Some(file), cx);
                 self.focus_turns(false);
                 let path = Path::new(&target.repo).join(&target.path);
-                if self.terminals.has_file(&target.ws, &path) {
+                if self.panes.terminals.has_file(&target.ws, &path) {
                     self.edit_path(&target.ws, (&path, None), window, cx);
                 } else {
                     self.report(format!("{} no longer exists", path.display()));
@@ -2090,7 +2039,8 @@ impl Shell {
             self.thread.show_terminal(false);
             self.uncover_root();
             self.controller.release();
-            self.terminals
+            self.panes
+                .terminals
                 .ensure_orchestrator(self.reach.daemon.as_ref(), cx);
             self.focus_overlay(window, cx);
         } else {
@@ -2109,6 +2059,7 @@ impl Shell {
             && !self.thread_shown()
             && !self.root_covered()
             && let Some(handle) = self
+                .panes
                 .terminals
                 .focus_handle(&Terminals::orchestrator_id(), cx)
         {
@@ -2129,16 +2080,14 @@ impl Shell {
     }
 
     fn root_composer(&mut self) -> &mut ComposerHost {
-        self.composers
-            .entry(ORCHESTRATOR.to_owned())
-            .or_insert_with(|| {
-                ComposerHost::new(
-                    &self.chat,
-                    ORCHESTRATOR,
-                    self.root.clone(),
-                    self.reach.daemon.clone(),
-                )
-            })
+        self.composers.open(ORCHESTRATOR, || {
+            ComposerHost::new(
+                &self.chat,
+                ORCHESTRATOR,
+                self.root.clone(),
+                self.reach.daemon.clone(),
+            )
+        })
     }
 
     fn root_key(
@@ -2228,7 +2177,7 @@ impl Shell {
         cx: &mut Context<'_, Self>,
     ) -> bool {
         let id = Terminals::orchestrator_id();
-        let terminals = &self.terminals;
+        let terminals = &self.panes.terminals;
         match self
             .thread
             .choose(number, |keys| terminals.type_into(&id, keys))
@@ -2448,9 +2397,7 @@ impl Shell {
         let changed = self.tabs.apply(key, body)
             && (*key != ViewKey::Procs || self.open_tab() == Some(Tab::Perf));
         changelog_host::read(self, key);
-        if *key == ViewKey::Finished {
-            self.read_picked_unread(cx);
-        }
+        finished_diff_host::read(self, key, cx);
         if changed || suggested || apps || heads || repos || artifacts || findings {
             cx.notify();
         }
@@ -2522,7 +2469,11 @@ impl Shell {
         .into_any_element()
     }
 
-    fn finished_area(&self, cx: &Context<'_, Self>) -> AnyElement {
+    fn finished_area(&mut self, cx: &Context<'_, Self>) -> AnyElement {
+        if let Some(whole) = finished_diff_host::area(self, cx) {
+            return whole;
+        }
+        finished_diff_host::sync(self);
         let shell = cx.entity().downgrade();
         let on_select: finished_view::OnSelect = Rc::new(move |ws, _, cx| {
             shell
@@ -2575,8 +2526,18 @@ impl Shell {
                 .unwrap_or_default();
         });
 
+        let shell = cx.entity().downgrade();
+        let on_whole: finished_view::OnWhole = Rc::new(move |_, cx| {
+            shell
+                .update(cx, finished_diff_host::open)
+                .unwrap_or_default();
+        });
+
         finished_view::screen(
-            self.tabs.finished_shown(),
+            finished_view::Shown {
+                pane: self.tabs.finished_shown(),
+                listed: self.finished.whole.listed.as_ref(),
+            },
             finished_view::Header {
                 back,
                 find: &self.finished.field,
@@ -2584,6 +2545,7 @@ impl Shell {
             &self.pane_scrolls.finished,
             &self.theme,
             &finished_view::Handlers {
+                whole: on_whole,
                 select: on_select,
                 fold: on_fold,
                 restart: on_restart,
@@ -2611,7 +2573,8 @@ impl Shell {
             Some(tab) if self.open_tab() != Some(tab) => self.toggle_tab(tab, window, cx),
             Some(tab) => {
                 if tab == Tab::Orchestrator {
-                    self.terminals
+                    self.panes
+                        .terminals
                         .ensure_orchestrator(self.reach.daemon.as_ref(), cx);
                 }
                 self.focus_overlay(window, cx);
@@ -2955,7 +2918,7 @@ impl Shell {
             Overlay::Composer
         };
         if self.overlay == Overlay::Composer {
-            self.composers.entry(ws.clone()).or_insert_with(|| {
+            self.composers.open(&ws, || {
                 ComposerHost::new(
                     &self.chat,
                     &ws,
@@ -4027,14 +3990,10 @@ impl Shell {
             .map(|card| card.ws.clone())
             .collect();
         let listed = |workspace: &str| listed.contains(workspace);
-        self.terminals.retain(listed);
+        self.panes.retain(listed);
         self.diffs.retain(listed);
         self.diff_column.retain(listed);
-        self.composers
-            .retain(|workspace, _| workspace == ORCHESTRATOR || listed(workspace));
-        self.shells.retain(|workspace| listed(workspace));
-        self.editors.retain(|workspace, _| listed(workspace));
-        self.follows.retain(|workspace, _| listed(workspace));
+        self.composers.retain(listed);
         self.over.switches.retain(|workspace, _| listed(workspace));
         self.over.back.retain(|workspace, _| listed(workspace));
     }
@@ -4295,9 +4254,12 @@ impl Shell {
     fn apply_theme(&mut self, theme: Theme, cx: &mut Context<'_, Self>) {
         self.diffs.set_theme(theme.clone());
         self.reviews.diff.set_theme(theme.clone());
+        if let Some(pane) = self.finished.whole.pane.as_mut() {
+            pane.set_theme(theme.clone());
+        }
         proposals_side::set_theme(self, &theme);
         kit::apply(&theme, cx);
-        self.terminals.set_theme(theme.clone());
+        self.panes.terminals.set_theme(theme.clone());
         self.theme = theme;
         cx.notify();
     }
@@ -4323,8 +4285,7 @@ impl Shell {
         if let Some(scenario) = stub::scenario_of(button) {
             self.notice = self.reach.stub.as_ref().map(|server| {
                 server.switch(scenario);
-                self.terminals.use_host(server.session_sock());
-                self.editors.clear();
+                self.panes.use_host(server.session_sock());
                 format!("Scenario: {}", scenario.name())
             });
             return;
@@ -4423,19 +4384,20 @@ impl Shell {
         let covered = self.root_covered();
         let keyboard = covered
             || self
+                .panes
                 .terminals
                 .focus_handle(&id, cx)
                 .is_some_and(|handle| handle.contains_focused(window, cx));
         let shown = self.thread_shown();
         let content = if covered {
-            self.terminals.hide_all();
+            self.panes.terminals.hide_all();
             if proposals_side::on_root(self) {
                 proposals_side::area(self, cx)
             } else {
                 requests_side::area(self, cx)
             }
         } else if shown {
-            self.terminals.hide_all();
+            self.panes.terminals.hide_all();
             let thread = self.thread.render(&self.theme, &cx.weak_entity());
             let rows = self.root_composer().lines();
             div()
@@ -4449,7 +4411,7 @@ impl Shell {
                 )
                 .into_any_element()
         } else {
-            match self.terminals.view(&id) {
+            match self.panes.terminals.view(&id) {
                 Ok(view) => view,
                 Err(message) => {
                     lines_view::fault(&message);
@@ -5197,9 +5159,8 @@ impl Shell {
             return area;
         }
         let id = self
-            .editors
-            .get(workspace)
-            .and_then(|stack| stack.last())
+            .panes
+            .top_editor(workspace)
             .cloned()
             .unwrap_or_else(|| session_id(workspace, self.kind_of(workspace)));
         if id == session_id(workspace, PaneKind::Claude)
@@ -5207,7 +5168,7 @@ impl Shell {
         {
             return area;
         }
-        match self.terminals.view(&id) {
+        match self.panes.terminals.view(&id) {
             Ok(view) => view,
             Err(message) => {
                 lines_view::fault(&format!("{workspace}: {message}"));
@@ -5219,7 +5180,7 @@ impl Shell {
     /// An agent pane with a server to ask offers to start its agent.
     fn no_terminal(&self, ws: &str, id: &str, cx: &Context<'_, Self>) -> AnyElement {
         if self.reach.daemon.is_some() && id == session_id(ws, PaneKind::Claude) {
-            agent_start::empty_pane(self, ws, cx)
+            agent_start::empty_pane(&self.panes.starts, &self.theme, ws, cx)
         } else {
             self.unavailable("Terminal unavailable")
         }
@@ -5723,6 +5684,7 @@ impl Shell {
             || self.leave_perf_filter(keystroke, window, cx)
             || list_search::search_key(self, keystroke, window, cx)
             || finished_glue::find_key(self, keystroke, window, cx)
+            || finished_diff_host::key(self, keystroke, window, cx)
             || settings_host::leave_find(self, keystroke, window, cx)
     }
 
@@ -6089,8 +6051,10 @@ impl Shell {
         if !bench {
             return Ok(());
         }
-        this.update(cx, |shell, _| shell.terminals.keep_up_to(BENCH_TERMINALS))
-            .map_err(drop)?;
+        this.update(cx, |shell, _| {
+            shell.panes.terminals.keep_up_to(BENCH_TERMINALS);
+        })
+        .map_err(drop)?;
         Self::terminal_panes(this, listed, cx).await?;
         Self::focused_cursor(this, hold, cx).await?;
         Self::other_screens(this, cx).await
@@ -6117,7 +6081,7 @@ impl Shell {
                 writeln!(
                     std::io::stderr(),
                     "terminals={opened} live={} anon_kib={}",
-                    shell.terminals.live(),
+                    shell.panes.terminals.live(),
                     Usage::now().anon_kib
                 )
                 .unwrap_or_default();
@@ -6261,6 +6225,7 @@ impl Shell {
         self.load_column(cx);
         self.release_hidden_top(window, cx);
         self.header_row.width = f32::from(viewport.width) - sizes.sidebar;
+        finished_diff_host::fit(self, window);
         if let Some(workspace) = self.diff_on_screen()
             && let shown = if self.full_diff() == Some(workspace.as_str()) {
                 Placement::Full
@@ -7314,8 +7279,8 @@ impl Render for Shell {
             cx.defer_in(window, more_host::open_more);
         }
         if self
-            .replaced
-            .take()
+            .panes
+            .take_replaced()
             .is_some_and(|old| old.is_focused(window))
         {
             cx.defer_in(window, Self::focus_tab);

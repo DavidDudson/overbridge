@@ -1,6 +1,6 @@
 //! `overbridge pr status`: a PR context bundle plus local facts in, one compact object with the next step out. Pure; no GitHub call of its own.
 
-use ob_prlist::is_rabbit_check;
+use ob_prlist::Bots;
 use ob_shellview::quoted;
 use regress::Regex;
 use serde::Serialize;
@@ -43,6 +43,8 @@ pub struct StatusFacts<'a> {
     pub age_ms: u64,
     /// Why the bundle may be older than it looks.
     pub note: Option<&'a str>,
+    /// The review bots.
+    pub bots: Bots,
 }
 
 impl std::fmt::Debug for StatusFacts<'_> {
@@ -545,14 +547,18 @@ fn last_lines(text: &str, count: usize) -> String {
 }
 
 /// Names of the running checks that hold the PR: gates and the advisory `CodeRabbit` check do not.
-fn pending_names(pr_context: &PrContext, is_gate: &dyn Fn(&str) -> bool) -> Vec<String> {
+fn pending_names(
+    bots: Bots,
+    pr_context: &PrContext,
+    is_gate: &dyn Fn(&str) -> bool,
+) -> Vec<String> {
     pr_context
         .rows
         .iter()
         .filter(|check| {
             check.bucket == CheckBucket::Pending
                 && !is_gate(&check.name)
-                && !is_rabbit_check(&check.name)
+                && !bots.is_advisory(&check.name)
         })
         .map(|check| check.name.clone())
         .collect()
@@ -616,7 +622,7 @@ pub fn status_of(pr_context: &PrContext, status_facts: &StatusFacts<'_>) -> PrSt
                     bucket: row.bucket,
                 })
                 .collect(),
-            pending: pending_names(pr_context, &is_gate),
+            pending: pending_names(status_facts.bots, pr_context, &is_gate),
             passed: pr_context
                 .rows
                 .iter()
@@ -641,7 +647,7 @@ pub fn status_of(pr_context: &PrContext, status_facts: &StatusFacts<'_>) -> PrSt
             in_flight: pr_context
                 .requested
                 .iter()
-                .filter(|request| !is_rabbit_check(&request.login))
+                .filter(|request| !status_facts.bots.is_advisory(&request.login))
                 .map(|request| request.login.clone())
                 .collect(),
             latest: latest_reviews(pr_context),

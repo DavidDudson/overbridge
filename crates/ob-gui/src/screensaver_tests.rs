@@ -120,15 +120,15 @@ fn a_terminal_underneath_sends_no_frames_while_it_shows(cx: &mut TestAppContext)
 
     let visible = cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
-            shell.terminals = Terminals::new(root.clone(), Theme::darcula());
-            shell.terminals.ensure("ws1", PaneKind::Claude, cx);
-            let before = shell.terminals.is_visible("agent-ws1");
+            shell.panes.terminals = Terminals::new(root.clone(), Theme::darcula());
+            shell.panes.terminals.ensure("ws1", PaneKind::Claude, cx);
+            let before = shell.panes.terminals.is_visible("agent-ws1");
             open(shell, window, cx);
             before
         })
     });
     cx.run_until_parked();
-    let after = shell.read_with(cx, |shell, _| shell.terminals.is_visible("agent-ws1"));
+    let after = shell.read_with(cx, |shell, _| shell.panes.terminals.is_visible("agent-ws1"));
 
     assert_eq!([visible, after], [Some(true), Some(false)]);
     std::fs::remove_dir_all(&root).expect("removes");

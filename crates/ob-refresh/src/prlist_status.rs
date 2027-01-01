@@ -4,7 +4,7 @@
 
 use std::cmp::Ordering;
 
-use ob_prlist::{Check, CheckFact, CheckOutcome, ci_ignoring_rabbit, is_rabbit_check};
+use ob_prlist::{Bots, Check, CheckFact, CheckOutcome};
 
 /// Why a PR list could not be read.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -33,18 +33,18 @@ pub fn sorted16(mut names: Vec<String>, unique: bool) -> Vec<String> {
     names
 }
 
-fn is_rabbit(ch: &Check) -> bool {
-    is_rabbit_check(ch.name.as_deref().or(ch.context.as_deref()).unwrap_or(""))
+fn is_advisory(bots: Bots, ch: &Check) -> bool {
+    bots.is_advisory(ch.name.as_deref().or(ch.context.as_deref()).unwrap_or(""))
 }
 
 /// The row's `ci` for GitHub's rollup `state`, with `CodeRabbit`'s checks left out.
 #[must_use]
-pub fn ci_of_checks(state: Option<&str>, checks: &[Check]) -> &'static str {
+pub fn ci_of_checks(bots: Bots, state: Option<&str>, checks: &[Check]) -> &'static str {
     let facts: Vec<CheckFact<'_>> = checks
         .iter()
         .map(|ch| CheckFact {
             name: ch.name.as_deref().or(ch.context.as_deref()).unwrap_or(""),
-            outcome: if !failing_checks(std::slice::from_ref(ch)).is_empty() {
+            outcome: if !failing_checks(bots, std::slice::from_ref(ch)).is_empty() {
                 CheckOutcome::Failed
             } else if running(ch) {
                 CheckOutcome::Running
@@ -54,7 +54,7 @@ pub fn ci_of_checks(state: Option<&str>, checks: &[Check]) -> &'static str {
         })
         .collect();
 
-    ci_ignoring_rabbit(state, &facts)
+    bots.ci_rollup(state, &facts)
 }
 
 fn running(ch: &Check) -> bool {
@@ -66,10 +66,10 @@ fn running(ch: &Check) -> bool {
 
 /// The sorted, distinct names of the checks still running.
 #[must_use]
-pub fn pending_checks(checks: &[Check]) -> Vec<String> {
+pub fn pending_checks(bots: Bots, checks: &[Check]) -> Vec<String> {
     let names = checks
         .iter()
-        .filter(|ch| running(ch) && !is_rabbit(ch))
+        .filter(|ch| running(ch) && !is_advisory(bots, ch))
         .map(|ch| {
             ch.name
                 .as_deref()
@@ -84,7 +84,7 @@ pub fn pending_checks(checks: &[Check]) -> Vec<String> {
 
 /// The sorted, distinct names of the failed checks, at most `MAX_FAILING`.
 #[must_use]
-pub fn failing_checks(checks: &[Check]) -> Vec<String> {
+pub fn failing_checks(bots: Bots, checks: &[Check]) -> Vec<String> {
     let names = checks
         .iter()
         .filter_map(|ch| {
@@ -100,7 +100,7 @@ pub fn failing_checks(checks: &[Check]) -> Vec<String> {
             );
             let name = ch.name.as_deref().or(ch.context.as_deref())?;
 
-            (failed && !name.is_empty() && !is_rabbit_check(name)).then(|| name.to_owned())
+            (failed && !name.is_empty() && !bots.is_advisory(name)).then(|| name.to_owned())
         })
         .collect();
 
@@ -110,6 +110,7 @@ pub fn failing_checks(checks: &[Check]) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testkit_bots::BOTS;
     use pretty_assertions::assert_eq;
 
     #[test]
@@ -128,8 +129,8 @@ mod tests {
             run("d", "IN_PROGRESS", ""),
         ];
 
-        assert_eq!(failing_checks(&checks), vec!["a", "b"]);
-        assert_eq!(pending_checks(&checks), vec!["d"]);
+        assert_eq!(failing_checks(BOTS, &checks), vec!["a", "b"]);
+        assert_eq!(pending_checks(BOTS, &checks), vec!["d"]);
         assert_eq!(cmp16("\u{ffff}", "\u{10000}"), Ordering::Greater);
     }
 }
