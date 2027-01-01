@@ -5084,11 +5084,15 @@ dependencies = [
  "ob-provider-github-actions",
  "ob-provider-github-actions-run",
  "ob-provider-github-issues",
+ "ob-provider-github-issues-run",
  "ob-provider-jira",
+ "ob-provider-jira-run",
  "ob-provider-js-package-managers",
  "ob-provider-languages",
  "ob-provider-nx",
+ "ob-provider-nx-run",
  "ob-provider-rust",
+ "ob-provider-rust-run",
  "ob-provider-typescript",
  "ob-prs-run",
  "ob-refresh",
@@ -5100,6 +5104,7 @@ dependencies = [
  "ob-stack",
  "ob-state",
  "ob-testkit",
+ "ob-tickets",
  "ob-top-run",
  "ob-view",
  "ob-watch",
@@ -5304,7 +5309,9 @@ dependencies = [
  "ob-provider-all",
  "ob-provider-js-package-managers",
  "ob-provider-nx",
+ "ob-provider-nx-run",
  "ob-provider-rust",
+ "ob-provider-rust-run",
  "ob-provider-typescript",
  "ob-section",
  "ob-shellview",
@@ -6183,6 +6190,8 @@ dependencies = [
  "ob-provider-all",
  "ob-provider-coderabbit-run",
  "ob-provider-copilot-run",
+ "ob-provider-github-issues-run",
+ "ob-provider-jira-run",
  "ob-pty",
  "ob-refresh",
  "ob-section",
@@ -6586,10 +6595,52 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-provider-github-issues-run"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-config",
+ "ob-config-run",
+ "ob-env",
+ "ob-git",
+ "ob-ids",
+ "ob-prlist",
+ "ob-refresh",
+ "ob-tickets",
+ "ob-workitem",
+ "pretty_assertions",
+ "regress",
+ "rstest",
+ "serde_json",
+ "tempfile",
+ "url",
+]
+
+[[package]]
 name = "ob-provider-jira"
 version = "0.1.0-dev"
 dependencies = [
  "ob-provider",
+]
+
+[[package]]
+name = "ob-provider-jira-run"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-config",
+ "ob-fs",
+ "ob-ids",
+ "ob-prlist",
+ "ob-proto",
+ "ob-refresh",
+ "ob-tickets",
+ "ob-workitem",
+ "pretty_assertions",
+ "regress",
+ "reqwest",
+ "rstest",
+ "serde_json",
+ "tempfile",
+ "tokio",
 ]
 
 [[package]]
@@ -6630,12 +6681,41 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-provider-nx-run"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-check",
+ "ob-proto",
+ "ob-provider-all",
+ "ob-shellview",
+ "ob-termtext",
+ "pretty_assertions",
+ "rstest",
+ "serde_json",
+ "thiserror 2.0.27",
+]
+
+[[package]]
 name = "ob-provider-rust"
 version = "0.1.0-dev"
 dependencies = [
  "ob-lang",
  "ob-provider",
  "ob-shellview",
+]
+
+[[package]]
+name = "ob-provider-rust-run"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-check",
+ "ob-checkq",
+ "ob-glob",
+ "ob-provider-all",
+ "ob-shellview",
+ "pretty_assertions",
+ "rstest",
+ "serde_json",
 ]
 
 [[package]]
@@ -6747,6 +6827,8 @@ dependencies = [
  "ob-provider-all",
  "ob-provider-coderabbit-run",
  "ob-provider-copilot-run",
+ "ob-provider-github-issues-run",
+ "ob-provider-jira-run",
  "ob-spawn",
  "ob-stacks",
  "ob-tickets",
@@ -6761,7 +6843,6 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.27",
  "toml 1.2.3+spec-1.1.0",
- "url",
 ]
 
 [[package]]
@@ -6850,12 +6931,13 @@ dependencies = [
  "ob-proto",
  "ob-provider",
  "ob-provider-all",
+ "ob-provider-github-issues-run",
+ "ob-provider-jira-run",
  "ob-provider-typescript",
  "ob-refresh",
  "ob-shellview",
  "ob-stacks",
  "ob-termtext",
- "ob-tickets",
  "ob-time",
  "ob-turn",
  "pretty_assertions",
@@ -7249,6 +7331,8 @@ dependencies = [
  "ob-provider-copilot-run",
  "ob-provider-git-hooks",
  "ob-provider-github-actions-run",
+ "ob-provider-github-issues-run",
+ "ob-provider-jira-run",
  "ob-provider-languages",
  "ob-provider-rust",
  "ob-provider-typescript",
@@ -7297,23 +7381,21 @@ dependencies = [
  "ob-fs",
  "ob-gh",
  "ob-git",
- "ob-ids",
  "ob-meter",
  "ob-proc",
  "ob-proto",
  "ob-provider-all",
- "ob-refresh",
+ "ob-provider-github-issues-run",
+ "ob-provider-jira-run",
  "ob-shellview",
  "ob-spawn",
  "ob-tickets",
  "pretty_assertions",
- "reqwest",
  "rstest",
  "serde",
  "serde_json",
  "tempfile",
  "tokio",
- "url",
 ]
 
 [[package]]
@@ -7445,7 +7527,9 @@ dependencies = [
  "ob-provider-github-actions",
  "ob-provider-github-actions-run",
  "ob-provider-github-issues",
+ "ob-provider-github-issues-run",
  "ob-provider-jira",
+ "ob-provider-jira-run",
  "ob-provider-js-package-managers",
  "ob-provider-languages",
  "ob-provider-nx",

@@ -308,7 +308,7 @@ pub(super) fn start_stack(
     let block = project_management(&config, (repo, &default))?;
     let bare = bare_path(&ctx.env.root, repo);
     let path = (ctx.var)("PATH");
-    let names = ItemNames::new(block, &bare, path.as_deref()).map_err(named)?;
+    let names = ItemNames::new(block, &bare, path.as_deref(), ctx.items).map_err(named)?;
 
     // resolve every item before anything exists, so a typo in the last id leaves nothing behind
     let branches = resolve_branches(&names, ids)?;

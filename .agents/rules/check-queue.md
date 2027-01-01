@@ -2,6 +2,8 @@
 paths:
   - "crates/ob-checkq/**"
   - "crates/ob-check/**"
+  - "crates/ob-provider-nx-run/**"
+  - "crates/ob-provider-rust-run/**"
   - "crates/ob-checks/**"
   - "crates/ob-config/src/root/machine.rs"
   - "crates/ob-machine/src/reclaim*.rs"
@@ -23,7 +25,7 @@ paths:
 - Refuse a new check for unacknowledged inbox messages only at `run`'s entry (`crates/ob-check/src/flow/inbox_gate.rs`), never for a detached holder or a check inside a held run.
 - Apply `check-defer` only to a direct run, never a `--changed` step or a detached holder; `--force` overrides it (`crates/ob-check/src/flow/defer.rs`).
 - Add a new command wrapper (`direnv exec`, `nix develop -c` and the like) to `wrapped_command` in `crates/ob-shellview/src/invocations.rs`; never unwrap `overbridge check`.
-- Under `check-split`, give a cargo ticket its worktree as `lane`: one runs per lane, a held sibling blocks no one and takes its place again when the lane frees. Split only a command whose per-package parts run the same tests (`crates/ob-check/src/changed/cargo.rs`).
+- Under `check-split`, give a cargo ticket its worktree as `lane`: one runs per lane, a held sibling blocks no one and takes its place again when the lane frees. Split only a command whose per-package parts run the same tests (`crates/ob-provider-rust-run/src/cargo.rs`).
 - Keep `check --fails-on-base` one queued `fails-on-base` command (`crates/ob-check/src/fails_on_base`), so a detached holder carries the verdict and cleanup. Count a base run as proof only on a runner's failed-test line with no sign of a broken run; a new runner is a row in `verdict.rs`.
 - Refuse `sh -c` scripts that chain commands (`chain_refusal`, `crates/ob-checkq/src/command.rs`).
 - Look up ticket owners in one batch per poll, never one `ps` per ticket.
@@ -42,6 +44,7 @@ paths:
 - Treat only exit 0 as a recorded run time for `skip-queue-seconds`.
 - Use `ob_checkq::predict` only for what is shown (ETAs); the gate and the time limit read exact run times (`recorded_for`). Mark an estimate taken from similar commands.
 - Let a heavy check skip the queue only through `heavy_skips_queue` (`crates/ob-checkq/src/gate.rs`): every kept run quick, the memory floor held, running heavy checks within `heavy-max-parallel`.
+- Put a build tool's recorded targets, summary formats, light subcommands, graph walk, run env, job flags, scope exemptions, run profile, test-target flags and build-output variable in the `Planner` of its `ob-provider-*-run` crate, never in `ob-check`; unit tests in `ob-check` stub it from `Planner::NONE`.
 - Add a heavy program to the `heavy_programs` fact of its `ob-provider-*` crate, or to `heavy_processes` when only reclaim treats it as heavy. Add a check's env variable to `check_env`.
 - Write a check-command command key only after `record::redact_command` redacts it.
 - Key a reuse of a check on the worktree tree, or on `check-inputs` globs (`inputs:` prefix; no match means no reuse).

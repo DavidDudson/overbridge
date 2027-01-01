@@ -1,8 +1,9 @@
 //! Which commands count as heavy: they wait in the check queue.
 
 use ob_provider::Registry;
-use ob_shellview::Vocabulary;
 use ob_shellview::invocations;
+
+use crate::changed::Planner;
 
 /// Package scripts that are heavy.
 const HEAVY_SCRIPTS: [&str; 10] = [
@@ -17,47 +18,6 @@ const HEAVY_SCRIPTS: [&str; 10] = [
     "ci",
     "tsc",
 ];
-/// `nx` subcommands that only read the project graph or configuration.
-const LIGHT_NX: &[&str] = &[
-    "graph",
-    "show",
-    "list",
-    "report",
-    "reset",
-    "daemon",
-    "format:check",
-    "format:write",
-    "format",
-    "connect",
-    "login",
-    "logout",
-    "init",
-    "--version",
-    "-v",
-    "--help",
-    "-h",
-];
-/// `cargo` subcommands that neither compile nor run tests.
-const LIGHT_CARGO: &[&str] = &[
-    "add",
-    "clean",
-    "deny",
-    "fetch",
-    "fmt",
-    "generate-lockfile",
-    "help",
-    "locate-project",
-    "machete",
-    "metadata",
-    "remove",
-    "search",
-    "sort",
-    "tree",
-    "update",
-    "version",
-];
-/// `cargo` flags before the subcommand whose value is the next word.
-const CARGO_VALUE_FLAGS: &[&str] = &["--color", "--config", "-C", "-Z"];
 /// `just` flags that only list, print or format recipes.
 const LIGHT_JUST_FLAGS: &[&str] = &[
     "--dump",
@@ -106,13 +66,6 @@ fn positionals<'a>(args: &'a [String], value_flags: &[&str]) -> Vec<(usize, &'a 
     out
 }
 
-/// Whether `cargo` only formats, reads or edits manifests.
-fn is_light_cargo(args: &[String]) -> bool {
-    positionals(args, CARGO_VALUE_FLAGS)
-        .first()
-        .is_none_or(|(_, sub)| LIGHT_CARGO.contains(sub))
-}
-
 /// Whether `just` only lists recipes or runs formatting ones. What any other recipe runs is unknown.
 fn is_light_just(args: &[String]) -> bool {
     let recipes = positionals(args, JUST_VALUE_FLAGS);
@@ -134,28 +87,14 @@ fn is_format_recipe(name: &str) -> bool {
         && !words().any(|word| matches!(word, "build" | "clippy" | "lint" | "test"))
 }
 
-/// Whether the nx target or script is light.
-fn is_light(program: &str, args: &[String]) -> bool {
-    let first = args
-        .iter()
-        .find(|lhs| !lhs.starts_with('-') || *lhs == "--version" || *lhs == "--help");
-
-    if program == "nx" {
-        return first.is_some_and(|fmt| LIGHT_NX.contains(&fmt.as_str()));
-    }
-
+/// Whether a program was only asked for its version or help.
+fn is_light(args: &[String]) -> bool {
     args.iter().any(|lhs| lhs == "--version" || lhs == "--help")
 }
 
-/// Whether the command runs cargo, itself or through a `just` recipe.
-pub(crate) fn uses_cargo(argv: &[String], vocabulary: Vocabulary) -> bool {
-    invocations(argv, 0, vocabulary)
-        .iter()
-        .any(|inv| !inv.is_package_script && matches!(inv.program.as_str(), "cargo" | "just"))
-}
-
 /// Whether the command compiles or runs a whole toolchain.
-pub(crate) fn is_heavy(providers: Registry, argv: &[String]) -> bool {
+#[must_use]
+pub fn is_heavy(providers: Registry, planners: &[Planner], argv: &[String]) -> bool {
     invocations(argv, 0, providers.vocabulary())
         .iter()
         .any(|inv| {
@@ -166,12 +105,14 @@ pub(crate) fn is_heavy(providers: Registry, argv: &[String]) -> bool {
             }
 
             match inv.program.as_str() {
-                "cargo" => !is_light_cargo(&inv.args),
                 "just" => !is_light_just(&inv.args),
-                program => {
-                    providers.heavy_programs().any(|heavy| heavy == program)
-                        && !is_light(program, &inv.args)
-                }
+                program => planners
+                    .iter()
+                    .find_map(|planner| (planner.heavy)(program, &inv.args))
+                    .unwrap_or_else(|| {
+                        providers.heavy_programs().any(|heavy| heavy == program)
+                            && !is_light(&inv.args)
+                    }),
             }
         })
 }

@@ -20,6 +20,7 @@ fn main() -> ExitCode {
         &args,
         Sources {
             providers: ob_provider::registry![],
+            planners: &[],
             vars: &lookup,
             worklist: || None,
         },

@@ -1,9 +1,15 @@
 //! The providers `ob` links, in the order output follows.
 
+use ob_check::Planner;
 use ob_lang::Languages;
 use ob_prlist::Bots;
 use ob_provider::Registry;
+use ob_refresh::top_port::TopProviders;
+use ob_refresh::worklist_link::LinkProviders;
+use ob_refresh::worklist_port::WorkListProviders;
+use ob_tickets::{ReplyProvider, StatusProvider};
 use ob_watch::CiProvider;
+use ob_work::ItemProviders;
 use ob_work::Reviewers;
 
 pub const PROVIDERS: Registry = ob_provider::registry![
@@ -34,7 +40,37 @@ pub const BOTS: Bots = Bots(&[
     ob_provider_coderabbit_run::BOT,
 ]);
 
+/// The build tools of `check`, in the order they claim a repo.
+pub const PLANNERS: &[Planner] = &[ob_provider_nx_run::PLANNER, ob_provider_rust_run::PLANNER];
+
 pub const CI: CiProvider = ob_provider_github_actions_run::CI;
+
+pub const TOP: TopProviders = &[
+    ob_provider_github_issues_run::TOP,
+    ob_provider_jira_run::TOP,
+];
+
+pub const WORK: WorkListProviders = &[
+    ob_provider_github_issues_run::WORK,
+    ob_provider_jira_run::WORK,
+];
+
+pub const ITEMS: ItemProviders = &[
+    ob_provider_github_issues_run::ITEMS,
+    ob_provider_jira_run::ITEMS,
+];
+
+pub const LINKS: LinkProviders = &[
+    ob_provider_github_issues_run::LINK,
+    ob_provider_jira_run::LINK,
+];
+
+pub const REPLIES: &[ReplyProvider] = &[ob_provider_jira_run::REPLY];
+
+pub const TRACKERS: &[StatusProvider] = &[
+    ob_provider_github_issues_run::STATUS,
+    ob_provider_jira_run::STATUS,
+];
 
 /// The reviewers outside the panel, in the order output follows.
 pub const REVIEWERS: Reviewers = Reviewers {

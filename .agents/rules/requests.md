@@ -30,7 +30,8 @@ paths:
 - Send a proposal's line notes in `proposal-decide`'s `note` as one string that names each file line. Approve and deny take it too, and the review result lists theirs under `notes`.
 - Write proposal store files 0600 in a 0700 folder, atomically by rename, with at most 20 open proposals.
 - `guard apply` and `reject` refuse under an agent (exit 77), in an admin workspace and off a TTY. Show the diff, confirm, then re-check the file is unchanged before the rename.
-- When the root `config.yml` or its folder is not writable, `guard apply` refuses, and no reply or guard hint names it: they give the change to make in the generating source.
+- When the root `config.yml` or its folder is not writable, `guard apply` refuses, and no reply or guard hint names it: they give the change to make in the generating source. `guard propose` and `draft` save nothing then, and `propose` refuses a read-only file.
+- Save a rule proposal only with a diff that applies (or none). obd rejects one that stops applying (`ob_guardprop::expire`) and tells its workspace. Never reject on a git run that did not finish or on a config that is itself invalid.
 - Keep the `propose` batch file shape (`{v:1,nextId,proposals,waiter?}`) in step with the views that read it. The window is the review surface: `propose review` needs the server and opens nothing.
 - `propose` is MCP-only plus the user-typed `propose open`.
 - Take the proposal store lock with `ob_fs::StateLock` (`store.rs`), the one lock scheme the shared state files use.

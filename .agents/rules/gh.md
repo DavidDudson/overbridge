@@ -18,6 +18,7 @@ paths:
   - "crates/ob-work/src/**"
   - "crates/ob-decor-run/src/**"
   - "crates/ob-workitem/src/**"
+  - "crates/ob-provider-github-issues-run/src/**"
   - "crates/ob-cmd/src/**"
   - "crates/ob-review/src/**"
   - "crates/ob-history-native/src/export_cmd.rs"

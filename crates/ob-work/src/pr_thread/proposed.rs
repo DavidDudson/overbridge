@@ -4,6 +4,7 @@ use std::path::Path;
 
 use ob_cli::{Env, GitCli};
 use ob_config::CommentMode;
+use ob_tickets::{ReplyProvider, Said};
 use serde_json::Value;
 
 use super::facts::{REPLY_MARKER, thread_from, unclaimed};
@@ -16,14 +17,14 @@ const QUOTE_QUERY: &str = "query($id:ID!){ viewer{ login } node(id:$id){ __typen
   comments(first:100){ totalCount nodes{ body author{ login __typename } } } } } }";
 
 /// What a drafted comment answers.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug)]
 enum Target<'id> {
     Thread,
     Issue { slug: &'id str, number: u64 },
-    Ticket,
+    Ticket(&'static ReplyProvider),
 }
 
-fn target_of(id: &str) -> Option<Target<'_>> {
+fn target_of<'id>(id: &'id str, replies: &'static [ReplyProvider]) -> Option<Target<'id>> {
     let named = |part: &str| {
         !part.is_empty()
             && !part.starts_with(['-', '.'])
@@ -41,8 +42,8 @@ fn target_of(id: &str) -> Option<Target<'_>> {
             .map(|number| Target::Issue { slug, number });
     }
 
-    if ob_tickets::jira::is_written_key(id) {
-        return Some(Target::Ticket);
+    if let Some(tracker) = replies.iter().find(|tracker| (tracker.claims)(id)) {
+        return Some(Target::Ticket(tracker));
     }
 
     id_ok(id).then_some(Target::Thread)
@@ -55,10 +56,19 @@ pub struct QuotedThread {
     pub holds: bool,
 }
 
-fn quote(host: &dyn Host, ws: &str, id: &str) -> Result<QuotedThread, String> {
-    let target = target_of(id).ok_or_else(|| {
-        "expected a review thread id (the `threadId` of the pickup listing), owner/repo#number or a Jira key"
-            .to_owned()
+fn quote(
+    host: &dyn Host,
+    replies: &'static [ReplyProvider],
+    ws: &str,
+    id: &str,
+) -> Result<QuotedThread, String> {
+    let target = target_of(id, replies).ok_or_else(|| {
+        let keys: Vec<&str> = replies.iter().map(|tracker| tracker.label).collect();
+
+        format!(
+            "expected a review thread id (the `threadId` of the pickup listing), owner/repo#number or {}",
+            keys.join(" or ")
+        )
     })?;
 
     if host.is_review(ws).map_err(|why| why.to_string())? {
@@ -67,7 +77,7 @@ fn quote(host: &dyn Host, ws: &str, id: &str) -> Result<QuotedThread, String> {
         );
     }
 
-    if target != Target::Thread {
+    if !matches!(target, Target::Thread) {
         return Ok(QuotedThread {
             place: id.to_owned(),
             comments: Vec::new(),
@@ -132,23 +142,26 @@ fn quote(host: &dyn Host, ws: &str, id: &str) -> Result<QuotedThread, String> {
 fn post(
     host: &dyn Host,
     under_agent: bool,
-    ws: &str,
+    (replies, ws): (&'static [ReplyProvider], &str),
     (id, body, seen): (&str, &str, &[(String, String)]),
 ) -> Result<(), String> {
     if under_agent {
         return Err("only the user posts a reply: nothing was sent".to_owned());
     }
-    if quote(host, ws, id)?.comments != seen {
+    if quote(host, replies, ws, id)?.comments != seen {
         return Err("the thread changed since this reply was written: nothing was sent".to_owned());
     }
     let unconfirmed =
         |why: &str| format!("the post was not confirmed, so check before approving again: {why}");
 
-    let said = match target_of(id) {
-        Some(Target::Ticket) => {
-            return host
-                .jira(&["issue", "comment", "add", "--no-input", "--", id, body])
-                .map_err(|why| unconfirmed(&why));
+    let said = match target_of(id, replies) {
+        Some(Target::Ticket(tracker)) => {
+            let said: Said = (tracker.comment)(id, body, &|argv| host.tracker(argv));
+
+            return said
+                .ok
+                .then_some(())
+                .ok_or_else(|| unconfirmed(&said.stderr));
         }
         Some(Target::Issue { slug, number }) => {
             host.publishable(slug, &[("body", body)])?;
@@ -216,10 +229,10 @@ fn disarm(host: &dyn Host, ws: &str) -> Result<(), String> {
 fn held_quote(
     host: &dyn Host,
     mode: CommentMode,
-    ws: &str,
+    (replies, ws): (&'static [ReplyProvider], &str),
     id: &str,
 ) -> Result<QuotedThread, String> {
-    let quoted = quote(host, ws, id)?;
+    let quoted = quote(host, replies, ws, id)?;
 
     if mode != CommentMode::Proposal {
         return Ok(quoted);
@@ -239,7 +252,7 @@ fn held_quote(
 pub fn reply_quote(
     env: &Env,
     bots: Bots,
-    runs: CiRuns,
+    (runs, replies): (CiRuns, &'static [ReplyProvider]),
     ws: &str,
     id: &str,
 ) -> Result<QuotedThread, String> {
@@ -256,13 +269,13 @@ pub fn reply_quote(
         runs,
     };
 
-    held_quote(&host, mode, ws, id)
+    held_quote(&host, mode, (replies, ws), id)
 }
 
 #[must_use]
 pub fn post_reply(
     (env, bots): (&Env, Bots),
-    (meta, runs): (&Path, CiRuns),
+    (meta, runs, replies): (&Path, CiRuns, &'static [ReplyProvider]),
     (ws, now_ms): (&str, u64),
     under_agent: bool,
     (id, body, seen): (&str, &str, &[(String, String)]),
@@ -274,7 +287,7 @@ pub fn post_reply(
         server: &NoServer,
         runs,
     };
-    let outcome = post(&host, under_agent, ws, (id, body, seen));
+    let outcome = post(&host, under_agent, (replies, ws), (id, body, seen));
     let audit = Audit {
         history: meta.join("history"),
         ws,
@@ -305,6 +318,8 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    const REPLIES: &[ReplyProvider] = &[ob_provider_jira_run::REPLY];
     use crate::pr_target::Refusal;
     use crate::pr_thread::Held;
 
@@ -360,10 +375,13 @@ mod tests {
             }
         }
 
-        fn jira(&self, args: &[&str]) -> Result<(), String> {
-            self.sent.borrow_mut().push(args.join(" "));
+        fn tracker(&self, argv: &[&str]) -> Said {
+            self.sent.borrow_mut().push(argv.join(" "));
 
-            Ok(())
+            Said {
+                ok: true,
+                ..Said::default()
+            }
         }
 
         fn held(&self, _ws: &str) -> Result<Vec<Held>, Refusal> {
@@ -394,7 +412,7 @@ mod tests {
     #[test]
     fn a_claimed_thread_is_quoted_with_its_place_and_author() {
         assert_eq!(
-            quote(&world(7), "ws1", ID),
+            quote(&world(7), REPLIES, "ws1", ID),
             Ok(QuotedThread {
                 place: "o/r#7 src/a.rs:4".to_owned(),
                 comments: vec![("ann".to_owned(), "why?".to_owned())],
@@ -405,12 +423,12 @@ mod tests {
 
     #[rstest]
     #[case::an_issue_or_pr("o/r#9", &["body=done"])]
-    #[case::a_jira_key("ENG-12", &["issue comment add --no-input -- ENG-12 done"])]
+    #[case::a_jira_key("ENG-12", &["jira issue comment add --no-input -- ENG-12 done"])]
     #[case::no_target("o/r#x", &[])]
     #[case::a_path_in_the_slug("o/..#1", &[])]
     fn a_drafted_comment_is_posted_where_it_names(#[case] target: &str, #[case] want: &[&str]) {
         let host = world(7);
-        let sent = post(&host, false, "ws1", (target, "done", &[]));
+        let sent = post(&host, false, (REPLIES, "ws1"), (target, "done", &[]));
 
         assert_eq!(
             (sent.is_ok(), host.sent.into_inner()),
@@ -432,7 +450,7 @@ mod tests {
         #[case] want: &[&str],
     ) {
         let host = World { stuck, ..world(7) };
-        let quoted = held_quote(&host, mode, "ws1", "other/repo#3");
+        let quoted = held_quote(&host, mode, (REPLIES, "ws1"), "other/repo#3");
 
         assert_eq!(
             (
@@ -456,7 +474,7 @@ mod tests {
     ) {
         let host = world(claimed_pr);
         let seen = [("ann".to_owned(), quoted.to_owned())];
-        let sent = post(&host, under_agent, "ws1", (ID, "done", &seen));
+        let sent = post(&host, under_agent, (REPLIES, "ws1"), (ID, "done", &seen));
 
         assert_eq!(
             (sent.is_ok(), host.sent.into_inner()),

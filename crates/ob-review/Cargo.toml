@@ -13,7 +13,6 @@ publish.workspace = true
 name = "ob_review"
 
 [dependencies]
-ob-tickets = { path = "../ob-tickets" }
 ob-action = { path = "../ob-action" }
 ob-refresh = { path = "../ob-refresh" }
 ob-cmd = { path = "../ob-cmd" }
@@ -43,6 +42,8 @@ serde_json.workspace = true
 
 [dev-dependencies]
 ob-provider-all = { path = "../ob-provider-all" }
+ob-provider-github-issues-run = { path = "../ob-provider-github-issues-run" }
+ob-provider-jira-run = { path = "../ob-provider-jira-run" }
 ob-provider-typescript = { path = "../ob-provider-typescript" }
 pretty_assertions.workspace = true
 rstest.workspace = true
