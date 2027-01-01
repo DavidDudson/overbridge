@@ -4,6 +4,7 @@
 use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use ob_armada::{Armada, Limits, Stacking, Status, chain, focus_stuck};
 use ob_proto::state::{Standing, record_standing};
 use serde_json::{Map, Value};
 
@@ -302,7 +303,7 @@ fn armada_label(meta: &Path, blocked: &Value) -> Option<String> {
     let path = meta.join("armada").join(format!("{name}.json"));
     let armada = std::fs::read(path)
         .ok()
-        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
+        .and_then(|bytes| serde_json::from_slice::<Armada>(&bytes).ok());
     let told = armada
         .as_ref()
         .zip(text(blocked, "item"))
@@ -311,46 +312,50 @@ fn armada_label(meta: &Path, blocked: &Value) -> Option<String> {
     Some(told.unwrap_or_else(|| format!("blocked on {on} in armada {name}")))
 }
 
-/// What `armada` says of `item` (`repo#id`), blocked on `on`: the first item it comes after that has not landed,
-/// else that `on` has landed. None when the file says neither.
-fn armada_wait(armada: &Value, item: &str, on: &str) -> Option<String> {
-    let items = armada.get("items")?.as_array()?;
-    let find = |key: &str| {
-        items.iter().find(|row| {
-            text(row, "repo")
-                .zip(text(row, "id"))
-                .is_some_and(|(repo, id)| key.split_once('#') == Some((repo, id)))
-        })
+/// What `armada` says of `item` (`repo#id`), blocked on `on`: an item it comes after that has not landed, else that
+/// `on` has landed. None when the file says neither.
+fn armada_wait(armada: &Armada, item: &str, on: &str) -> Option<String> {
+    let row = armada.item(item)?;
+    let open = || {
+        row.after
+            .iter()
+            .filter_map(|after| armada.item(after))
+            .filter(|blocker| !blocker.status.landed())
     };
-    let landed = |key: &str| {
-        let status = find(key).and_then(|row| text(row, "status"));
+    // one with a PR up may be built on, so one without names the hold better
+    let holds = open()
+        .find(|blocker| blocker.status != Status::PrOpen)
+        .or_else(|| open().next());
 
-        matches!(status, Some("merged" | "dropped"))
-    };
-    let row = find(item)?;
-    let open = row
-        .get("after")?
-        .as_array()?
-        .iter()
-        .filter_map(Value::as_str)
-        .find(|after| !landed(after));
-
-    if let Some(open) = open {
-        let name = text(armada, "name").unwrap_or_default();
-
-        return Some(format!("blocked on {open} in armada {name}"));
+    if let Some(blocker) = holds {
+        return Some(format!(
+            "blocked on {} in armada {}",
+            blocker.key(),
+            armada.name
+        ));
     }
-    let queued = text(row, "status").is_none_or(|status| status == "pending");
     // `armada drop` takes an item out of every `after`, so only a listed one is known to have landed
-    if !queued || armada.get("paused").is_some_and(truthy) || !landed(on) {
+    let landed = armada
+        .item(on)
+        .is_some_and(|blocker| blocker.status.landed());
+
+    if row.status != Status::Pending || armada.paused || !landed {
         return None;
     }
-    let held_back = armada.get("focus").is_some_and(truthy)
-        || row
-            .get("retry_at")
-            .and_then(Value::as_u64)
-            .is_some_and(|at| at > now_ms());
-    let wait = if held_back {
+    let focus = chain(armada);
+    // only a stuck focus asks for the limits, and a repo's own stacking is not read here
+    let limits = Limits {
+        max_parallel: usize::MAX,
+        open: usize::MAX,
+        now_ms: now_ms(),
+        freezes: false,
+        repo: &|_| (Stacking::GhStack, 0),
+        class: &|_| 0,
+    };
+    let outside_focus =
+        !focus.is_empty() && !focus.contains(item) && focus_stuck(armada, limits).is_none();
+    let backing_off = row.retry_at.is_some_and(|at| at > limits.now_ms);
+    let wait = if outside_focus || backing_off {
         "to be thawed"
     } else {
         "for a free slot"
@@ -491,7 +496,11 @@ mod tests {
     #[case::paused_armada(json!({"paused": true}), "merged", json!({}), "blocked on app#7 in armada night")]
     #[case::stalled_itself(json!({}), "merged", json!({"status": "stalled"}), "blocked on app#7 in armada night")]
     #[case::another_still_open(json!({}), "merged", json!({"after": ["app#6", "app#7"]}), "blocked on app#6 in armada night")]
-    #[case::focused_armada(json!({"focus": "app#6"}), "merged", json!({}), "app#7 landed, waiting to be thawed")]
+    #[case::focused_elsewhere(json!({"focus": "app#6"}), "merged", json!({}), "app#7 landed, waiting to be thawed")]
+    #[case::focus_landed(json!({"focus": "app#7"}), "merged", json!({}), "app#7 landed, waiting for a free slot")]
+    #[case::in_the_focus_chain(json!({"focus": "app#8"}), "merged", json!({}), "app#7 landed, waiting for a free slot")]
+    #[case::focus_stuck(json!({"focus": "app#5"}), "merged", json!({}), "app#7 landed, waiting for a free slot")]
+    #[case::one_with_no_pr_named_first(json!({}), "merged", json!({"after": ["app#4", "app#6", "app#7"]}), "blocked on app#6 in armada night")]
     #[case::start_backing_off(json!({}), "merged", json!({"retry_at": u64::MAX}), "app#7 landed, waiting to be thawed")]
     fn an_armada_block_names_what_still_holds_the_item(
         #[case] extra: Value,
@@ -506,6 +515,8 @@ mod tests {
             .unwrap()
             .extend(held.as_object().unwrap().clone());
         let mut armada = json!({"name": "night", "items": [
+            {"repo": "app", "id": "4", "status": "pr-open"},
+            {"repo": "app", "id": "5", "status": "stalled"},
             {"repo": "app", "id": "6", "status": "running"},
             {"repo": "app", "id": "7", "status": blocker},
             item
@@ -522,8 +533,10 @@ mod tests {
 
     #[test]
     fn a_blocker_taken_out_of_the_armada_is_not_called_landed() {
-        let armada =
-            json!({"items": [{"repo": "app", "id": "8", "status": "pending", "after": []}]});
+        let armada: Armada = serde_json::from_value(json!({"name": "night", "items": [
+            {"repo": "app", "id": "8", "status": "pending", "after": []}
+        ]}))
+        .unwrap();
 
         assert_eq!(armada_wait(&armada, "app#8", "app#7"), None);
     }

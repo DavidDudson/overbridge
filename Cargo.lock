@@ -5369,6 +5369,7 @@ version = "0.1.0-dev"
 dependencies = [
  "jiff 1.1.1",
  "ob-argv",
+ "ob-armada",
  "ob-automation",
  "ob-config",
  "ob-config-run",
