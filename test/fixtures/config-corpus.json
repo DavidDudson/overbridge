@@ -17015,7 +17015,7 @@
     "kind": "root",
     "yaml": "rust:\n  hook: on\n",
     "expect": {
-      "err": "config.yml:\n  rust: unknown key (allowed: version, max-workspaces, defaults, owners, repos, skill-extensions, persona-dirs, guard, github-orgs, priority-classes, agent, agent-rules, pr-label-rules, agent-launch, agent-roles, cpu-priority, reap, agent-gate, mods-dir, bundled-mods, mods-off, tmux-conf, prices, runner-rates, perf, timeouts, watch, review-env, reclaim, gh-bulk, native-tools, request, question-timeout, logs, sidebar-run, working-hours, check-wake, decorators, bindings, pty)"
+      "err": "config.yml:\n  rust: unknown key (allowed: version, max-workspaces, defaults, owners, repos, skill-extensions, persona-dirs, guard, github-orgs, priority-classes, agent, agent-rules, pr-label-rules, agent-launch, agent-roles, cpu-priority, reap, agent-gate, mods-dir, bundled-mods, mods-off, tmux-conf, prices, runner-rates, perf, timeouts, watch, review-env, reclaim, gh-bulk, native-tools, request, question-timeout, logs, sidebar-run, working-hours, check-wake, decorators, bindings, pty, editor)"
     }
   },
   {
@@ -58719,9 +58719,9 @@
   {
     "name": "editor not a string",
     "kind": "root",
-    "yaml": "editor: 1\n",
+    "yaml": "editor: [vim]\n",
     "expect": {
-      "err": "config.yml:\n  editor: expected a string"
+      "err": "config.yml:\n  editor: expected a non-empty string"
     }
   }
 ]

@@ -64,11 +64,6 @@ pub const SET_BY_YOU: &[EnvVar] = &[
     ),
     var("OVERBRIDGE_IDE", "none", "the editor when `ide` is unset"),
     var(
-        "IDE_EDITOR",
-        "none",
-        "the editor when `ide` and `OVERBRIDGE_IDE` are unset",
-    ),
-    var(
         "OVERBRIDGE_NEXT",
         "none",
         "`1` turns on unreleased breaking changes",

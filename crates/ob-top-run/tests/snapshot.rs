@@ -75,6 +75,7 @@ fn cases() -> Vec<Case> {
                 },
                 env: EditorEnv {
                     ide: named("OVERBRIDGE_IDE"),
+                    ide_editor: named("IDE_EDITOR"),
                     editor: named("EDITOR"),
                 },
                 raw: raw.clone(),

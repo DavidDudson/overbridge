@@ -81,9 +81,15 @@ mod tests {
         list.iter().map(|word| (*word).to_owned()).collect()
     }
 
+    type Case = (
+        Option<&'static str>,
+        Option<u32>,
+        Result<Vec<String>, NoEditor>,
+    );
+
     #[test]
     fn the_editor_is_told_the_line_its_own_way() {
-        let cases: [(Option<&str>, Option<u32>, Result<Vec<String>, NoEditor>); 7] = [
+        let cases: [Case; 7] = [
             (Some("hx"), Some(42), Ok(words(&["hx", "src/main.rs:42"]))),
             (Some("hx"), None, Ok(words(&["hx", "src/main.rs"]))),
             (
