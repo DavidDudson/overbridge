@@ -27,6 +27,7 @@ use crate::files::{
 };
 use crate::handler::{Core, IDLE_EXIT, Reply, Route, route};
 use crate::pane_run::PaneHandle;
+use crate::schedule_run::ScheduleHandle;
 use crate::upstream::{Body, ProxyError, Upstream, forward, full};
 use crate::version::{self, BuildId};
 
@@ -233,7 +234,7 @@ impl Daemon {
         Arc::clone(&self.core)
     }
 
-    /// True when nothing was asked for `idle_exit` and no connection or session is open.
+    /// True when nothing was asked for `idle_exit`, no connection or session is open and no schedule is declared.
     fn idle_expired(&self, conns: &JoinSet<()>) -> bool {
         let idle = self.core.idle_for(Instant::now()) >= self.idle_exit;
         if idle
@@ -241,6 +242,7 @@ impl Daemon {
             && !sessions_busy(&self.core)
             && !lsp_busy(&self.core)
             && !chat_busy(&self.core)
+            && !self.core.schedules().is_some_and(ScheduleHandle::declared)
         {
             tracing::info!("idle; exiting");
             return true;
@@ -262,6 +264,9 @@ impl Daemon {
         }
         if !over && let Some(keeper) = self.core.keep() {
             keeper.tick();
+        }
+        if !over && let Some(timer) = self.core.schedules() {
+            timer.tick();
         }
         if !over && let Some(analytics) = self.core.analytics() {
             analytics.tick();

@@ -36,6 +36,7 @@ use crate::pr_diff_run::{PATH as PR_DIFF, PrDiffHandle};
 use crate::pr_threads_run::PATH as PR_THREADS;
 use crate::prlist_run::{PrListHandle, is_route};
 use crate::prlist_store::{self, PrListStore};
+use crate::schedule_run::ScheduleHandle;
 use crate::session_route::{self, Call};
 use crate::session_run::SessionHandle;
 use crate::silence_run::{ROUTE as SILENCE_ROUTE, SilenceHandle};
@@ -88,6 +89,7 @@ pub struct Core {
     sweep: OnceLock<SweepHandle>,
     /// Tabs, agent panes and the session-end reaper.
     keep: OnceLock<KeepHandle>,
+    schedules: OnceLock<ScheduleHandle>,
     pane: OnceLock<PaneHandle>,
     analytics: OnceLock<AnalyticsHandle>,
     wake: OnceLock<WakeHandle>,
@@ -156,6 +158,7 @@ impl Core {
             view: OnceLock::new(),
             sweep: OnceLock::new(),
             keep: OnceLock::new(),
+            schedules: OnceLock::new(),
             pane: OnceLock::new(),
             analytics: OnceLock::new(),
             wake: OnceLock::new(),
@@ -290,6 +293,15 @@ impl Core {
     #[must_use]
     pub(crate) fn keep(&self) -> Option<&KeepHandle> {
         self.keep.get()
+    }
+
+    pub(crate) fn set_schedules(&self, handle: ScheduleHandle) {
+        let _first = self.schedules.set(handle).is_ok();
+    }
+
+    #[must_use]
+    pub(crate) fn schedules(&self) -> Option<&ScheduleHandle> {
+        self.schedules.get()
     }
 
     /// Wake the watch in obd; the first handle set stays.

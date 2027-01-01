@@ -36,6 +36,7 @@ paths:
 - Route in `handler.rs` in this order: the version gate (409 for any other build, drain only for a newer one). Then route `GET /status`, `/events`, `POST /events/publish`, then the rest.
 - Install a route only after `install` has built its service (`Core::set_*`); until then answer as the router does without it. `install` runs on its own task after the socket serves.
 - Keep daemon tests on a short `/tmp` root (`sockaddr_un` length). Never touch `umask`; it is process-wide.
+- Keep the daemon up while the root config declares a schedule (`schedule_run.rs`): nothing would start it again when one is due.
 - Exit the daemon when its own executable was removed (`worker_file`). Also exit, on the second reading in a row, when another start took its pid file or socket (`HoldTracker`). `obd serve` exits 0 when a live holder has the pid file.
 - Keep daemon logic pure over injected ports (`Deps`, `Os`, `Effects`, `WatchPort`, `Cargo`-style traits); put I/O in the `*_run.rs` shell. Keep each port trait at five methods or fewer (`trait-size`).
 - Write every `tracing` event to `<meta>/logs/server.<pid>.<seq>.log` (`log_file.rs`); obd has no stderr. Log each child's own lines (`sweep_run.rs`) and one summary line per pass.

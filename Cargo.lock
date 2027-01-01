@@ -6173,6 +6173,7 @@ dependencies = [
 name = "ob-life"
 version = "0.1.0-dev"
 dependencies = [
+ "jiff 1.1.1",
  "ob-action",
  "ob-apps",
  "ob-armada",
@@ -6208,6 +6209,7 @@ dependencies = [
  "ob-provider-jira-run",
  "ob-pty",
  "ob-refresh",
+ "ob-schedules",
  "ob-section",
  "ob-shellview",
  "ob-spawn",
@@ -7562,6 +7564,7 @@ dependencies = [
  "ob-refresh",
  "ob-release",
  "ob-request",
+ "ob-schedules",
  "ob-section",
  "ob-shellview",
  "ob-spawn",
