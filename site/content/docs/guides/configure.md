@@ -80,7 +80,7 @@ The root `config.yml` wins over the repo file, and the repo file wins over detec
 
 ## Cron schedules
 
-Declare schedules in `<root>/config.yml`. A repo's `overbridge.yml` cannot set them. None are set by default, and nothing runs them yet.
+Declare schedules in `<root>/config.yml`. A repo's `overbridge.yml` cannot set them. None are set by default.
 
 ```yaml
 # <root>/config.yml
@@ -93,7 +93,29 @@ schedules:
       task: Audit the dependencies
 ```
 
-A time the clocks skip counts that much later, and a time they repeat counts once. `overbridge config check` reports a bad expression or time zone and a repo that is not registered.
+A time the clocks skip counts that much later, and a time they repeat counts once. `overbridge config check` reports a bad expression or time zone and a repo that is not registered. A schedule with such a problem does not run.
+
+### What a run does
+
+When a schedule is due, the server (`obd`) starts a task workspace in its repo on a new `task/sched-<name>-<time>` branch, with `task` as the agent's first prompt.
+
+- The run lasts as long as its workspace. While it is open, later due times are skipped, so a schedule never has two runs.
+- A new or edited schedule waits for its next time.
+- Times missed while the server was down run once when it is back. A declared schedule keeps the server from exiting when idle.
+- At the machine's workspace limit (`max-workspaces`) a run waits for room.
+- A start that fails is not retried until the next time.
+
+`overbridge automation` lists the runs (`start`), the skips (`skip`), the waits (`hold`), the failures and the config problems (`check`).
+
+### Keeping the spend down
+
+overbridge enforces no spend limit on scheduled work. To keep it low:
+
+- Run it as rarely as is useful: weekly costs a seventh of nightly.
+- Give a narrow `task` that says when to stop, such as "fix the critical advisories, then stop". Ask a run with nothing to ship to mark itself for cleanup. An open workspace also blocks the next run.
+- Set a cheaper model or lower effort for the repo with `repos.<name>.agent-roles.planning` and `.implementer`: a scheduled run starts as a planning run, so `planning` wins when set. This applies to every workspace agent of that repo, not only scheduled ones.
+- Set `max-workspaces` to cap how many workspaces work at once.
+- Check `overbridge automation` now and then, and remove a schedule whose runs you do not use.
 
 ## How a repo releases
 

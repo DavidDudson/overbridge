@@ -6,7 +6,7 @@ use gpui::{
     AnyElement, App, ClickEvent, Context, InteractiveElement as _, IntoElement as _,
     ParentElement as _, Styled as _, Window, div, px, rgb,
 };
-use ob_gui_api::control_ids::{ARTIFACTS_APPROVE, ARTIFACTS_APPROVE_EDIT};
+use ob_gui_api::control_ids::{ARTIFACTS_APPROVE, ARTIFACTS_APPROVE_EDIT, ARTIFACTS_REJECT};
 use ob_gui_api::metrics::space;
 use ob_gui_api::{Key, Token};
 use ob_gui_views::PlanAnswer;
@@ -120,6 +120,9 @@ fn press(
     }
 }
 
+/// What the agent is told when a plan is rejected.
+const REJECTED: &str = "I rejected this plan. Do not implement it; ask me what to change.";
+
 /// The row under a plan: its approval buttons, a hint while comments are pending, or that it was approved. None for
 /// any other document.
 pub(super) fn bar(shell: &Shell, cx: &Context<'_, Shell>) -> Option<AnyElement> {
@@ -172,5 +175,16 @@ pub(super) fn bar(shell: &Shell, cx: &Context<'_, Shell>) -> Option<AnyElement> 
     )
     .on_press(ARTIFACTS_APPROVE_EDIT, press(PlanAnswer::EditFreely, cx));
 
-    Some(strip().child(ask).child(edit).into_any_element())
+    let reject = Button::new("artifacts-reject", "Reject", &shell.launched.theme).on_press(
+        ARTIFACTS_REJECT,
+        press(PlanAnswer::Comments(REJECTED.to_owned()), cx),
+    );
+
+    Some(
+        strip()
+            .child(ask)
+            .child(edit)
+            .child(reject)
+            .into_any_element(),
+    )
 }

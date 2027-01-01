@@ -54,7 +54,7 @@ pub(crate) fn asked(held: Option<Enlarged>, content: Content, mode: Mode) -> Opt
 }
 
 const fn enlarges(content: Content) -> bool {
-    matches!(content, Content::Browser | Content::Artifacts)
+    matches!(content, Content::Browser) || content.reads()
 }
 
 /// What a mode key acts on among the drawn sides: the enlarged one, else the right one.

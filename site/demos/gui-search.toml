@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data: Ctrl-K opens global search with the commands, typing lists matching workspaces in their own group, Enter opens one, and the next search starts with it under Recent."
+width = 1280
+height = 720
+video = "gui-search-27871008.mp4"
+video_sha256 = "278710089c1f0aa136d855de660d6f0af2052a75b8f83b0861232274648a5284"
+poster = "gui-search-b196d8ed.png"
+poster_sha256 = "b196d8ed1bb8ca89a50bc7166abfffaa7180de1fe22c2c0a397352f26201a462"

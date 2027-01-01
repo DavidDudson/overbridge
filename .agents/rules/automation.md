@@ -4,6 +4,8 @@ paths:
   - "crates/ob-cli/src/automation.rs"
   - "crates/ob-watch/**"
   - "crates/ob-hook/src/schedule.rs"
+  - "crates/ob-schedules/**"
+  - "crates/ob-life/src/schedule_tick.rs"
   - "crates/ob-sweep/**"
   - "crates/ob-life/src/armada/**"
   - "crates/obd/src/watch_*.rs"
@@ -21,4 +23,5 @@ paths:
 - Never make a log write fail or delay the action: `record` returns nothing and gives up on a held lock.
 - Keep no-op runs in their own stream and budget, so scans cannot push out actions.
 - Keep a segment's mtime at or after every time in it: the reader stops there.
+- Mark a scheduled run's due time before its start, so a tick that dies never runs it twice. A schedule has one run while that run's workspace exists.
 - Log an automated kill, stop, continue, renice, removal, deletion or merge at the site that does it, inside the child command where obd runs one, so a fallback run logs too. Name a process by its program, never its command line.

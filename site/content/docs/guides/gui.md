@@ -27,7 +27,7 @@ The sidebar is on Fleet, Reviews and [Armada](@/docs/guides/armada.md) only. Eve
 
 The search field above the workspace list, which `/` focuses, filters the list by workspace name, title, branch, repo, PR or ticket as you type and marks what matched. The letters of a word need only occur in order, so `fzsr` finds "fuzzy search", and `resume` finds "Résumé". The arrows move through what is left, Enter opens the selection and Esc clears the search.
 
-`?` lists every key, with the current screen's first. `Ctrl-K` opens the command palette: the same actions, and a jump to a workspace. It matches the same way and lists the closest match first. An entry that can't run says why.
+`?` lists every key, with the current screen's first. `Ctrl-K` (also `Cmd-K` on macOS) opens global search: the same actions, and a jump to a workspace. Results are grouped by kind. Before you type it lists what you picked recently and the commands. It matches the same way and lists the closest match first. An entry that can't run says why. Where a result has more than one action, `Tab` picks one and `Enter` runs it.
 
 ## Finished workspaces
 
@@ -187,6 +187,10 @@ A finished command line in the SDK view opens its output where the diff is, and 
 A plan that waits for approval in the SDK view is the document shown when you open its workspace's artifacts, unless another waiting plan is already on screen. **Approve, ask me first** (`y`) lets the agent carry on and asks before each edit; **Approve, edit freely** accepts its edits as they come. With comments not yet sent, send them first (`y` sends them too): they go back to the agent without approving, so it stays in plan mode. The document then says **Plan approved** once you approve.
 
 {{<demo name="gui-plan-approval" />}}
+
+The **Plan** pane is the workspace's plan on its own: the one waiting for approval, otherwise the newest. Open it with the plan button in the workspace header or **Show plan** in the command palette. It also has **Reject**, which tells the agent not to implement the plan. While a plan waits, the header shows **Plan to approve**.
+
+{{<demo name="gui-plan-pane" />}}
 
 ## Diff colours
 

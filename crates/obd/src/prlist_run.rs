@@ -37,6 +37,7 @@ use crate::perf_run::PerfHandle;
 use crate::pr_diff_run::PrDiffHandle;
 use crate::prlist_files::{drop_hints, gate_lookup, take_hints};
 use crate::prlist_store::PrListStore;
+use crate::schedule_run::ScheduleHandle;
 use crate::silence_run::{MentionScan, SilenceHandle};
 use crate::sweep_run::SweepHandle;
 use crate::top_run::TopHandle;
@@ -429,6 +430,7 @@ pub async fn install(cfg: Config, core: Arc<Core>) {
     core.set_analytics(analytics);
     core.set_sweep(SweepHandle::live(&cfg.root));
     core.set_keep(KeepHandle::live(&cfg.root, Arc::clone(core.machine())));
+    core.set_schedules(ScheduleHandle::live(&cfg.root));
     core.set_wake(WakeHandle::new(&cfg.root));
     // the TS server's socket, told about invalidations; with none, nothing is told
     let up = core.upstream().map(|unit| unit.sock().to_path_buf());
@@ -563,11 +565,12 @@ mod tests {
                 core.view().is_some(),
                 core.sweep().is_some(),
                 core.keep().is_some(),
+                core.schedules().is_some(),
                 core.wake().is_some(),
                 core.analytics().is_some(),
                 core.pane().is_some(),
             ),
-            (true, true, true, true, true, true, true)
+            (true, true, true, true, true, true, true, true)
         );
     }
 }

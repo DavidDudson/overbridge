@@ -23,6 +23,7 @@ ob-termtext = { path = "../ob-termtext" }
 ob-automation = { path = "../ob-automation" }
 ob-action = { path = "../ob-action" }
 ob-worktree = { path = "../ob-worktree" }
+jiff.workspace = true
 ob-apps = { path = "../ob-apps" }
 ob-armada = { path = "../ob-armada" }
 ob-checkq = { path = "../ob-checkq" }
@@ -46,6 +47,7 @@ ob-launch = { path = "../ob-launch" }
 ob-proc = { path = "../ob-proc" }
 ob-proto = { path = "../ob-proto" }
 ob-pty = { path = "../ob-pty" }
+ob-schedules = { path = "../ob-schedules" }
 ob-section = { path = "../ob-section" }
 ob-shellview = { path = "../ob-shellview" }
 ob-sweep = { path = "../ob-sweep" }

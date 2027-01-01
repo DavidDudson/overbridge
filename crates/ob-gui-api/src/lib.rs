@@ -15,6 +15,7 @@ pub mod metrics;
 mod palette;
 mod pane;
 mod resource;
+mod search;
 mod steps;
 mod theme;
 mod workspaces;
@@ -36,6 +37,7 @@ pub use layout::{Layout, LayoutError};
 pub use palette::{Command, Target, action_commands};
 pub use pane::{Key, KeyOutcome, Modifiers, Pane, Size};
 pub use resource::Resource;
+pub use search::{Content, Hit, Kind, Secondary, Section, sections};
 pub use steps::{StepCheck, StepList, StepMark, StepResult, StepRow};
 pub use theme::{ContrastCheck, Rgb, SERIES_COUNT, Shadow, Theme, ThemeError, Token};
 pub use workspaces::{

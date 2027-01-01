@@ -2,7 +2,7 @@
 
 use ob_gui_api::control_ids::{
     ControlId, SPLIT_ARTIFACTS, SPLIT_BROWSER, SPLIT_CI, SPLIT_CLAUDE, SPLIT_DIFF, SPLIT_EDITOR,
-    SPLIT_FEEDBACK, SPLIT_FINDINGS, SPLIT_INBOX, SPLIT_KEY_CHANGES, SPLIT_PROPOSALS,
+    SPLIT_FEEDBACK, SPLIT_FINDINGS, SPLIT_INBOX, SPLIT_KEY_CHANGES, SPLIT_PLAN, SPLIT_PROPOSALS,
     SPLIT_REQUESTS, SPLIT_SHELL, SPLIT_TASKS, SPLIT_TURNS,
 };
 use serde::{Deserialize, Serialize};
@@ -27,6 +27,7 @@ pub(crate) enum Content {
     Ci,
     Requests,
     Proposals,
+    Plan,
 }
 
 impl Content {
@@ -47,10 +48,11 @@ impl Content {
             Self::Ci => SPLIT_CI,
             Self::Requests => SPLIT_REQUESTS,
             Self::Proposals => SPLIT_PROPOSALS,
+            Self::Plan => SPLIT_PLAN,
         }
     }
 
-    pub(crate) const ALL: [Self; 15] = [
+    pub(crate) const ALL: [Self; 16] = [
         Self::Claude,
         Self::Diff,
         Self::Browser,
@@ -66,7 +68,13 @@ impl Content {
         Self::Ci,
         Self::Requests,
         Self::Proposals,
+        Self::Plan,
     ];
+
+    /// Whether the artifacts reader draws it. One reader, so only one such content has a side.
+    pub(crate) const fn reads(self) -> bool {
+        matches!(self, Self::Artifacts | Self::Plan)
+    }
 
     /// What shows for the content where there is no room to name it, one of its own each.
     pub(crate) const fn icon(self) -> Lucide {
@@ -86,6 +94,7 @@ impl Content {
             Self::Ci => Lucide::Workflow,
             Self::Requests => Lucide::ShieldQuestion,
             Self::Proposals => Lucide::FileText,
+            Self::Plan => Lucide::ClipboardList,
         }
     }
 
@@ -106,6 +115,7 @@ impl Content {
             Self::Ci => "CI",
             Self::Requests => "Requests",
             Self::Proposals => "Proposals",
+            Self::Plan => "Plan",
         }
     }
 }
@@ -163,7 +173,6 @@ impl Sides {
         self.side_of(content).is_some()
     }
 
-    /// Picking what the other side shows swaps the two.
     #[must_use]
     pub(crate) fn picked(self, side: Side, content: Content) -> Self {
         if self.of(side) == content {
@@ -171,7 +180,8 @@ impl Sides {
         }
         let (mine, other) = (self.of(side), content);
         let across = self.of(side.across());
-        let kept = if across == other { mine } else { across };
+        let taken = across == other || (across.reads() && other.reads());
+        let kept = if taken { mine } else { across };
         let (left, right) = match side {
             Side::Left => (content, kept),
             Side::Right => (kept, content),
@@ -183,6 +193,7 @@ impl Sides {
                 matches!(
                     content,
                     Content::Artifacts
+                        | Content::Plan
                         | Content::Browser
                         | Content::Ci
                         | Content::Inbox
@@ -237,7 +248,10 @@ impl Sides {
         before
             .into_iter()
             .chain([Content::Diff, Content::Claude])
-            .find(|&content| !self.shows(content))
+            .find(|&content| {
+                !self.shows(content)
+                    && !(content.reads() && (self.left.reads() || self.right.reads()))
+            })
             .unwrap_or(Content::Shell)
     }
 
@@ -480,6 +494,7 @@ mod tests {
             [Some(Diff), Some(Shell), None].map(|before| shown.restored(before)),
             [Claude, Shell, Claude]
         );
+        assert_eq!(shown.restored(Some(Content::Plan)), Claude);
     }
 
     #[test]
@@ -494,6 +509,34 @@ mod tests {
         ];
         for (side, content, want) in cases {
             assert_eq!(start.picked(side, content), want, "{side:?} {content:?}");
+        }
+    }
+
+    #[test]
+    fn the_plan_and_the_artifacts_never_share_the_screen() {
+        use super::Content::{Artifacts, Plan};
+        let cases = [
+            (
+                sides(Claude, Artifacts),
+                Side::Left,
+                Plan,
+                sides(Plan, Claude),
+            ),
+            (
+                sides(Claude, Artifacts),
+                Side::Right,
+                Plan,
+                sides(Claude, Plan),
+            ),
+            (
+                sides(Plan, Diff),
+                Side::Right,
+                Artifacts,
+                sides(Diff, Artifacts),
+            ),
+        ];
+        for (from, side, content, want) in cases {
+            assert_eq!(from.picked(side, content), want, "{from:?} {side:?}");
         }
     }
 

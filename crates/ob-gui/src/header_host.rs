@@ -395,7 +395,7 @@ pub(super) fn header_press(this: &mut Shell, press: Press, cx: &mut Context<'_, 
         Press::Copy(url) => cx.write_to_clipboard(ClipboardItem::new_string(url)),
         Press::Apps => header_action(this, HeaderAction::Apps, cx),
         // These need the window, which `header_bar` has.
-        Press::Browser | Press::Turns | Press::Requests | Press::Proposals => {}
+        Press::Browser | Press::Turns | Press::Requests | Press::Proposals | Press::Plan => {}
         Press::CloseApps => {
             this.header.apps.close_from_outside();
         }
@@ -504,11 +504,10 @@ pub(super) fn peek_indicator(
     popover_glue::feed(this, input, cx);
 }
 
-pub(super) fn header_bar(this: &Shell, cx: &Context<'_, Shell>) -> Option<AnyElement> {
-    let workspace = this.controller.workspaces().focused()?;
-    let top = this.tops.shown_for(workspace)?;
+/// What a press in the header does; some need the window.
+fn header_presses(cx: &Context<'_, Shell>) -> OnPress {
     let shell = cx.weak_entity();
-    let on_press: OnPress = Rc::new(move |press, window, cx| {
+    Rc::new(move |press, window, cx| {
         shell
             .update(cx, |shell, cx| {
                 if press == Press::Browser {
@@ -517,6 +516,8 @@ pub(super) fn header_bar(this: &Shell, cx: &Context<'_, Shell>) -> Option<AnyEle
                     shell.press_turns(window, cx);
                 } else if press == Press::Requests {
                     requests_side::press(shell, window, cx);
+                } else if press == Press::Plan {
+                    artifacts_host::show_plan(shell, window, cx);
                 } else if press == Press::Proposals {
                     proposals_side::press(shell, window, cx);
                 } else {
@@ -524,7 +525,13 @@ pub(super) fn header_bar(this: &Shell, cx: &Context<'_, Shell>) -> Option<AnyEle
                 }
             })
             .unwrap_or_default();
-    });
+    })
+}
+
+pub(super) fn header_bar(this: &Shell, cx: &Context<'_, Shell>) -> Option<AnyElement> {
+    let workspace = this.controller.workspaces().focused()?;
+    let top = this.tops.shown_for(workspace)?;
+    let on_press = header_presses(cx);
 
     let header = top.host.header();
     let failed_log = pr_log::target(&header).is_some();
@@ -578,6 +585,7 @@ pub(super) fn header_bar(this: &Shell, cx: &Context<'_, Shell>) -> Option<AnyEle
         turns: this.turns_shown(),
         requests: requests_side::waiting_in(this, workspace),
         proposals: proposals_side::waiting_in(this, workspace),
+        plans: artifacts_host::plans_waiting(this, workspace),
         open: top.details_open,
         failures: if this.menus.popover.open() == Some(&Target::Checks) {
             Failures::Shown(status_bar::epoch_ms())
@@ -601,7 +609,7 @@ pub(super) fn header_bar(this: &Shell, cx: &Context<'_, Shell>) -> Option<AnyEle
     Some(pr_header_view::header(
         &header,
         bar,
-        artifacts_host::button(this, cx),
+        artifacts_host::header_buttons(this, cx),
         &this.launched.theme,
         &on_press,
     ))

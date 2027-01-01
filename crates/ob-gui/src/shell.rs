@@ -68,7 +68,7 @@ use crate::chords::{
 };
 use crate::click_log;
 use crate::composer_host::{ComposerHost, Composers, Send};
-use crate::controller::{Controller, DIFF_KEY, OPEN_PALETTE, Outcome, SHELL_KEY};
+use crate::controller::{Chord, Controller, DIFF_KEY, Outcome, SHELL_KEY, opens_palette};
 use crate::controls::button::{Button, Variant};
 use crate::controls::clickable::Clickable as _;
 use crate::controls::icon_button::IconButton;
@@ -4027,8 +4027,13 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> bool {
-        let key = key_of(&event.keystroke);
-        if key_name(&key) != OPEN_PALETTE {
+        let chord = if chords_host::binds(self, &event.keystroke) {
+            Chord::Bound
+        } else {
+            Chord::Free
+        };
+        let name = palette_press(&event.keystroke);
+        if !opens_palette(&name, cfg!(target_os = "macos"), chord) {
             return false;
         }
         self.open_palette(window, cx);
@@ -4088,23 +4093,19 @@ impl Shell {
         });
         let palette = cx.new(|cx| {
             CommandPalette::new(
-                model.groups,
+                model.hits,
                 self.layers.recents.clone(),
                 &self.launched.theme,
                 window,
                 cx,
             )
-            .without_new_thread()
         });
         let picked = cx.subscribe_in(&palette, window, |_, _, chosen, window, cx| {
-            let command_palette::Chosen::Entry(id) = chosen else {
-                return;
-            };
-            let id = id.clone();
+            let chosen = chosen.clone();
             let shell = cx.entity();
             // The dialog gives the keyboard back as it closes, so the choice runs after that.
             window.defer(cx, move |window, cx| {
-                shell.update(cx, |shell, cx| shell.run_entry(&id, window, cx));
+                shell.update(cx, |shell, cx| shell.run_entry(&chosen, window, cx));
             });
         });
         self.layers.palette = Some(PaletteState {
@@ -4114,13 +4115,18 @@ impl Shell {
         CommandPalette::open(&palette, window, cx);
     }
 
-    fn run_entry(&mut self, id: &SharedString, window: &mut Window, cx: &mut Context<'_, Self>) {
-        let Some(choice) = self
-            .layers
-            .palette
-            .take()
-            .and_then(|mut palette| palette.choices.remove(id.as_ref()))
-        else {
+    fn run_entry(
+        &mut self,
+        chosen: &command_palette::Chosen,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let command_palette::Chosen { id, action } = chosen;
+        let Some(choice) = self.layers.palette.take().and_then(|mut palette| {
+            palette
+                .choices
+                .remove(action.as_ref().unwrap_or(id).as_ref())
+        }) else {
             return;
         };
         self.layers.recents.retain(|recent| recent != id);
@@ -4152,6 +4158,10 @@ impl Shell {
             Choice::CiPanel => {
                 self.diff.over.full = None;
                 content_host::show(self, Content::Ci, cx);
+            }
+            Choice::Plan => {
+                self.diff.over.full = None;
+                artifacts_host::show_plan(self, window, cx);
             }
             Choice::Requests => {
                 self.diff.over.full = None;
@@ -7164,6 +7174,13 @@ fn is_typing(overlay: Overlay, open: &[Field]) -> bool {
 const TOP_BORDER: f32 = 1.0;
 
 const BOARDS_READ_LIMIT: Duration = Duration::from_secs(60);
+
+/// A Super chord keeps every modifier here, so only Cmd+K alone reads as `super-k`.
+fn palette_press(keystroke: &gpui::Keystroke) -> String {
+    chords_host::chord_name(keystroke)
+        .filter(|_| keystroke.modifiers.platform)
+        .unwrap_or_else(|| key_name(&key_of(keystroke)))
+}
 
 /// A Super (Cmd) chord takes its own name, so no key action reads it as the bare key.
 pub(crate) fn key_of(keystroke: &gpui::Keystroke) -> Key {
