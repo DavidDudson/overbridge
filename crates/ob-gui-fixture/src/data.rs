@@ -116,6 +116,7 @@ struct Views {
     apps: Value,
     apps_usage: Value,
     procs: Value,
+    milestones: Value,
     finished: Value,
     automation: Value,
     releases: Value,
@@ -164,6 +165,7 @@ fn full() -> Views {
         apps: load(&APPS.replace(r#""w1""#, r#""ws1""#)),
         apps_usage: load(&APPS_USAGE.replace(r#""w1""#, r#""ws1""#)),
         procs: load(PROCS),
+        milestones: milestones(),
         finished: load(FINISHED),
         automation: load(AUTOMATION),
         releases: load(RELEASES),
@@ -183,6 +185,7 @@ fn empty() -> Views {
         local: load(LOCAL_EMPTY),
         apps: load(APPS_EMPTY),
         apps_usage: json!({ "rows": [] }),
+        milestones: json!({ "entries": [] }),
         finished: json!({ "rows": [] }),
         automation: json!({ "rows": [], "workspaces": [], "actions": [] }),
         releases: json!({ "releases": [] }),
@@ -915,7 +918,7 @@ fn serve(views: &Views) -> Table {
     put("/view/requests".to_owned(), &views.requests);
     put("/view/proposals".to_owned(), &views.proposals);
     put(ARMADAS_PATH.to_owned(), &views.armadas);
-    put("/view/milestones".to_owned(), &milestones());
+    put("/view/milestones".to_owned(), &views.milestones);
     put(format!("{ARMADAS_PATH}/night"), &load(ARMADA_SUMMARY));
     put("/view/review".to_owned(), &views.review);
     put("/view/apps-usage".to_owned(), &views.apps_usage);

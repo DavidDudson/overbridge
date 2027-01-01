@@ -9,7 +9,7 @@ use ob_gui_api::control_ids::ControlId;
 use ob_gui_api::metrics::{radius, size, space, text};
 use ob_gui_api::{Theme, Token};
 
-use super::{paint, ring_token, ringed};
+use super::{paint, ring_token, ringed, ringed_field};
 use crate::click_log;
 use crate::lucide::Lucide;
 
@@ -28,6 +28,11 @@ pub(crate) enum Variant {
     Danger,
     /// The title bar's bell, with no border in any state.
     Bell(Bell),
+    /// The title bar's milestones control, with no border in any state; lit while it announces one, and as wide as
+    /// what holds it.
+    Bare {
+        lit: bool,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -57,19 +62,19 @@ const fn look(variant: Variant, disabled: bool) -> Look {
             Token::PrimaryInk,
         ),
         Variant::Secondary => (Some(Token::Deck), Some(Token::Edge), Token::InkBright),
-        Variant::Ghost => (None, None, Token::InkBright),
+        Variant::Ghost | Variant::Bare { lit: true } => (None, None, Token::InkBright),
         Variant::Danger => (
             Some(Token::Deck),
             Some(Token::StatusFailed),
             Token::StatusFailed,
         ),
-        Variant::Bell(Bell::Quiet) => (None, None, Token::InkMuted),
+        Variant::Bell(Bell::Quiet) | Variant::Bare { lit: false } => (None, None, Token::InkMuted),
         Variant::Bell(Bell::Lit) => (None, None, Token::StatusAttention),
         Variant::Bell(Bell::Flash) => (Some(Token::StatusAttention), None, Token::Deck),
     };
     if disabled {
         let (fill, border) = match variant {
-            Variant::Ghost | Variant::Bell(_) => (None, None),
+            Variant::Ghost | Variant::Bell(_) | Variant::Bare { .. } => (None, None),
             Variant::Primary | Variant::Secondary | Variant::Danger => {
                 (Some(Token::Deck), Some(Token::Line))
             }
@@ -89,10 +94,11 @@ const fn look(variant: Variant, disabled: bool) -> Look {
         Variant::Secondary
         | Variant::Ghost
         | Variant::Danger
-        | Variant::Bell(Bell::Quiet | Bell::Lit) => Some(Token::Hull),
+        | Variant::Bell(Bell::Quiet | Bell::Lit)
+        | Variant::Bare { .. } => Some(Token::Hull),
     };
     let hover_border = match variant {
-        Variant::Bell(_) => None,
+        Variant::Bell(_) | Variant::Bare { .. } => None,
         Variant::Primary | Variant::Secondary | Variant::Ghost | Variant::Danger => {
             Some(Token::InkBright)
         }
@@ -216,6 +222,8 @@ impl RenderOnce for Button {
             (size::CONTROL, size::BUTTON_PAD)
         };
         let look = look(self.variant, self.disabled);
+        let fills = matches!(self.variant, Variant::Bare { .. });
+        let pad = if fills { space::S4 } else { pad };
         let colour = |token| paint(&self.theme, token);
         let label = colour(Some(look.label));
         let style = if self.variant == Variant::Primary {
@@ -235,6 +243,8 @@ impl RenderOnce for Button {
             .foreground(label)
             .hover(colour(look.hover_fill).opacity(hover_opacity))
             .active(colour(look.hover_fill).opacity(hover_opacity));
+        let text =
+            (!self.label.is_empty()).then(|| div().min_w_0().truncate().child(self.label.clone()));
         let content = div()
             .flex()
             .items_center()
@@ -246,13 +256,20 @@ impl RenderOnce for Button {
                 self.icon
                     .map(|icon| Icon::new(icon).with_size(px(f32::from(size::ICON)))),
             )
-            .child(self.label.clone());
+            .map(|content| {
+                if fills {
+                    content.w_full().min_w_0().justify_center().children(text)
+                } else {
+                    content.child(self.label.clone())
+                }
+            });
         let button = gpui_component::button::Button::new(self.id)
             .custom(variant)
             .track_focus(&focus)
             .focus_ring(false)
             .disabled(self.disabled)
             .accessibility_label(self.label)
+            .when(fills, gpui::Styled::w_full)
             .h(px(f32::from(height)))
             .px(px(f32::from(pad)))
             .rounded(px(f32::from(radius::CONTROL)))
@@ -268,7 +285,11 @@ impl RenderOnce for Button {
         };
         let ring =
             (self.show_focus || focused).then(|| paint(&self.theme, Some(ring_token(look.fill))));
-        ringed(button, ring)
+        if fills {
+            ringed_field(button, ring)
+        } else {
+            ringed(button, ring)
+        }
     }
 }
 
@@ -277,6 +298,22 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
+
+    #[test]
+    fn a_bare_button_never_draws_a_border_and_brightens_when_lit() {
+        let looks = [false, true].map(|lit| {
+            let look = look(Variant::Bare { lit }, false);
+            (look.border, look.label, look.hover_border)
+        });
+
+        assert_eq!(
+            looks,
+            [
+                (None, Token::InkMuted, None),
+                (None, Token::InkBright, None)
+            ]
+        );
+    }
 
     #[test]
     fn each_variant_takes_the_design_systems_tokens() {
