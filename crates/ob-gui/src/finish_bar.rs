@@ -37,7 +37,7 @@ fn button(
     press: fn(&mut HeldPane),
     cx: &Context<'_, Shell>,
 ) -> Button {
-    Button::new(id.as_str(), label, &this.theme)
+    Button::new(id.as_str(), label, &this.launched.theme)
         .in_bar()
         .on_single_press(
             id,
@@ -66,35 +66,39 @@ fn finish_button(
         (false, FinishAs::Dismiss) => Variant::Ghost,
         (false, _) => Variant::Secondary,
     };
-    Button::new(control(verdict).as_str(), verdict.label(), &this.theme)
-        .in_bar()
-        .variant(variant)
-        .disabled(!open)
-        .on_single_press(
-            control(verdict),
-            cx.listener(move |shell, _: &ClickEvent, window, cx| {
-                let Some(asked) = shell.tabs.held().submission(verdict) else {
-                    return;
-                };
-                let entity = cx.entity().downgrade();
-                let message = asked.message().to_owned();
-                let dialog = ConfirmDialog::new(asked.title().to_owned(), message, verdict.label());
-                let dialog = if verdict == FinishAs::Dismiss {
-                    dialog.destructive()
-                } else {
-                    dialog
-                };
+    Button::new(
+        control(verdict).as_str(),
+        verdict.label(),
+        &this.launched.theme,
+    )
+    .in_bar()
+    .variant(variant)
+    .disabled(!open)
+    .on_single_press(
+        control(verdict),
+        cx.listener(move |shell, _: &ClickEvent, window, cx| {
+            let Some(asked) = shell.tabs.held().submission(verdict) else {
+                return;
+            };
+            let entity = cx.entity().downgrade();
+            let message = asked.message().to_owned();
+            let dialog = ConfirmDialog::new(asked.title().to_owned(), message, verdict.label());
+            let dialog = if verdict == FinishAs::Dismiss {
+                dialog.destructive()
+            } else {
                 dialog
-                    .on_press(REVIEW_CONFIRM_SUBMIT, move |_, cx| {
-                        let asked = asked.clone();
-                        let _gone = entity.update(cx, |shell, cx| {
-                            shell.tabs.held().send_submission(asked);
-                            send(shell, cx);
-                        });
-                    })
-                    .open(&shell.theme, window, cx);
-            }),
-        )
+            };
+            dialog
+                .on_press(REVIEW_CONFIRM_SUBMIT, move |_, cx| {
+                    let asked = asked.clone();
+                    let _gone = entity.update(cx, |shell, cx| {
+                        shell.tabs.held().send_submission(asked);
+                        send(shell, cx);
+                    });
+                })
+                .open(&shell.launched.theme, window, cx);
+        }),
+    )
 }
 
 /// None until the review is read.
@@ -130,7 +134,7 @@ pub(super) fn finish_bar(this: &mut Shell, cx: &Context<'_, Shell>) -> Option<An
             .gap(gap)
             .p(gap)
             .border_t_1()
-            .border_color(paint(&this.theme, Some(Token::Line)))
+            .border_color(paint(&this.launched.theme, Some(Token::Line)))
             .child(
                 row()
                     .child(div().flex_1().min_w_0().child(bar.counts))
@@ -143,12 +147,12 @@ pub(super) fn finish_bar(this: &mut Shell, cx: &Context<'_, Shell>) -> Option<An
                     )),
             )
             .child(
-                lines_view::listed_wrapping(&[overall], &this.theme)
+                lines_view::listed_wrapping(&[overall], &this.launched.theme)
                     .id("review-overall")
                     .flex_none()
                     .border_1()
-                    .border_color(paint(&this.theme, Some(Token::Line)))
-                    .clickable(&this.theme)
+                    .border_color(paint(&this.launched.theme, Some(Token::Line)))
+                    .clickable(&this.launched.theme)
                     .on_press(
                         REVIEW_OVERALL,
                         cx.listener(|shell, _: &ClickEvent, _, cx| {
@@ -159,7 +163,7 @@ pub(super) fn finish_bar(this: &mut Shell, cx: &Context<'_, Shell>) -> Option<An
             )
             .children(
                 (!bar.status.is_empty())
-                    .then(|| lines_view::listed_wrapping(&bar.status, &this.theme)),
+                    .then(|| lines_view::listed_wrapping(&bar.status, &this.launched.theme)),
             )
             .child(row().children(force).children(verdicts))
             .into_any_element(),

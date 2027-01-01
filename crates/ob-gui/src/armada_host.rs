@@ -29,7 +29,7 @@ pub(super) fn area(this: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
     armada_screen::screen(
         this.tabs.armada_shown(),
         down,
-        &this.theme,
+        &this.launched.theme,
         &Hands {
             input: &input,
             on: &on,
@@ -78,7 +78,7 @@ pub(super) fn end(
             let call = armada_rm_call(&name, workspaces, created);
             let _gone = shell.update(cx, |shell, cx| shell.post_reply(Reply::Armada, call, cx));
         })
-        .open(&this.theme, window, cx);
+        .open(&this.launched.theme, window, cx);
 }
 
 fn head_of<'a>(this: &'a Shell, name: &str) -> Option<&'a ArmadaHead> {

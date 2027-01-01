@@ -293,7 +293,7 @@ pub(super) fn diff_chord_on_sides(
         Some(Side::Left) => {
             shell.diff.column.reveal(Side::Left);
             shell.diff.column.focus(&ws);
-            window.focus(&shell.focus, cx);
+            window.focus(&shell.window.focus, cx);
         }
         None => shell.toggle_full_diff(window, cx),
     }
@@ -373,7 +373,7 @@ fn click_side(shell: &mut Shell, side: Side, window: &mut Window, cx: &mut Conte
             }))
         })
         .collect();
-    let menu = Dropped::open(&entries, &shell.theme, window, cx, |shell, cx| {
+    let menu = Dropped::open(&entries, &shell.launched.theme, window, cx, |shell, cx| {
         shell.more.menu.sides.open = None;
         cx.notify();
     });
@@ -396,7 +396,7 @@ pub(super) fn side_picker(shell: &Shell, side: Side, cx: &Context<'_, Shell>) ->
         id,
         content.icon(),
         format!("{}: change what this side shows", content.label()),
-        &shell.theme,
+        &shell.launched.theme,
     )
     .on_press(SPLIT_CONTENT, press);
     let pressed = cx.weak_entity();
@@ -423,7 +423,7 @@ pub(super) fn side_picker(shell: &Shell, side: Side, cx: &Context<'_, Shell>) ->
             });
         })
         .child(button)
-        .children(open.map(|(_, menu)| menu.hanging(&shell.theme)))
+        .children(open.map(|(_, menu)| menu.hanging(&shell.launched.theme)))
         .into_any_element()
 }
 
@@ -445,11 +445,11 @@ fn terminal_content(shell: &mut Shell, ws: &str, id: &str, cx: &Context<'_, Shel
 fn no_editor(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyElement {
     let weak = cx.weak_entity();
     let ws = ws.to_owned();
-    let open = Button::new("side-open-editor", "Open editor", &shell.theme).on_press(
+    let open = Button::new("side-open-editor", "Open editor", &shell.launched.theme).on_press(
         SPLIT_OPEN_EDITOR,
         move |_, window, cx| {
             let _gone = weak.update(cx, |shell, cx| {
-                let folder = shell.root.join(&ws);
+                let folder = shell.launched.root.join(&ws);
                 shell.start_editor(&ws, (&folder, None), window, cx);
             });
         },
@@ -461,7 +461,7 @@ fn no_editor(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyElement {
         .flex_col()
         .items_start()
         .gap(px(f32::from(space::S8)))
-        .text_color(rgb(shell.theme.color(Token::InkMuted).hex()))
+        .text_color(rgb(shell.launched.theme.color(Token::InkMuted).hex()))
         .child("No file open")
         .child(open)
         .into_any_element()
@@ -532,7 +532,7 @@ pub(super) fn side_pane(
             shell.focus_top(false);
             shell.focus_turns(false);
             shell.diff.column.focus(&ws);
-            window.focus(&shell.focus, cx);
+            window.focus(&shell.window.focus, cx);
             cx.notify();
         }))
         .child(frame)
@@ -554,7 +554,7 @@ fn turns_side(
         .capture_any_mouse_down(cx.listener(|shell, _, window, cx| {
             shell.focus_top(false);
             shell.focus_turns(true);
-            window.focus(&shell.focus, cx);
+            window.focus(&shell.window.focus, cx);
             cx.notify();
         }))
         .child(frame)

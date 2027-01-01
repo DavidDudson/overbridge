@@ -101,7 +101,7 @@ pub(super) fn take_keys(shell: &mut Shell, window: &mut Window, cx: &mut Context
     shell.focus_turns(false);
     shell.diff.column.blur();
     shell.asks.keys = true;
-    window.focus(&shell.focus, cx);
+    window.focus(&shell.window.focus, cx);
 }
 
 /// The pane has just come up: it takes the keyboard and reads the list again.
@@ -153,7 +153,7 @@ fn show_on_root(shell: &mut Shell, show: bool, window: &mut Window, cx: &mut Con
     if show {
         proposals_side::leave_root(shell);
         opened(shell, cx);
-        window.focus(&shell.focus, cx);
+        window.focus(&shell.window.focus, cx);
     } else {
         shell.focus_overlay(window, cx);
     }
@@ -238,7 +238,7 @@ pub(super) fn area(shell: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
         }))
         .child(requests_view::panel(
             &shell.requests.sections(),
-            &shell.theme,
+            &shell.launched.theme,
             &shell.asks.scroll,
             &presses,
         ))
@@ -255,7 +255,7 @@ pub(super) fn header_buttons(shell: &Shell, cx: &Context<'_, Shell>) -> Vec<AnyE
         let button = Button::new(
             "header-requests",
             format!("Requests {requests}"),
-            &shell.theme,
+            &shell.launched.theme,
         )
         .in_bar()
         .on_press(HEADER_REQUESTS, move |_, window, cx| {
@@ -274,7 +274,7 @@ pub(super) fn header_buttons(shell: &Shell, cx: &Context<'_, Shell>) -> Vec<AnyE
         let button = Button::new(
             "header-proposals",
             format!("Proposals {proposals}"),
-            &shell.theme,
+            &shell.launched.theme,
         )
         .in_bar()
         .on_press(HEADER_PROPOSALS, move |_, window, cx| {

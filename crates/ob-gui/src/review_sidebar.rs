@@ -135,7 +135,7 @@ fn view_row(this: &Shell, width: f32, cx: &Context<'_, Shell>) -> gpui::Div {
             cx.notify();
         });
     });
-    let button = Button::new("review-sort", label.clone(), &this.theme)
+    let button = Button::new("review-sort", label.clone(), &this.launched.theme)
         .in_bar()
         .variant(Variant::Ghost)
         .on_press(
@@ -158,7 +158,7 @@ fn view_row(this: &Shell, width: f32, cx: &Context<'_, Shell>) -> gpui::Div {
         end: Vec::new(),
     };
 
-    header.draw(&this.theme, width, |entries| {
+    header.draw(&this.launched.theme, width, |entries| {
         header_row::more(this, HEADER, entries, cx)
     })
 }
@@ -292,7 +292,7 @@ fn pr_card(
     pointer: &workspace_list::Pointer,
     cx: &Context<'_, Shell>,
 ) -> AnyElement {
-    let theme = &this.theme;
+    let theme = &this.launched.theme;
     let selected = match this.open_tab() {
         Some(Tab::Prs | Tab::Mine) => card.selected,
         _ => {
@@ -403,7 +403,7 @@ fn ci(
     (checks, summary): (&HeaderChecks, CiMark),
     cx: &Context<'_, Shell>,
 ) -> AnyElement {
-    let theme = &this.theme;
+    let theme = &this.launched.theme;
     let target = Target::PrChecks(url.to_owned());
     let open = this.menus.popover.open() == Some(&target);
     let hovered = target.clone();
@@ -455,7 +455,7 @@ pub(super) fn section_head(
     press: impl Fn(&mut Shell) + 'static,
     cx: &Context<'_, Shell>,
 ) -> AnyElement {
-    let face = workspace_list::head(head, &this.theme).on_press(
+    let face = workspace_list::head(head, &this.launched.theme).on_press(
         WORKSPACE_GROUP_FOLD,
         cx.listener(move |shell, _: &ClickEvent, _, cx| {
             press(shell);
@@ -463,7 +463,7 @@ pub(super) fn section_head(
         }),
     );
 
-    workspace_list::ring(face, head.ringed, &this.theme)
+    workspace_list::ring(face, head.ringed, &this.launched.theme)
         .flex_none()
         .into_any_element()
 }
@@ -515,7 +515,7 @@ fn others(
         let look = CardLook::of(card).searched(card, workspaces.query(), false);
         let peeked = this.peeked(keyboard) == Some(card.ws.as_str());
 
-        workspace_list::card_row(card, (look, marks), peeked, &this.theme, pointer)
+        workspace_list::card_row(card, (look, marks), peeked, &this.launched.theme, pointer)
             .into_any_element()
     }));
 
@@ -530,10 +530,11 @@ pub(super) fn body(
     cx: &Context<'_, Shell>,
 ) -> gpui::Div {
     let prs = this.tabs.prs();
-    let keyboard = this.focus.is_focused(window) && this.open_tab().is_some_and(Tab::lists_prs);
+    let keyboard =
+        this.window.focus.is_focused(window) && this.open_tab().is_some_and(Tab::lists_prs);
     let notices = prs.notices();
     let notices = (!notices.is_empty())
-        .then(|| lines_view::listed_wrapping(&notices, &this.theme).into_any_element());
+        .then(|| lines_view::listed_wrapping(&notices, &this.launched.theme).into_any_element());
     let mut rows: Vec<AnyElement> = notices.into_iter().collect();
     let list_keyboard =
         this.list_has_keyboard(window) && !this.open_tab().is_some_and(Tab::lists_prs);

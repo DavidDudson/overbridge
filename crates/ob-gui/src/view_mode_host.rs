@@ -70,7 +70,7 @@ fn set(
     shell.diff.column.blur();
     shell.focus_top(false);
     shell.focus_turns(false);
-    window.focus(&shell.focus, cx);
+    window.focus(&shell.window.focus, cx);
     cx.notify();
 }
 
@@ -155,7 +155,7 @@ pub(super) fn buttons(shell: &Shell, side: Side, cx: &Context<'_, Shell>) -> Vec
         "view-window",
         Lucide::AppWindow,
         "Move to its own window",
-        &shell.theme,
+        &shell.launched.theme,
     )
     .on_press(VIEW_WINDOW, move |_, window, cx| {
         let _gone = weak.update(cx, |shell, cx| {
@@ -182,7 +182,7 @@ pub(super) fn buttons(shell: &Shell, side: Side, cx: &Context<'_, Shell>) -> Vec
     ]
     .map(|(id, icon, name, control, mode)| {
         let weak = cx.weak_entity();
-        IconButton::new(id, icon, name, &shell.theme)
+        IconButton::new(id, icon, name, &shell.launched.theme)
             .on(now == mode)
             .on_press(control, move |_, window, cx| {
                 let _gone = weak.update(cx, |shell, cx| ask(shell, content, mode, window, cx));
@@ -202,7 +202,7 @@ fn pick_mode(shell: &Shell, content: Content, cx: &Context<'_, Shell>) -> Segmen
         "view-mode",
         Mode::ALL.map(Mode::label),
         selected,
-        &shell.theme,
+        &shell.launched.theme,
     )
     .in_bar()
     .on_press(
@@ -229,7 +229,7 @@ fn agent(shell: &Shell, ws: &str, content: Content, cx: &Context<'_, Shell>) -> 
         |detail| format!("Claude Code · {}", one_line(detail)),
     );
     let weak = cx.weak_entity();
-    let show = Button::new("view-agent", label, &shell.theme)
+    let show = Button::new("view-agent", label, &shell.launched.theme)
         .variant(Variant::Ghost)
         .on_press(VIEW_NORMAL, move |_, window, cx| {
             let _gone = weak.update(cx, |shell, cx| {
@@ -244,7 +244,7 @@ fn agent(shell: &Shell, ws: &str, content: Content, cx: &Context<'_, Shell>) -> 
         .overflow_hidden()
         .items_center()
         .gap(px(f32::from(space::S4)))
-        .children(card.map(|card| CardLook::of(card).state_plate(&shell.theme)))
+        .children(card.map(|card| CardLook::of(card).state_plate(&shell.launched.theme)))
         .child(show)
         .into_any_element()
 }
@@ -286,13 +286,13 @@ pub(super) fn bar(shell: &Shell, ws: &str, side: Side, cx: &Context<'_, Shell>) 
                 .flex_1()
                 .min_w_0()
                 .truncate()
-                .text_color(rgb(shell.theme.color(Token::InkMuted).hex()))
+                .text_color(rgb(shell.launched.theme.color(Token::InkMuted).hex()))
                 .children(at.map(|at| one_line(&at))),
         )
         .children(comment)
         .child(pick_mode(shell, content, cx));
 
-    TitleBar::new(Vec::new(), 0, &shell.theme).focused(row)
+    TitleBar::new(Vec::new(), 0, &shell.launched.theme).focused(row)
 }
 
 /// The panel alone, under the bar.

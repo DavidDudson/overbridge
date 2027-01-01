@@ -29,7 +29,7 @@ pub(super) fn open_on(shell: &Shell, on: &str, window: &mut Window, cx: &mut Con
     };
     let repo = field("repository", window, cx);
     let name = field("task name", window, cx);
-    let (theme, weak) = (shell.theme.clone(), cx.weak_entity());
+    let (theme, weak) = (shell.launched.theme.clone(), cx.weak_entity());
     let body = {
         let (repo, name) = (repo.clone(), name.clone());
         move || {
@@ -59,7 +59,7 @@ pub(super) fn open_on(shell: &Shell, on: &str, window: &mut Window, cx: &mut Con
                 cx.notify();
             });
         })
-        .open(&shell.theme, window, cx);
+        .open(&shell.launched.theme, window, cx);
     // the dialog's button takes the focus as it opens, so the field takes it after
     window.defer(cx, move |window, cx| {
         first.update(cx, |field, cx| field.focus(window, cx));

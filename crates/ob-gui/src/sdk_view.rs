@@ -646,12 +646,12 @@ pub(super) fn toggle(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> Option
     let label = if sdk { "SDK view" } else { "Claude Code view" };
     let weak = cx.weak_entity();
     let ws = ws.to_owned();
-    let button = Button::new("sdk-view", label, &shell.theme)
+    let button = Button::new("sdk-view", label, &shell.launched.theme)
         .disabled(shell.sdk.switching.contains(&ws))
         .on_press(SDK_VIEW_TOGGLE, move |_, window, cx| {
             let _gone = weak.update(cx, |shell, cx| {
                 if sdk {
-                    window.focus(&shell.focus, cx);
+                    window.focus(&shell.window.focus, cx);
                 }
                 switch(shell, &ws, sdk, cx);
             });
@@ -667,7 +667,7 @@ pub(super) fn toggle(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> Option
 
 /// What stands in the terminal's place, unless the workspace is in the terminal view.
 pub(super) fn area(shell: &mut Shell, ws: &str, cx: &Context<'_, Shell>) -> Option<AnyElement> {
-    let muted = rgb(shell.theme.color(Token::InkMuted).hex());
+    let muted = rgb(shell.launched.theme.color(Token::InkMuted).hex());
     let note = |words: &'static str| div().p(px(PAD)).text_color(muted).child(words);
     if shell.sdk.switching.contains(ws) {
         return Some(note("Switching\u{2026}").into_any_element());
@@ -689,12 +689,12 @@ pub(super) fn area(shell: &mut Shell, ws: &str, cx: &Context<'_, Shell>) -> Opti
     let thread = pane
         .thread
         .has_thread()
-        .then(|| pane.thread.render(&shell.theme, &cx.weak_entity()));
+        .then(|| pane.thread.render(&shell.launched.theme, &cx.weak_entity()));
     let empty = (thread.is_none() && stopped.is_none()).then(|| note("No messages yet."));
     let footer = stopped.map(|words| {
         let weak = cx.weak_entity();
         let ws = ws.to_owned();
-        let start = Button::new("sdk-view-start", "Start", &shell.theme)
+        let start = Button::new("sdk-view-start", "Start", &shell.launched.theme)
             .variant(Variant::Primary)
             .on_press(SDK_VIEW_START, move |_, _, cx| {
                 let _gone = weak.update(cx, |shell, cx| switch(shell, &ws, true, cx));
@@ -713,7 +713,7 @@ pub(super) fn area(shell: &mut Shell, ws: &str, cx: &Context<'_, Shell>) -> Opti
         ws,
         &pane.ask,
         pane.ask.front().and_then(|id| pane.fields.get(id)),
-        &shell.theme,
+        &shell.launched.theme,
         &cx.weak_entity(),
     );
 
@@ -721,7 +721,7 @@ pub(super) fn area(shell: &mut Shell, ws: &str, cx: &Context<'_, Shell>) -> Opti
         composer::Dock {
             ws: ws.to_owned(),
             shell: cx.weak_entity(),
-            theme: shell.theme.clone(),
+            theme: shell.launched.theme.clone(),
             inputs: pane.inputs.clone(),
             queued: pane.queued.clone(),
             turning: pane.turning,

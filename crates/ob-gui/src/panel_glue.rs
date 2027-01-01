@@ -28,7 +28,7 @@ fn with_panel<T>(
         elsewhere,
     };
 
-    step(&mut shell.diff.over.peek, facts, &shell.theme)
+    step(&mut shell.diff.over.peek, facts, &shell.launched.theme)
 }
 
 fn perform(shell: &mut Shell, effects: impl IntoIterator<Item = Effect>, cx: &Context<'_, Shell>) {
@@ -140,7 +140,7 @@ pub(super) fn settle_panel_keyboard(
         Some(Keyboard::Take) => {
             shell.focus_top(false);
             shell.focus_turns(false);
-            window.focus(&shell.focus, cx);
+            window.focus(&shell.window.focus, cx);
         }
         Some(Keyboard::Return) => shell.focus_pane(window, cx),
         None => {}
@@ -214,7 +214,7 @@ pub(super) fn panel_area(
 
     let view = View {
         open: &open,
-        theme: &drawn.theme,
+        theme: &drawn.launched.theme,
         width: drawn.diff_width(ws),
     };
 

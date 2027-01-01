@@ -27,9 +27,13 @@ pub(super) fn area(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyEleme
     let weak = cx.weak_entity();
     let ws = ws.to_owned();
 
-    key_changes_view::view(panel, &shell.theme, move |code: &CodeRef, _, cx| {
-        let _gone = weak.update(cx, |shell, cx| pick(shell, &ws, code.clone(), cx));
-    })
+    key_changes_view::view(
+        panel,
+        &shell.launched.theme,
+        move |code: &CodeRef, _, cx| {
+            let _gone = weak.update(cx, |shell, cx| pick(shell, &ws, code.clone(), cx));
+        },
+    )
 }
 
 /// Puts the diff beside the list, never over it, then asks it for the code.

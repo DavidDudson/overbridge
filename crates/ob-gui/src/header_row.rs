@@ -31,9 +31,11 @@ pub(super) fn draw(
     inset: f32,
     cx: &Context<'_, Shell>,
 ) -> Div {
-    header.draw(&this.theme, this.header_row.width - inset, |entries| {
-        more(this, key, entries, cx)
-    })
+    header.draw(
+        &this.launched.theme,
+        this.header_row.width - inset,
+        |entries| more(this, key, entries, cx),
+    )
 }
 
 /// The menu button of the header named `key`, with the menu while it hangs there.
@@ -45,23 +47,28 @@ pub(super) fn more(
 ) -> AnyElement {
     let shell = cx.weak_entity();
     let name = key.to_owned();
-    let button = IconButton::new("view-more", Lucide::Ellipsis, "More settings", &this.theme)
-        .on_press(VIEW_MORE, move |_, window, cx| {
-            shell
-                .update(cx, |shell, cx| {
-                    shell
-                        .header_row
-                        .click((&name, &entries), &shell.theme, window, cx);
-                })
-                .unwrap_or_default();
-        });
+    let button = IconButton::new(
+        "view-more",
+        Lucide::Ellipsis,
+        "More settings",
+        &this.launched.theme,
+    )
+    .on_press(VIEW_MORE, move |_, window, cx| {
+        shell
+            .update(cx, |shell, cx| {
+                shell
+                    .header_row
+                    .click((&name, &entries), &shell.launched.theme, window, cx);
+            })
+            .unwrap_or_default();
+    });
     let pressed = cx.weak_entity();
     let menu = this
         .header_row
         .open
         .as_ref()
         .filter(|(open, _)| open == key)
-        .map(|(_, menu)| menu.hanging(&this.theme));
+        .map(|(_, menu)| menu.hanging(&this.launched.theme));
     div()
         .debug_selector(|| "view-more".to_owned())
         .relative()

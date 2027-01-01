@@ -287,7 +287,7 @@ pub(super) fn pick_button(shell: &Shell, cx: &Context<'_, Shell>) -> Button {
     let picking = shell.browser.pages.set.picking();
     let label = if picking { "Done picking" } else { "Comment" };
 
-    Button::new("browser-pick", label.to_owned(), &shell.theme)
+    Button::new("browser-pick", label.to_owned(), &shell.launched.theme)
         .in_bar()
         .on_press(BROWSER_PICK, move |_, window, cx| {
             let _gone = weak.update(cx, |shell, cx| {
@@ -336,7 +336,7 @@ pub(super) fn overlay(shell: &Shell, ws: &str) -> Vec<AnyElement> {
             .h(height)
             .border_2()
             .rounded(px(f32::from(radius::POPUP)))
-            .border_color(rgb(shell.theme.color(Token::Primary).hex()))
+            .border_color(rgb(shell.launched.theme.color(Token::Primary).hex()))
             .into_any_element()
     });
     let pins = shell
@@ -351,7 +351,7 @@ pub(super) fn overlay(shell: &Shell, ws: &str) -> Vec<AnyElement> {
                 .absolute()
                 .left(left.max(px(0.0)))
                 .top(px((f32::from(top) - f32::from(space::S8)).max(0.0)))
-                .child(pin(&shell.theme, number))
+                .child(pin(&shell.launched.theme, number))
                 .into_any_element()
         });
 
@@ -371,14 +371,18 @@ pub(super) fn panel(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> Option<
     let send_button = (unsent > 0).then(|| {
         let weak = cx.weak_entity();
         let ws = key.clone();
-        Button::new("browser-send", format!("Send {unsent}"), &shell.theme)
-            .disabled(comments.sending())
-            .on_press(BROWSER_SEND, move |_, _, cx| {
-                let _gone = weak.update(cx, |shell, cx| {
-                    send(shell, &ws, cx);
-                    cx.notify();
-                });
-            })
+        Button::new(
+            "browser-send",
+            format!("Send {unsent}"),
+            &shell.launched.theme,
+        )
+        .disabled(comments.sending())
+        .on_press(BROWSER_SEND, move |_, _, cx| {
+            let _gone = weak.update(cx, |shell, cx| {
+                send(shell, &ws, cx);
+                cx.notify();
+            });
+        })
     });
     let rows = (1_usize..)
         .zip(held)
@@ -392,7 +396,7 @@ pub(super) fn panel(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> Option<
                 state: item.state.label(),
             };
 
-            comment_dock::entry(&shell.theme, "browser", row)
+            comment_dock::entry(&shell.launched.theme, "browser", row)
                 .on_press(BROWSER_COMMENT, move |_, window, cx| {
                     let _gone = weak.update(cx, |shell, cx| {
                         take_keys(shell, window, cx);
@@ -409,7 +413,7 @@ pub(super) fn panel(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> Option<
         .collect();
 
     Some(comment_dock::dock(
-        &shell.theme,
+        &shell.launched.theme,
         comment_dock::Dock {
             prefix: "browser",
             hint,

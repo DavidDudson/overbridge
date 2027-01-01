@@ -20,7 +20,7 @@ impl FinishedFind {
                     let typed = field.read(cx).value();
                     finished_glue::search(shell, &typed, cx);
                 }
-                InputEvent::PressEnter { .. } => window.focus(&shell.focus, cx),
+                InputEvent::PressEnter { .. } => window.focus(&shell.window.focus, cx),
                 // The cursor is drawn while the field has the keyboard.
                 InputEvent::Focus | InputEvent::Blur => {}
             }

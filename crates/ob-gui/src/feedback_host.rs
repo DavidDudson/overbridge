@@ -219,7 +219,7 @@ pub(super) fn element(
         let _gone = weak.update(cx, |shell, cx| press(shell, &asked, id, cx));
     });
 
-    feedback_panel_view::view(&model, &shell.theme, &on_row, &on_decide, hide)
+    feedback_panel_view::view(&model, &shell.launched.theme, &on_row, &on_decide, hide)
 }
 
 /// The side's content, whose Hide gives the side back.

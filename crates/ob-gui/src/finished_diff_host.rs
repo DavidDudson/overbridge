@@ -44,7 +44,7 @@ pub(super) fn sync(shell: &mut Shell) {
     whole.last = read.cloned();
     whole.listed = read.map(listed);
     if let Some(read) = read {
-        fill_read_only(&mut whole.pane, &read.repos, &shell.theme);
+        fill_read_only(&mut whole.pane, &read.repos, &shell.launched.theme);
     }
 }
 
@@ -94,7 +94,7 @@ pub(super) fn key(
     }
     let key: Key = key_of(keystroke);
     // what another surface is typed into, and the shortcuts sheet, are not the diff's
-    if !shell.focus.is_focused(window) || key.name == "?" {
+    if !shell.window.focus.is_focused(window) || key.name == "?" {
         return false;
     }
     if key.modifiers.contains(Modifiers::ALT) || key.modifiers.contains(Modifiers::CTRL) {
@@ -140,7 +140,7 @@ fn header(shell: &Shell, cx: &Context<'_, Shell>) -> gpui::Div {
         .summary()
         .map_or_default(|summary| summary.title.clone().unwrap_or_else(|| summary.ws.clone()));
     let weak = cx.weak_entity();
-    let close = Button::new("finished-diff-close", "Close", &shell.theme)
+    let close = Button::new("finished-diff-close", "Close", &shell.launched.theme)
         .in_bar()
         .variant(Variant::Ghost)
         .on_press(FINISHED_DIFF_CLOSE, move |_, _, cx| {
@@ -163,7 +163,7 @@ fn header(shell: &Shell, cx: &Context<'_, Shell>) -> gpui::Div {
         let drawn = layout_switch::control(
             "finished-diff-layout",
             mode,
-            &shell.theme,
+            &shell.launched.theme,
             move |picked, window, cx| pick(picked, window, cx),
         );
 

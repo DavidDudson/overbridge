@@ -299,7 +299,7 @@ pub(super) fn layer(shell: &Shell, cx: &mut Context<'_, Shell>) -> Option<AnyEle
         .size_full()
         .occlude()
         // keeps the shell's focus in the frame, so what had the keyboard still has it on waking
-        .track_focus(&shell.focus)
+        .track_focus(&shell.window.focus)
         .child(view.clone())
         .child(waker(cx.weak_entity(), Rc::clone(&shell.screensaver.gate)));
     Some(

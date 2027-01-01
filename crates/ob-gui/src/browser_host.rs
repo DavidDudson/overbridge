@@ -516,7 +516,7 @@ fn connect(
 }
 
 fn launch(shell: &mut Shell, ws: &str, repo: &str, url: &str) -> Result<(Live, bool), String> {
-    let profile = browser_panel::profile(&shell.root, repo, ws)?;
+    let profile = browser_panel::profile(&shell.launched.root, repo, ws)?;
     let class = window_class(ws).map_err(|why| why.to_string())?;
     std::fs::create_dir_all(&profile).map_err(|why| why.to_string())?;
     let list = args(&Launch {
@@ -1072,7 +1072,7 @@ fn banner(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyElement {
     let address = live.map_or_default(|live| live.url.clone());
     let painted = live.and_then(|live| live.laid).map(Layout::label);
     let weak = cx.weak_entity();
-    let stop = Button::new("browser-stop", "Stop", &shell.theme).on_press(
+    let stop = Button::new("browser-stop", "Stop", &shell.launched.theme).on_press(
         BROWSER_STOP,
         move |_, _, cx| {
             let _gone = weak.update(cx, |shell, cx| hand(shell, Hand::ToUser, cx));
@@ -1085,7 +1085,11 @@ fn banner(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyElement {
         .gap(px(f32::from(space::S8)))
         .px(px(f32::from(space::S8)))
         .h(px(f32::from(size::ROW)))
-        .child(icon(Lucide::Lock, &shell.theme, Token::StatusAttention))
+        .child(icon(
+            Lucide::Lock,
+            &shell.launched.theme,
+            Token::StatusAttention,
+        ))
         .child(div().flex_none().child("Claude is using this browser"))
         .child(
             div()
@@ -1093,7 +1097,7 @@ fn banner(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyElement {
                 .min_w_0()
                 .truncate()
                 .typeset(text::CAPTION)
-                .text_color(rgb(shell.theme.color(Token::InkMuted).hex()))
+                .text_color(rgb(shell.launched.theme.color(Token::InkMuted).hex()))
                 .child(address),
         )
         .children(painted.map(|painted| caption(shell, painted)))
@@ -1106,20 +1110,24 @@ fn dock(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> Option<AnyElement> 
     let shown = browser_panel::dock(shell.browser.sessions.get(ws)?.bridge.drive())?;
     let resume = shown.stopped.then(|| {
         let weak = cx.weak_entity();
-        Button::new("browser-resume", "Let Claude carry on", &shell.theme).on_press(
-            BROWSER_RESUME,
-            move |_, _, cx| {
-                let _gone = weak.update(cx, |shell, cx| hand(shell, Hand::ToAgent, cx));
-            },
+        Button::new(
+            "browser-resume",
+            "Let Claude carry on",
+            &shell.launched.theme,
         )
+        .on_press(BROWSER_RESUME, move |_, _, cx| {
+            let _gone = weak.update(cx, |shell, cx| hand(shell, Hand::ToAgent, cx));
+        })
     });
     let weak = cx.weak_entity();
-    let allowed = Button::new("browser-allowed", "Allowed in config.yml", &shell.theme).on_press(
-        BROWSER_ALLOWED,
-        move |_, window, cx| {
-            let _gone = weak.update(cx, |shell, cx| open_config(shell, window, cx));
-        },
-    );
+    let allowed = Button::new(
+        "browser-allowed",
+        "Allowed in config.yml",
+        &shell.launched.theme,
+    )
+    .on_press(BROWSER_ALLOWED, move |_, window, cx| {
+        let _gone = weak.update(cx, |shell, cx| open_config(shell, window, cx));
+    });
     let rows = shown.steps.into_iter().map(|step| {
         let (mark, token) = match step.state {
             StepState::Done => (Lucide::Check, Token::StatusDone),
@@ -1131,7 +1139,7 @@ fn dock(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> Option<AnyElement> 
             .flex()
             .items_center()
             .gap(px(f32::from(space::S8)))
-            .child(icon(mark, &shell.theme, token))
+            .child(icon(mark, &shell.launched.theme, token))
             .child(
                 div()
                     .flex_1()
@@ -1150,7 +1158,7 @@ fn dock(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> Option<AnyElement> 
             .gap(px(f32::from(space::S4)))
             .p(px(f32::from(space::S8)))
             .border_t_1()
-            .border_color(rgb(shell.theme.color(Token::Line).hex()))
+            .border_color(rgb(shell.launched.theme.color(Token::Line).hex()))
             .child(shown.heading)
             .child(
                 div()
@@ -1188,7 +1196,7 @@ fn toolbar(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyElement {
     ]
     .map(|(id, icon, name, control)| {
         let weak = cx.weak_entity();
-        IconButton::new(id, icon, name, &shell.theme).on_press(control, move |_, _, cx| {
+        IconButton::new(id, icon, name, &shell.launched.theme).on_press(control, move |_, _, cx| {
             let _gone = weak.update(cx, |shell, cx| travel(shell, control, cx));
         })
     });
@@ -1201,7 +1209,9 @@ fn toolbar(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyElement {
         .menu
         .as_ref()
         .filter(|_| live.is_some())
-        .map(|(state, _)| Select::new(state, &size_options(), "Page size", &shell.theme).short());
+        .map(|(state, _)| {
+            Select::new(state, &size_options(), "Page size", &shell.launched.theme).short()
+        });
 
     div()
         .flex()
@@ -1211,10 +1221,11 @@ fn toolbar(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyElement {
         .h(px(f32::from(size::ROW)))
         .children(buttons)
         .children(shell.browser.address.as_ref().map(|(field, _)| {
-            div()
-                .flex_1()
-                .min_w_0()
-                .child(TextField::new(field, "Address", &shell.theme).bare().code())
+            div().flex_1().min_w_0().child(
+                TextField::new(field, "Address", &shell.launched.theme)
+                    .bare()
+                    .code(),
+            )
         }))
         .children(
             live.is_some()
@@ -1229,7 +1240,7 @@ fn caption(shell: &Shell, words: String) -> impl gpui::IntoElement {
     div()
         .flex_none()
         .typeset(text::CAPTION)
-        .text_color(rgb(shell.theme.color(Token::InkMuted).hex()))
+        .text_color(rgb(shell.launched.theme.color(Token::InkMuted).hex()))
         .child(words)
 }
 
@@ -1247,7 +1258,7 @@ fn footer(shell: &Shell, ws: &str) -> Option<AnyElement> {
                 .w(px(f32::from(size::SHORT_PICKER)))
                 .flex_none()
                 .child(
-                    TextField::new(field, "Custom size", &shell.theme)
+                    TextField::new(field, "Custom size", &shell.launched.theme)
                         .bare()
                         .code(),
                 )
@@ -1440,7 +1451,7 @@ fn empty(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyElement {
             Button::new(
                 "browser-start",
                 format!("Start {}", row.label),
-                &shell.theme,
+                &shell.launched.theme,
             )
             .on_press(BROWSER_START, move |_, _, cx| {
                 let _gone = weak.update(cx, |shell, cx| header_host::press_app(shell, &row, cx));
@@ -1453,7 +1464,7 @@ fn empty(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyElement {
         .flex_col()
         .items_start()
         .gap(px(f32::from(space::S8)))
-        .text_color(rgb(shell.theme.color(Token::InkMuted).hex()))
+        .text_color(rgb(shell.launched.theme.color(Token::InkMuted).hex()))
         .child(line)
         .children(start)
         .into_any_element()
@@ -1493,8 +1504,11 @@ pub(super) fn area(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyEleme
         .flex()
         .flex_col()
         .when(driving, |side| {
-            side.border_2()
-                .border_color(rgb(shell.theme.color(Token::StatusAttention).hex()))
+            side.border_2().border_color(rgb(shell
+                .launched
+                .theme
+                .color(Token::StatusAttention)
+                .hex()))
         })
         .children(head)
         .child(body)

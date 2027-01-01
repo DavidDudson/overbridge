@@ -93,7 +93,7 @@ pub(super) fn toggle_review(this: &mut Shell, window: &mut Window, cx: &mut Cont
         Overlay::Review
     };
     if this.layers.overlay == Overlay::Review {
-        window.focus(&this.focus, cx);
+        window.focus(&this.window.focus, cx);
         run_review_job(this.reviews.pane.reader(), cx);
     } else {
         this.focus_tab(window, cx);
@@ -163,7 +163,7 @@ pub(super) fn review_chunk_area(
         shell.reviews.pane.wheel(pixels, line);
         cx.notify();
     });
-    let part = |rows: &[ViewLine]| lines_view::listed_wrapping(rows, &this.theme);
+    let part = |rows: &[ViewLine]| lines_view::listed_wrapping(rows, &this.launched.theme);
     Some(
         div()
             .size_full()
@@ -272,7 +272,7 @@ fn review_column(this: &mut Shell, window: &Window, cx: &Context<'_, Shell>) -> 
     let diff_shown = !this.tabs.review_targets().is_empty() || full;
     place_held(this, full);
     if this.tabs.prs().no_reviews() && review_sidebar::unlisted(this).is_empty() {
-        return empty_state::no_reviews(&this.theme).into_any_element();
+        return empty_state::no_reviews(&this.launched.theme).into_any_element();
     }
     let ask = ask_box(this, cx);
     // the answer lands under the header's fold
@@ -345,7 +345,7 @@ pub(super) fn row_buttons(this: &Shell, cx: &Context<'_, Shell>) -> Option<AnyEl
             act.label()
         };
 
-        Button::new(row_control(act).as_str(), label, &this.theme)
+        Button::new(row_control(act).as_str(), label, &this.launched.theme)
             .in_bar()
             .variant(Variant::Ghost)
             .on_single_press(
@@ -368,7 +368,7 @@ pub(super) fn row_buttons(this: &Shell, cx: &Context<'_, Shell>) -> Option<AnyEl
             .gap(px(f32::from(space::S4)))
             .p(px(f32::from(space::S8)))
             .border_t_1()
-            .border_color(paint(&this.theme, Some(Token::Line)))
+            .border_color(paint(&this.launched.theme, Some(Token::Line)))
             .children(buttons)
             .into_any_element(),
     )
@@ -387,7 +387,7 @@ fn ask_box(this: &mut Shell, cx: &Context<'_, Shell>) -> Option<AnyElement> {
 
     let buttons = asking.then(|| {
         let button = |id: &'static str, label: &'static str, control, key: &'static str| {
-            Button::new(id, label, &this.theme)
+            Button::new(id, label, &this.launched.theme)
                 .in_bar()
                 .variant(Variant::Ghost)
                 .on_press(
@@ -407,15 +407,15 @@ fn ask_box(this: &mut Shell, cx: &Context<'_, Shell>) -> Option<AnyElement> {
                 "escape",
             ))
     });
-    let typed = lines_view::listed_wrapping(&lines, &this.theme)
+    let typed = lines_view::listed_wrapping(&lines, &this.launched.theme)
         .id("review-ask")
         .flex_none()
         .border_1()
         .border_color(paint(
-            &this.theme,
+            &this.launched.theme,
             Some(if asking { Token::Focus } else { Token::Line }),
         ))
-        .clickable(&this.theme)
+        .clickable(&this.launched.theme)
         .on_press(
             REVIEW_ASK,
             cx.listener(|shell, _: &ClickEvent, _, cx| {
@@ -469,7 +469,7 @@ fn held_list(this: &mut Shell, cx: &Context<'_, Shell>) -> AnyElement {
                 CardAct::Edit => DIFF_CARD_EDIT,
                 CardAct::Discard => DIFF_CARD_DISCARD,
             };
-            Button::new((control.as_str(), at), label, &this.theme)
+            Button::new((control.as_str(), at), label, &this.launched.theme)
                 .in_bar()
                 .variant(Variant::Ghost)
                 .on_press(
@@ -484,7 +484,10 @@ fn held_list(this: &mut Shell, cx: &Context<'_, Shell>) -> AnyElement {
             .flex_none()
             .flex()
             .flex_col()
-            .child(lines_view::listed_wrapping(&item.lines, &this.theme))
+            .child(lines_view::listed_wrapping(
+                &item.lines,
+                &this.launched.theme,
+            ))
             .child(div().flex().flex_row().children(buttons))
     });
 
@@ -583,7 +586,7 @@ fn review_diff_area(
             width
                 - layout(
                     width + panel,
-                    this.section.list_width,
+                    this.launched.section.list_width,
                     this.controller.column_shown(),
                 )
                 .sidebar
@@ -592,7 +595,7 @@ fn review_diff_area(
     };
     let header = review_header(this, window, (hint, scope), &on_pick, cx);
     full_diff::frame(
-        &this.theme,
+        &this.launched.theme,
         header,
         full_diff::Column {
             width: diff_files(columns),
@@ -614,21 +617,21 @@ fn review_header(
     let viewport = window.viewport_size();
     let width = f32::from(viewport.width);
     let mut end = Vec::new();
-    let full = Button::new("review-diff-full", hint, &this.theme)
+    let full = Button::new("review-diff-full", hint, &this.launched.theme)
         .in_bar()
         .variant(Variant::Ghost)
         .on_press(
             REVIEW_FULL_DIFF,
             cx.listener(|shell, _, window, cx| {
                 shell.reviews.diff.toggle_full();
-                window.focus(&shell.focus, cx);
+                window.focus(&shell.window.focus, cx);
                 cx.notify();
             }),
         );
     end.push((button_width(hint), full.into_any_element()));
     let span = scope.map(|scope| {
         let width = button_width(&scope);
-        let button = Button::new("review-diff-scope", scope.clone(), &this.theme)
+        let button = Button::new("review-diff-scope", scope.clone(), &this.launched.theme)
             .in_bar()
             .variant(Variant::Ghost)
             .on_press(
@@ -655,13 +658,13 @@ fn review_header(
     });
     let sidebar = layout(
         width,
-        this.section.list_width,
+        this.launched.section.list_width,
         this.controller.column_shown(),
     )
     .sidebar;
     let header = this.reviews.diff.pane().map(|pane| {
         let mut controls =
-            diff_header::view_controls("review-diff-layout", pane, &this.theme, on_pick);
+            diff_header::view_controls("review-diff-layout", pane, &this.launched.theme, on_pick);
         controls.extend(span);
         ViewHeader {
             controls,
@@ -673,7 +676,7 @@ fn review_header(
     });
     let room = width - sidebar - this.reviews.agent.width;
     header.map_or_else(div, |header| {
-        header.draw(&this.theme, room, |entries| {
+        header.draw(&this.launched.theme, room, |entries| {
             header_row::more(this, REVIEW_HEADER, entries, cx)
         })
     })
@@ -766,7 +769,11 @@ fn load_review_diff(this: &Shell, job: DiffJob, cx: &Context<'_, Shell>) {
 }
 
 fn show_review_diff(this: &mut Shell, loaded: ReadDiffs, cx: &mut Context<'_, Shell>) {
-    if this.reviews.diff.install(loaded, this.theme.clone()) {
+    if this
+        .reviews
+        .diff
+        .install(loaded, this.launched.theme.clone())
+    {
         cx.notify();
     }
 }
@@ -794,7 +801,7 @@ pub(super) fn ask_thread_write(this: &mut Shell, window: &mut Window, cx: &mut C
                 send_thread_write(shell, &call, replying, cx);
             });
         })
-        .open(&this.theme, window, cx);
+        .open(&this.launched.theme, window, cx);
 }
 
 fn send_pending(this: &mut Shell, post: Post, cx: &mut Context<'_, Shell>) {

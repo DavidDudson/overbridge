@@ -132,7 +132,7 @@ pub(super) fn open(shell: &Shell) -> bool {
 /// Only a plain press on the welcome in sight is Next, so a held or covered Enter never closes it.
 pub(super) fn takes_enter(shell: &Shell, event: &KeyDownEvent, window: &Window) -> bool {
     open(shell)
-        && shell.focus.is_focused(window)
+        && shell.window.focus.is_focused(window)
         && matches!(shell.layers.cover, Cover::None)
         && !event.is_held
         && !event.keystroke.modifiers.modified()
@@ -238,7 +238,7 @@ pub(super) fn area(shell: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
                 automation: Some(automation_view(settings, shell.welcome.automation)),
             });
 
-    welcome_view::screen(shell.welcome.flow, &read, &shell.theme, &on_act)
+    welcome_view::screen(shell.welcome.flow, &read, &shell.launched.theme, &on_act)
 }
 
 #[cfg(test)]

@@ -37,7 +37,7 @@ impl State {
                     shell.settings_screen.page = ScrollHandle::new();
                     cx.notify();
                 }
-                InputEvent::PressEnter { .. } => window.focus(&shell.focus, cx),
+                InputEvent::PressEnter { .. } => window.focus(&shell.window.focus, cx),
                 InputEvent::Focus | InputEvent::Blur => {}
             },
         )
@@ -80,13 +80,14 @@ pub(super) fn leave_find(
         .find
         .focus_handle(cx)
         .is_focused(window);
-    let left_searching = shell.focus.is_focused(window) && shell.tabs.settings_shown().searching();
+    let left_searching =
+        shell.window.focus.is_focused(window) && shell.tabs.settings_shown().searching();
     if !open(shell) || !(in_field || left_searching) || keystroke.key != "escape" {
         return false;
     }
     shell.tabs.settings_pane().find("");
     show_typed(shell, window, cx);
-    window.focus(&shell.focus, cx);
+    window.focus(&shell.window.focus, cx);
     cx.notify();
 
     true
@@ -124,12 +125,12 @@ fn act(shell: &mut Shell, asked: Act, window: &mut Window, cx: &mut Context<'_, 
             pane.show(id);
             show_typed(shell, window, cx);
             shell.settings_screen.page = ScrollHandle::new();
-            window.focus(&shell.focus, cx);
+            window.focus(&shell.window.focus, cx);
         }
         Act::Scope(repo) => {
             pane.show_scope(repo.as_deref());
             shell.settings_screen.page = ScrollHandle::new();
-            window.focus(&shell.focus, cx);
+            window.focus(&shell.window.focus, cx);
         }
         Act::Set(key, value) => pane.set(key, value),
         Act::Type(key, text) => pane.type_text(key, &text),
@@ -197,7 +198,7 @@ pub(super) fn area(shell: &Shell, window: &Window, cx: &Context<'_, Shell>) -> A
     let window_width = f32::from(window.viewport_size().width);
     let sizes = layout(
         window_width,
-        shell.section.list_width,
+        shell.launched.section.list_width,
         shell.controller.column_shown(),
     );
 
@@ -205,7 +206,7 @@ pub(super) fn area(shell: &Shell, window: &Window, cx: &Context<'_, Shell>) -> A
         shell.tabs.settings_shown(),
         &held,
         window_width - sizes.sidebar,
-        &shell.theme,
+        &shell.launched.theme,
         &on_act,
     )
     .into_any_element()
