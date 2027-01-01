@@ -5,6 +5,7 @@ use std::path::Path;
 
 use ob_fs::{LockPolicy, SystemPace, UpdateError, update_json};
 use ob_proto::state::AgentLaunch;
+use ob_proto::state_view::{self, StateError, describe};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -75,13 +76,29 @@ fn of_state(state: &Value) -> Chosen {
         .unwrap_or_default()
 }
 
-/// The stored choice under the metadata folder `meta`; the default when there is none to read.
+/// The choice `state` stores.
+fn stored(state: &Value) -> Result<Chosen, String> {
+    if !state.is_object() {
+        return Err(StateError::Root(describe(Some(state))).to_string());
+    }
+
+    state.get(KEY).map_or_else(
+        || Ok(Chosen::default()),
+        |found| Chosen::deserialize(found).map_err(|fault| format!("state.json: {KEY}: {fault}")),
+    )
+}
+
+/// The stored choice under the metadata folder `meta`; the default when there is none. A damaged state gives the
+/// default with why in `error`.
 #[must_use]
 pub fn chosen_orchestrator(meta: &Path) -> Chosen {
-    std::fs::read_to_string(meta.join("state.json"))
-        .ok()
-        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
-        .map_or_else(Chosen::default, |state| of_state(&state))
+    state_view::read(std::fs::read_to_string(meta.join("state.json")))
+        .map_err(|fault| fault.to_string())
+        .and_then(|state| state.as_ref().map_or_else(|| Ok(Chosen::default()), stored))
+        .unwrap_or_else(|why| Chosen {
+            error: Some(why),
+            ..Chosen::default()
+        })
 }
 
 /// Replaces the stored choice with what `change` makes of it, under the state lock; none writes nothing new.
@@ -115,6 +132,7 @@ pub fn change_orchestrator(
 #[cfg(test)]
 mod tests {
     use pretty_assertions::assert_eq;
+    use rstest::rstest;
 
     use super::*;
 
@@ -123,6 +141,27 @@ mod tests {
             BTreeMap::new(),
             vec!["--model".to_owned(), model.to_owned()],
         )
+    }
+
+    #[rstest]
+    #[case::syntax("{", "state.json: EOF while parsing an object at line 1 column 1")]
+    #[case::root("[]", "state.json: expected a mapping, got an array")]
+    #[case::choice(
+        r#"{"orchestrator":7}"#,
+        "state.json: orchestrator: invalid type: integer `7`, expected struct Chosen"
+    )]
+    fn a_damaged_state_says_why_beside_the_default(
+        #[case] state: &str,
+        #[case] why: &str,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let meta = tempfile::tempdir()?;
+        std::fs::write(meta.path().join("state.json"), state)?;
+
+        let held = chosen_orchestrator(meta.path());
+
+        assert_eq!((held.launch, held.error.as_deref()), (None, Some(why)));
+
+        Ok(())
     }
 
     #[test]

@@ -123,6 +123,17 @@ impl<'state> Workspaces<'state> {
         })
     }
 
+    /// Every workspace, in the order written.
+    ///
+    /// # Errors
+    /// A record is not a mapping.
+    pub fn all(self) -> Result<Vec<Record<'state>>, StateError> {
+        self.0
+            .keys()
+            .filter_map(|name| self.record(name).transpose())
+            .collect()
+    }
+
     /// Workspace `name`; none when there is no such one.
     ///
     /// # Errors
@@ -147,6 +158,22 @@ pub struct Record<'state> {
 }
 
 impl<'state> Record<'state> {
+    /// The record `fields`, already taken out of the state, of workspace `name`.
+    #[must_use]
+    pub const fn new(name: &'state str, fields: &'state Map<String, Value>) -> Self {
+        Self { name, fields }
+    }
+
+    /// The record of workspace `name` from its value, for a caller that holds the value on its own.
+    ///
+    /// # Errors
+    /// `value` is not a mapping.
+    pub fn of(name: &'state str, value: &'state Value) -> Result<Self, StateError> {
+        let fields = mapping(|| format!("workspaces.{name}"), value)?;
+
+        Ok(Self { name, fields })
+    }
+
     /// The record as written.
     #[must_use]
     pub const fn fields(self) -> &'state Map<String, Value> {
@@ -178,6 +205,19 @@ impl<'state> Record<'state> {
             || Some(Vec::new()),
             |repos| Some(repos.as_object()?.keys().map(String::as_str).collect()),
         )
+    }
+
+    /// The claims as written, for a rule that reads them whole; none when the record writes no `repos`.
+    ///
+    /// # Errors
+    /// `repos` is not a mapping.
+    pub fn repos(self) -> Result<Option<&'state Map<String, Value>>, StateError> {
+        let name = self.name;
+
+        self.fields
+            .get("repos")
+            .map(|repos| mapping(|| format!("workspaces.{name}.repos"), repos))
+            .transpose()
     }
 
     /// Every claim, in the order written; empty when the record writes no `repos`.
@@ -236,6 +276,12 @@ impl<'state> Claim<'state> {
     #[must_use]
     pub const fn repo(self) -> &'state str {
         self.repo
+    }
+
+    /// The claim as written.
+    #[must_use]
+    pub const fn fields(self) -> &'state Map<String, Value> {
+        self.fields
     }
 
     /// Whether the claim writes `field`, whatever its value.

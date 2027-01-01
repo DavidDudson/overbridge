@@ -2,7 +2,7 @@ use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use ob_ws::local_claims;
+use ob_ws::read_local_claims;
 use serde_json::json;
 
 use crate::handler::Reply;
@@ -41,8 +41,10 @@ async fn ask(program: &OsStr, root: &Path, ws: &str, limit: Duration) -> Reply {
 }
 
 pub async fn answer(root: PathBuf, ws: &str) -> Reply {
-    if local_claims(&crate::files::meta_dir(&root), ws).is_none() {
-        return Reply::json(404, &json!({ "error": format!("no workspace {ws}") }));
+    match read_local_claims(&crate::files::meta_dir(&root), ws) {
+        Ok(Some(_)) => {}
+        Ok(None) => return Reply::json(404, &json!({ "error": format!("no workspace {ws}") })),
+        Err(fault) => return Reply::json(500, &json!({ "error": fault.to_string() })),
     }
 
     ask(&crate::export_run::ob_program(), &root, ws, LIMIT).await

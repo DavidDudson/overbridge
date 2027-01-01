@@ -1,0 +1,7 @@
+# The keys of demos/gui-finished-diff.sh.
+wait 3000
+# the whole diff
+key d
+wait 6000
+key escape
+wait 2500

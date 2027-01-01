@@ -4,10 +4,11 @@
 use gpui::{AppContext as _, Context, Entity, Focusable as _, Window};
 use gpui_component::input::{InputEvent, InputState};
 
-use super::{Shell, finished_glue};
+use super::{Shell, finished_diff_host, finished_glue};
 
 pub(super) struct FinishedFind {
     pub(super) field: Entity<InputState>,
+    pub(super) whole: finished_diff_host::WholeDiff,
 }
 
 impl FinishedFind {
@@ -27,7 +28,10 @@ impl FinishedFind {
         })
         .detach();
 
-        Self { field }
+        Self {
+            field,
+            whole: finished_diff_host::WholeDiff::default(),
+        }
     }
 
     pub(super) fn typing(&self, window: &Window, cx: &Context<'_, Shell>) -> bool {

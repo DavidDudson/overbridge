@@ -473,7 +473,7 @@ impl LspHandle {
 
 /// `state.json` of the root, or none when it cannot be read.
 fn read_state(meta: &Path) -> Option<State> {
-    serde_json::from_str(&std::fs::read_to_string(meta.join("state.json")).ok()?).ok()
+    crate::state_read::typed(meta)
 }
 
 /// The commit a worktree's HEAD points at, read from its git files: a detached HEAD holds it, an attached one names a loose
