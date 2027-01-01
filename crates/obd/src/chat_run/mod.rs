@@ -650,6 +650,10 @@ impl ChatHandle {
         let wait = self.stop_wait;
         // its own task, so the kill happens even if the caller goes away
         let _ended = tokio::spawn(async move { session.end(wait).await }).await;
+        // asked for: after the exit, so its hooks cannot keep the turn as owed again
+        if let Some(meta) = &self.meta {
+            drop(ob_fs::owed::settle(meta, ws));
+        }
 
         true
     }

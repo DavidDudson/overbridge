@@ -74,12 +74,22 @@ fn inbox_wait(env: &Env, args: &[String]) -> ExitCode {
     let subagent = input.get("agent_id").is_some();
     let only_if_none = args.iter().any(|arg| arg == "--if-none");
 
+    if !subagent {
+        // who the agent is, so a session that dies can be told from one that runs
+        drop(ob_fs::owed::set_owner(
+            &meta,
+            ws,
+            claude,
+            &ob_fs::owed::boot_id(),
+        ));
+    }
     if subagent
         || (only_if_none && ob_hook::inbox::held(&meta, ws, &|pid| ob_fs::liveness::pid_alive(pid)))
     {
         return ExitCode::SUCCESS;
     }
     let start_turn = || {
+        ob_hook::woken(&meta, ws, now_ms());
         drop(ob_turn::snapshot::record(
             &meta,
             &env.root.join(ws),

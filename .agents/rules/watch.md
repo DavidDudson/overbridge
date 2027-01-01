@@ -13,6 +13,7 @@ paths:
 
 - Let delivery push with no agent only through `sync-main --auto` under `watch.auto-sync`: a conflict-only task, no agent running, the worktree on the PR's branch, and a time limit under obd's delivery limit that kills the whole process group.
 - Start a reopened agent fresh or resumed by `watch.session`, one setting per wake type; with several causes any resume wins, and `auto` resumes unless the last conversation is both cold and large. A retarget, a check wake and a manual thaw always resume.
+- Resume a turn a dead session left unfinished through the inbox (`resume-interrupted` writes the brief, `inbox-wake` reopens). The brief names tools and card labels, never a call's input or a question's wording.
 - Keep the watch rules pure over injected facts. Put I/O in the `watch_*.rs` files of obd and ob-life.
 - Change a rule and `proto/fixtures/watch/cases.json` together by hand. `crates/ob-watch/tests/golden.rs` replays it.
 - Mutate `State` in `claim_watch` and `take_single_flight` only inside the caller's `ob_fs::update_json`. Keep `State.watch_pid` so ticks stay single-flight.

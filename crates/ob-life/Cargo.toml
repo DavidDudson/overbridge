@@ -48,6 +48,7 @@ ob-pty = { path = "../ob-pty" }
 ob-section = { path = "../ob-section" }
 ob-shellview = { path = "../ob-shellview" }
 ob-sweep = { path = "../ob-sweep" }
+ob-task = { path = "../ob-task" }
 ob-spawn = { path = "../ob-spawn" }
 ob-stack = { path = "../ob-stack" }
 ob-stacks = { path = "../ob-stacks" }
