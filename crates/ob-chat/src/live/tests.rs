@@ -248,6 +248,52 @@ fn a_stop_keeps_the_queue_until_the_next_send() {
 }
 
 #[test]
+fn a_failure_that_beat_the_stop_still_holds_the_queue() {
+    let mut stream = LiveStream::default();
+    send(&mut stream, "a");
+    send(&mut stream, "b");
+    stream.command(ChatCommand::SendNow).unwrap();
+
+    let (events, released) = result_of(&mut stream, "error_max_turns");
+
+    assert_eq!(events.last(), Some(&ChatEvent::TurnEnd { failed: true }));
+    assert_eq!((released, queued(&stream)), (Vec::new(), vec!["b"]));
+}
+
+#[test]
+fn a_full_input_keeps_the_message_for_the_next_send() {
+    let mut stream = LiveStream::default();
+    send(&mut stream, "a");
+    send(&mut stream, "b");
+    stream.reading(false);
+
+    let released = ended(&mut stream).1;
+    let kept = queued(&stream).join(",");
+    stream.reading(true);
+
+    assert_eq!((released, kept.as_str()), (Vec::new(), "b"));
+    assert_eq!(gist(&send(&mut stream, "c")), ["b"]);
+}
+
+#[test]
+fn a_full_queue_refuses_the_next_message() {
+    let mut stream = LiveStream::default();
+    send(&mut stream, "running");
+    for _ in 0..32 {
+        send(&mut stream, "waits");
+    }
+
+    let refused = stream.command(ChatCommand::Send {
+        text: "one more".to_owned(),
+    });
+
+    assert_eq!(
+        (refused, queued(&stream).len()),
+        (Err(Refused::QueueFull), 32)
+    );
+}
+
+#[test]
 fn unqueue_drops_the_oldest_and_refuses_an_empty_queue() {
     let mut stream = LiveStream::default();
     send(&mut stream, "a");

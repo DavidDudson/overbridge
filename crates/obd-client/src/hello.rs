@@ -151,7 +151,7 @@ mod tests {
 
     #[test]
     fn parses_a_hello_body() {
-        let body = r#"{"version":"v2.2.0","buildTime":5.0,"protocol":2,"pid":9,"startedAtMs":3,"exe":"/x/obd","exeReplaced":true}"#;
+        let body = r#"{"version":"v2.2.0","buildTime":5.0,"protocol":3,"pid":9,"startedAtMs":3,"exe":"/x/obd","exeReplaced":true}"#;
         assert_eq!(
             Hello::parse(body),
             Some(Hello {
@@ -159,7 +159,7 @@ mod tests {
                     version: "v2.2.0".to_owned(),
                     build_time: Some(5.0)
                 },
-                protocol: 2,
+                protocol: 3,
                 pid: Some(9),
                 started_at_ms: Some(3),
                 exe: Some("/x/obd".to_owned()),

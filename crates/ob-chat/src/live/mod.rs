@@ -33,6 +33,8 @@ pub enum Refused {
     NoCommand(String),
     #[error("nothing is queued")]
     NothingQueued,
+    #[error("too many messages already wait")]
+    QueueFull,
 }
 
 #[derive(Debug)]
@@ -79,7 +81,11 @@ impl LiveStream {
             "system" => self.system(&value),
             "stream_event" => self.delta(&value),
             "assistant" | "user" | "attachment" => self.message(&value),
-            "result" => result(&value),
+            "result" => {
+                // a turn that failed on its own first is still a failure
+                self.queue.interrupting &= field(&value, "subtype") == "error_during_execution";
+                result(&value)
+            }
             _other => Vec::new(),
         };
 
@@ -99,21 +105,54 @@ impl LiveStream {
             };
         }
         self.turning = false;
-        let events: Vec<_> = if std::mem::take(&mut self.queue.interrupting) {
+        let mut events: Vec<_> = if std::mem::take(&mut self.queue.interrupting) {
             events.into_iter().filter_map(unfailed).collect()
         } else {
             events
         };
         // the next message would fail the same way
         self.queue.held |= events.contains(&ChatEvent::TurnEnd { failed: true });
-        let mut lines = self.picked();
-        if !self.queue.held {
-            lines.extend(self.next_message());
-        }
+        let lines = if self.queue.deaf {
+            events.extend(self.strand());
+            Vec::new()
+        } else {
+            let mut lines = self.picked();
+            if !self.queue.held {
+                lines.extend(self.next_message());
+            }
+            lines
+        };
 
         Heard {
             events,
             reply: (!lines.is_empty()).then(|| lines.join("\n")),
+        }
+    }
+
+    /// Holds what would have gone at this turn's end, and says so.
+    fn strand(&mut self) -> Option<ChatEvent> {
+        if self.queue.waiting.is_empty() {
+            return None;
+        }
+        self.queue.held = true;
+
+        Some(ChatEvent::Error {
+            text: "the agent is not reading; what is queued was not sent".to_owned(),
+        })
+    }
+
+    /// Says whether the agent's input takes a line, before the next one is heard.
+    pub const fn reading(&mut self, reading: bool) {
+        self.queue.deaf = !reading;
+    }
+
+    /// Whether `command` writes to the agent at once.
+    #[must_use]
+    pub const fn writes(&self, command: &ChatCommand) -> bool {
+        match command {
+            ChatCommand::Send { .. } | ChatCommand::SetModel { .. } => !self.turning,
+            ChatCommand::Unqueue => false,
+            _ => true,
         }
     }
 
@@ -173,6 +212,9 @@ impl LiveStream {
     pub fn command(&mut self, command: ChatCommand) -> Result<(String, Vec<ChatEvent>), Refused> {
         match command {
             ChatCommand::Send { text } => {
+                if self.turning && self.queue.waiting.len() >= queue::LIMIT {
+                    return Err(Refused::QueueFull);
+                }
                 self.queue.held = false;
                 self.queue.waiting.push_back(text);
                 let line = (!self.turning).then(|| self.next_message()).flatten();

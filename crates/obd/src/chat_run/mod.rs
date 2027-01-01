@@ -205,12 +205,6 @@ struct Session {
 }
 
 impl Session {
-    fn say(&self, line: String) -> bool {
-        lock(&self.input)
-            .as_ref()
-            .is_some_and(|input| input.try_send(line).is_ok())
-    }
-
     fn running(&self) -> bool {
         *self.running.borrow()
     }
@@ -492,14 +486,21 @@ impl ChatHandle {
         let input = lock(&session.input)
             .clone()
             .ok_or(CommandError::NoSession)?;
-        // held first, so a refused write leaves the request waiting
-        let room = input.try_reserve().map_err(|error| match error {
-            mpsc::error::TrySendError::Full(()) => CommandError::Stuck,
-            mpsc::error::TrySendError::Closed(()) => CommandError::NoSession,
-        })?;
         let mut log = lock(&session.log);
+        // held first, so a refused write leaves the request waiting
+        let room = log
+            .stream
+            .writes(&command)
+            .then(|| input.try_reserve())
+            .transpose()
+            .map_err(|error| match error {
+                mpsc::error::TrySendError::Full(()) => CommandError::Stuck,
+                mpsc::error::TrySendError::Closed(()) => CommandError::NoSession,
+            })?;
         let (line, events) = log.stream.command(command)?;
-        if !line.is_empty() {
+        if let Some(room) = room
+            && !line.is_empty()
+        {
             room.send(line);
         }
         log.push(events.clone());
@@ -677,15 +678,19 @@ async fn read(
     let ending = Ending(session);
     let session = &ending.0;
     while let Ok(Some(line)) = lines.next_line().await {
+        let input = lock(&session.input).clone();
+        // reserved before hearing, so nothing leaves the queue with no room for it
+        let room = input.as_ref().and_then(|input| input.try_reserve().ok());
         let mut log = lock(&session.log);
+        log.stream.reading(room.is_some());
         let mut heard = log.stream.hear(&line);
         // said under the lock, so no interrupt gets in ahead of what was queued
-        if let Some(reply) = heard.reply
-            && !session.say(reply)
-        {
-            heard.events.push(ChatEvent::Error {
-                text: "the agent is not reading; what was queued was not sent".to_owned(),
-            });
+        match (heard.reply, room) {
+            (Some(reply), Some(room)) => room.send(reply),
+            (Some(_), None) => heard.events.push(ChatEvent::Error {
+                text: "the agent is not reading; a reply was not sent".to_owned(),
+            }),
+            (None, _) => {}
         }
         log.push(heard.events.clone());
         drop(log);
