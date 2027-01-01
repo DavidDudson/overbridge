@@ -27,6 +27,7 @@ use crate::reviews::{
     row_lines, targets,
 };
 use crate::slot::Slot;
+use crate::ticket_reader::TicketReader;
 use crate::top::header_job;
 use crate::work_decor::pr_spans;
 use crate::work_detail::{self, WorkDetail};
@@ -137,6 +138,7 @@ pub struct WorklistPane {
     sort: SortState,
     now_ms: i64,
     wants_refresh: bool,
+    wants_reader: bool,
     open: Option<Goto>,
     bound: Bound,
     grouping: Grouping,
@@ -184,6 +186,7 @@ impl Default for WorklistPane {
             sort: DEFAULT_SORT,
             now_ms: 0,
             wants_refresh: false,
+            wants_reader: false,
             open: None,
             bound: Bound::default(),
             grouping: Grouping::default(),
@@ -524,6 +527,22 @@ impl WorklistPane {
 
             detail
         })
+    }
+
+    /// Queue the full-screen reader on the selected ticket.
+    pub const fn ask_reader(&mut self) {
+        self.wants_reader = true;
+    }
+
+    pub fn take_reader(&mut self) -> Option<TicketReader> {
+        if !std::mem::take(&mut self.wants_reader) {
+            return None;
+        }
+        let list = self.slot.model()?;
+
+        self.shown(list)
+            .get(self.cursor)
+            .map(|row| TicketReader::on_row(row.work))
     }
 
     fn forget_hidden(&mut self) {
@@ -954,7 +973,11 @@ impl WorklistPane {
             self.toggle(chip);
         } else if name == "/" {
             self.wants_filter = true;
-        } else if self.graph_keys(name) || self.group_keys(name) || self.panel_keys(name) {
+        } else if self.graph_keys(name)
+            || self.group_keys(name)
+            || self.panel_keys(name)
+            || self.open_keys(name)
+        {
         } else if name == "x" {
             self.call = self.silence_call();
         } else if name == "n" {
@@ -962,8 +985,6 @@ impl WorklistPane {
         } else if name == "r" {
             self.starts.clear_refused();
             self.wants_refresh = true;
-        } else if name == "o" {
-            self.open_selected();
         } else if work_table::SORT_KEYS.contains(&name) {
             self.press_sort(name);
         } else if self.bound.takes(name) && !own_key(name) {
@@ -974,6 +995,17 @@ impl WorklistPane {
             self.call = self.bound.press(name, row.map(Subject::from));
         } else {
             return false;
+        }
+
+        true
+    }
+
+    /// The keys that open the selected ticket: in the browser, or full screen in the window.
+    fn open_keys(&mut self, name: &str) -> bool {
+        match name {
+            "o" => self.open_selected(),
+            "enter" if !self.bound.takes(name) => self.ask_reader(),
+            _ => return false,
         }
 
         true
@@ -2144,6 +2176,21 @@ mod tests {
 
     fn served(body: &str) -> Served {
         Served(Ok(body.to_owned()))
+    }
+
+    #[test]
+    fn enter_queues_the_reader_on_the_selected_ticket_once() {
+        let mut pane = WorklistPane::new();
+        pane.refresh(&served(WORKLIST));
+
+        press(&mut pane, &["enter"]);
+        let read = pane.take_reader();
+
+        assert_eq!(
+            read.and_then(|reader| reader.target().map(|target| target.id.clone())),
+            Some("2".to_owned())
+        );
+        assert!(pane.take_reader().is_none());
     }
 
     #[test]

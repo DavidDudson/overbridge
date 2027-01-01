@@ -276,6 +276,8 @@ mod shell_chrome;
 mod shell_window;
 #[path = "split_view.rs"]
 mod split_view;
+#[path = "ticket_host.rs"]
+mod ticket_host;
 #[path = "top_panels.rs"]
 mod top_panels;
 #[path = "view_mode_host.rs"]
@@ -1136,6 +1138,7 @@ impl Shell {
     }
 
     fn leave_full_diff(&mut self, event: &KeyDownEvent) {
+        ticket_host::leave(self, event);
         if !is_full_diff(event)
             && (screens::of_key(&event.keystroke).is_some()
                 || CHORDS.iter().any(|chord| (chord.matches)(event)))
@@ -5812,7 +5815,10 @@ impl Shell {
             cx.notify();
             return;
         }
-        if self.takes_early(event, &key, cx) || view_mode_host::key(self, &key, window, cx) {
+        if self.takes_early(event, &key, cx)
+            || ticket_host::key(self, &key, cx)
+            || view_mode_host::key(self, &key, window, cx)
+        {
             return;
         }
         if self.layers.cover == Cover::Gallery && key.name == "escape" {
@@ -6962,6 +6968,7 @@ impl Shell {
         let full = view_mode_host::full(self);
         let main = panel_glue::panel_over_body(self, cx)
             .or_else(|| self.full_diff_area(window, cx))
+            .or_else(|| ticket_host::area(self, cx))
             .or_else(|| {
                 full.as_ref()
                     .map(|(ws, side)| view_mode_host::area(self, ws, *side, cx))

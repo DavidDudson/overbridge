@@ -169,6 +169,17 @@ impl TicketReader {
         self
     }
 
+    /// What the reader's header names: the shown ticket, else the one being read.
+    #[must_use]
+    pub fn title(&self) -> String {
+        match &self.read {
+            Read::Shown(doc) => clean(&format!("{} · {} · {}", doc.id, doc.kind, doc.title)),
+            Read::Loading | Read::Failed(_) => {
+                self.target().map_or_default(|target| clean(&target.id))
+            }
+        }
+    }
+
     /// The side column of the shown ticket.
     #[must_use]
     pub fn facts(&self) -> Vec<FactLine> {

@@ -67,6 +67,10 @@ const WORK: &[Row] = &[
     row(&["r"], "Refresh boards"),
     row(&["x"], "Silence or un-silence"),
     row(&["o"], "Open in browser"),
+    row(
+        &["enter"],
+        "Read the ticket full screen; Backspace goes back there",
+    ),
     row(&["n"], "Start loop on the ticket"),
     row(&["m"], "Levels and matches"),
     row(&["e"], "Group by repo, nothing or epic"),

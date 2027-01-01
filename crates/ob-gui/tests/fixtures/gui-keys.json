@@ -115,6 +115,7 @@
       ["r", "Refresh boards"],
       ["x", "Silence or un-silence"],
       ["o", "Open in browser"],
+      ["enter", "Read the ticket full screen; Backspace goes back there"],
       ["n", "Start loop on the ticket"],
       ["m", "Levels and matches"],
       ["e", "Group by repo, nothing or epic"],

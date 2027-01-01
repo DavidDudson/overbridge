@@ -1,0 +1,351 @@
+//! The full-screen ticket reader: its reads, keys and drawing.
+
+use gpui::{
+    AnyElement, Context, ImageSource, InteractiveElement as _, IntoElement as _, KeyDownEvent,
+    ParentElement as _, Resource, ScrollHandle, SharedString, StatefulInteractiveElement as _,
+    Styled as _, div, point, px, rgb,
+};
+use gpui_component::text::{MarkdownExtensions, TextView};
+use ob_gui_api::control_ids::{
+    TICKET_BACK, TICKET_BROWSER, TICKET_CLOSE, TICKET_LINK, TICKET_RETRY,
+};
+use ob_gui_api::metrics::space;
+use ob_gui_api::{Key, Modifiers, Token};
+use ob_gui_views::{Fetch as _, TicketRead, TicketReader, TicketRef};
+use ob_proto::gui::TicketDoc;
+
+use super::{Cover, Overlay, Shell};
+use crate::chords::{CHORDS, is_full_diff};
+use crate::click_log::Press as _;
+use crate::controls::button::Button;
+use crate::controls::clickable::Clickable as _;
+use crate::daemon::Daemon;
+use crate::tabs::Tab;
+use crate::{full_diff, lines_view, screens, status_bar};
+
+const FACTS_WIDTH: f32 = 280.0;
+const STEP: f32 = 60.0;
+
+/// The open reader and where its main column is scrolled to.
+#[derive(Default)]
+pub(super) struct TicketHost {
+    pub(super) open: Option<TicketReader>,
+    scroll: ScrollHandle,
+}
+
+pub(super) fn open(shell: &mut Shell, reader: TicketReader, cx: &Context<'_, Shell>) {
+    shell.work.ticket.open = Some(reader);
+    read(shell, false, cx);
+}
+
+/// A screen or window chord leaves the reader, as it leaves the full diff.
+pub(super) fn leave(shell: &mut Shell, event: &KeyDownEvent) {
+    if !is_full_diff(event)
+        && (screens::of_key(&event.keystroke).is_some()
+            || CHORDS.iter().any(|chord| (chord.matches)(event)))
+    {
+        shell.work.ticket.open = None;
+    }
+}
+
+fn load(daemon: Option<&Daemon>, path: &str) -> Result<TicketDoc, String> {
+    let daemon = daemon.ok_or("No server: cannot read the ticket")?;
+    let body = daemon.get(path).map_err(|error| error.to_string())?;
+    serde_json::from_str(&body).map_err(|error| error.to_string())
+}
+
+/// Read the shown ticket from its start; `fresh` skips the server's cache.
+fn read(shell: &Shell, fresh: bool, cx: &Context<'_, Shell>) {
+    let Some(target) = shell
+        .work
+        .ticket
+        .open
+        .as_ref()
+        .and_then(TicketReader::target)
+        .cloned()
+    else {
+        return;
+    };
+    shell.work.ticket.scroll.set_offset(point(px(0.0), px(0.0)));
+    let daemon = shell.reach.daemon.clone().filter(|_| !shell.link.down());
+    let path = if fresh {
+        format!("{}&fresh=1", target.path())
+    } else {
+        target.path()
+    };
+    cx.spawn(async move |this, cx| {
+        let reply = cx
+            .background_executor()
+            .spawn(async move { load(daemon.as_ref(), &path) })
+            .await;
+        this.update(cx, |shell, cx| {
+            answered(shell, &target, reply);
+            cx.notify();
+        })
+        .unwrap_or_default();
+    })
+    .detach();
+}
+
+fn answered(shell: &mut Shell, target: &TicketRef, reply: Result<TicketDoc, String>) {
+    shell.work.ticket.open = shell
+        .work
+        .ticket
+        .open
+        .take()
+        .map(|reader| reader.answered(target, reply));
+}
+
+pub(super) fn follow(shell: &mut Shell, target: TicketRef, cx: &Context<'_, Shell>) {
+    shell.work.ticket.open = shell
+        .work
+        .ticket
+        .open
+        .take()
+        .map(|reader| reader.follow(target));
+    read(shell, false, cx);
+}
+
+fn back(shell: &mut Shell, cx: &Context<'_, Shell>) {
+    shell.work.ticket.open = shell.work.ticket.open.take().and_then(TicketReader::back);
+    read(shell, false, cx);
+}
+
+fn retry(shell: &mut Shell, cx: &Context<'_, Shell>) {
+    shell.work.ticket.open = shell.work.ticket.open.take().map(TicketReader::again);
+    read(shell, true, cx);
+}
+
+/// The shown ticket's web page.
+fn page(shell: &Shell) -> Option<String> {
+    match shell.work.ticket.open.as_ref()?.read() {
+        TicketRead::Shown(doc) => {
+            Some(doc.url.clone()).filter(|url| crate::thread::message::web(url))
+        }
+        TicketRead::Loading | TicketRead::Failed(_) => None,
+    }
+}
+
+fn shown(shell: &Shell) -> bool {
+    shell.cover == Cover::None
+        && shell.overlay == Overlay::Tab(Tab::Work)
+        && shell.work.ticket.open.is_some()
+}
+
+fn scroll_by(shell: &Shell, by: f32) {
+    let offset = shell.work.ticket.scroll.offset();
+    let lowest = -f32::from(shell.work.ticket.scroll.max_offset().y);
+    let top = (f32::from(offset.y) - by).max(lowest).min(0.0);
+    shell
+        .work
+        .ticket
+        .scroll
+        .set_offset(point(offset.x, px(top)));
+}
+
+/// While the reader is shown it takes every unchorded key, so none reaches the list under it.
+pub(super) fn key(shell: &mut Shell, key: &Key, cx: &mut Context<'_, Shell>) -> bool {
+    let chorded = [Modifiers::CTRL, Modifiers::ALT, Modifiers::SUPER];
+    if !shown(shell) || chorded.iter().any(|&held| key.modifiers.contains(held)) {
+        return false;
+    }
+    match key.name.as_str() {
+        "escape" | "q" => shell.work.ticket.open = None,
+        "backspace" => back(shell, cx),
+        "r" => retry(shell, cx),
+        "o" => {
+            if let Some(url) = page(shell) {
+                cx.open_url(&url);
+            }
+        }
+        "j" | "down" => scroll_by(shell, STEP),
+        "k" | "up" => scroll_by(shell, -STEP),
+        "space" => scroll_by(shell, STEP * 6.0),
+        _ => {}
+    }
+    cx.notify();
+
+    true
+}
+
+/// Tracker markdown is untrusted: no raw HTML is parsed, no image is fetched and only web links open.
+fn markdown(id: String, body: String) -> AnyElement {
+    TextView::markdown(SharedString::from(id), body)
+        .selectable(true)
+        .markdown_extensions(MarkdownExtensions::default().raw_html(false))
+        // an asset that does not exist, so nothing is read from the image's address
+        .image_source(|_| ImageSource::Resource(Resource::Embedded(SharedString::default())))
+        .on_link_click(|url, _, _, cx| {
+            if crate::thread::message::web(url) {
+                cx.open_url(url);
+            }
+        })
+        .into_any_element()
+}
+
+fn header(shell: &Shell, reader: &TicketReader, cx: &Context<'_, Shell>) -> gpui::Div {
+    let title = reader.title();
+    let button = |id: &'static str, label: &'static str| Button::new(id, label, &shell.theme);
+    let (backing, browsing, closing) = (
+        cx.entity().downgrade(),
+        cx.entity().downgrade(),
+        cx.entity().downgrade(),
+    );
+
+    div()
+        .flex_none()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap(px(f32::from(space::S8)))
+        .px(px(f32::from(space::S8)))
+        .py(px(f32::from(space::S4)))
+        .border_b_1()
+        .border_color(rgb(shell.theme.color(Token::Line).hex()))
+        .child(
+            button("ticket-back", "Go back").on_press(TICKET_BACK, move |_, _, cx| {
+                let _gone = backing.update(cx, |shell, cx| {
+                    back(shell, cx);
+                    cx.notify();
+                });
+            }),
+        )
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .truncate()
+                .text_color(rgb(shell.theme.color(Token::InkBright).hex()))
+                .child(title),
+        )
+        .child(
+            button("ticket-browser", "Open in browser")
+                .disabled(page(shell).is_none())
+                .on_press(TICKET_BROWSER, move |_, _, cx| {
+                    let url = browsing
+                        .read_with(cx, |shell, _| page(shell))
+                        .ok()
+                        .flatten();
+                    if let Some(url) = url {
+                        cx.open_url(&url);
+                    }
+                }),
+        )
+        .child(
+            button("ticket-close", "Close").on_press(TICKET_CLOSE, move |_, _, cx| {
+                let _gone = closing.update(cx, |shell, cx| {
+                    shell.work.ticket.open = None;
+                    cx.notify();
+                });
+            }),
+        )
+}
+
+fn facts(shell: &Shell, reader: &TicketReader, cx: &Context<'_, Shell>) -> AnyElement {
+    let lines = reader.facts().into_iter().enumerate().map(|(index, line)| {
+        let row = div()
+            .flex_none()
+            .text_color(rgb(shell.theme.color(line.span.token).hex()))
+            .child(line.span.text);
+        let Some(target) = line.open else {
+            return row.into_any_element();
+        };
+        let pressed = cx.entity().downgrade();
+
+        row.id(("ticket-link", index))
+            .clickable(&shell.theme)
+            .on_press(TICKET_LINK, move |_, _, cx| {
+                let _gone = pressed.update(cx, |shell, cx| {
+                    follow(shell, target.clone(), cx);
+                    cx.notify();
+                });
+            })
+            .into_any_element()
+    });
+
+    div()
+        .id("ticket-facts")
+        .size_full()
+        .overflow_y_scroll()
+        .flex()
+        .flex_col()
+        .gap(px(f32::from(space::S4)))
+        .p(px(f32::from(space::S8)))
+        .children(lines)
+        .into_any_element()
+}
+
+fn body(shell: &Shell, reader: &TicketReader, cx: &Context<'_, Shell>) -> AnyElement {
+    let muted = rgb(shell.theme.color(Token::InkMuted).hex());
+    let column = div()
+        .id("ticket-body")
+        .size_full()
+        .overflow_y_scroll()
+        .track_scroll(&shell.work.ticket.scroll)
+        .flex()
+        .flex_col()
+        .gap(px(f32::from(space::S8)))
+        .p(px(f32::from(space::S8)));
+    match reader.read() {
+        TicketRead::Loading => column.text_color(muted).child("Loading ticket…"),
+        TicketRead::Failed(why) => {
+            lines_view::fault(why);
+            let retrying = cx.entity().downgrade();
+            column
+                .child(
+                    div()
+                        .text_color(muted)
+                        .child("The ticket could not be read."),
+                )
+                .child(div().flex().child(
+                    Button::new("ticket-retry", "Try again", &shell.theme).on_press(
+                        TICKET_RETRY,
+                        move |_, _, cx| {
+                            let _gone = retrying.update(cx, |shell, cx| {
+                                retry(shell, cx);
+                                cx.notify();
+                            });
+                        },
+                    ),
+                ))
+        }
+        TicketRead::Shown(_) => {
+            let target = reader.target().map_or_default(TicketRef::path);
+            let now = i64::try_from(status_bar::epoch_ms()).unwrap_or_default();
+            column.children(
+                reader
+                    .body(now)
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, block)| {
+                        div()
+                            .flex_none()
+                            .flex()
+                            .flex_col()
+                            .children(block.head.map(|head| div().text_color(muted).child(head)))
+                            .children(
+                                (!block.markdown.is_empty())
+                                    .then(|| markdown(format!("{target}-{index}"), block.markdown)),
+                            )
+                    }),
+            )
+        }
+    }
+    .into_any_element()
+}
+
+/// The reader over the whole body, while it is open on the Work screen.
+pub(super) fn area(shell: &Shell, cx: &Context<'_, Shell>) -> Option<AnyElement> {
+    let reader = shell.work.ticket.open.as_ref().filter(|_| shown(shell))?;
+
+    Some(full_diff::frame(
+        &shell.theme,
+        header(shell, reader, cx),
+        full_diff::Column {
+            width: FACTS_WIDTH,
+            count: "Details".to_owned(),
+            files: facts(shell, reader, cx),
+        },
+        body(shell, reader, cx),
+    ))
+}

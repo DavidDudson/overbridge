@@ -32,7 +32,7 @@ use ob_gui_views::{Grouping, GuessLine, LEVEL_FIELDS, LevelField, WorkView, Work
 use ob_proto::gui::LevelMapping;
 use std::rc::Rc;
 
-use super::{BOARDS_READ_LIMIT, Overlay, Shell, header_row};
+use super::{BOARDS_READ_LIMIT, Overlay, Shell, header_row, ticket_host};
 use crate::workspace_list::ListState;
 
 /// What the Work screen keeps outside its pane.
@@ -42,6 +42,7 @@ pub(super) struct WorkHost {
     pub(super) levels_fields: Option<Vec<Entity<InputState>>>,
     pub(super) scroll: ScrollHandle,
     kanban: KanbanScroll,
+    pub(super) ticket: ticket_host::TicketHost,
 }
 
 impl WorkHost {
@@ -51,6 +52,7 @@ impl WorkHost {
             levels_fields: None,
             scroll: ScrollHandle::new(),
             kanban: KanbanScroll::default(),
+            ticket: ticket_host::TicketHost::default(),
         }
     }
 }
@@ -802,6 +804,7 @@ pub(super) fn work_panel(
     let detail = this.tabs.work().detail()?;
     let jumper = cx.entity().downgrade();
     let starter = jumper.clone();
+    let reader = jumper.clone();
 
     Some(work_detail(
         detail,
@@ -813,6 +816,17 @@ pub(super) fn work_panel(
             },
             start: move |repo: &str, _: &mut Window, cx: &mut App| {
                 let _gone = starter.update(cx, |shell, cx| start_ticket(shell, repo, cx));
+            },
+            read: move |_: &str, _: &mut Window, cx: &mut App| {
+                reader
+                    .update(cx, |shell, cx| {
+                        shell.tabs.work().ask_reader();
+                        if let Some(reader) = shell.tabs.work().take_reader() {
+                            ticket_host::open(shell, reader, cx);
+                        }
+                        cx.notify();
+                    })
+                    .unwrap_or_default();
             },
             jump: move |key: &str, _: &mut Window, cx: &mut App| {
                 jumper
@@ -880,6 +894,9 @@ pub(super) fn after_work(
     window: &mut Window,
     cx: &mut Context<'_, Shell>,
 ) {
+    if let Some(reader) = this.tabs.work().take_reader() {
+        ticket_host::open(this, reader, cx);
+    }
     if consumed {
         this.work
             .scroll
