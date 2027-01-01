@@ -4317,7 +4317,9 @@ impl Shell {
                 self.panes.use_host(server.session_sock());
                 format!("Scenario: {}", scenario.name())
             });
-            sdk_view::stubbed(self, scenario);
+            if self.reach.stub.is_some() {
+                sdk_view::stubbed(self, scenario);
+            }
             return;
         }
         if let Some(top) = self.tops.shown.as_mut() {

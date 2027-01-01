@@ -280,7 +280,6 @@ impl OrchestratorThread {
         true
     }
 
-    /// The questions the session still waits on.
     /// What a stub window's state lines say of the thread.
     pub(crate) fn facts(&self) -> impl Iterator<Item = String> {
         self.transcript
@@ -298,6 +297,7 @@ impl OrchestratorThread {
             })
     }
 
+    /// The questions the session still waits on.
     pub(crate) fn waiting(&self) -> &[Pending] {
         &self.waiting
     }
