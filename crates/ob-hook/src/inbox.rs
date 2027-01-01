@@ -167,11 +167,11 @@ pub fn wait(waiting: &Waiter<'_>, pace: &impl Pace) -> Option<String> {
             )
             .ok()?
         } {
-            // a woken turn fires no prompt hook, so say here that it is working; an open question holds the events back
-            // locked, so a question asked between the look and the write is not written over
-            let _lock = calls::lock(meta, ws);
-
-            if open_question(meta, ws, now()).is_none() {
+            // a woken turn fires no prompt hook, so say here that it is working. Only the status is skipped under an open
+            // question, or without the lock that keeps a newly asked one from being written over
+            if let Some(_lock) = calls::lock(meta, ws)
+                && open_question(meta, ws, now()).is_none()
+            {
                 drop(record_state(
                     meta,
                     ws,

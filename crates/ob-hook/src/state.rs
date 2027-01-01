@@ -90,6 +90,13 @@ pub(crate) fn is_blocking(kind: Option<&str>, message: Option<&str>) -> bool {
     )
 }
 
+/// Whether Esc ended the main agent's question, reported as its call failing.
+fn interrupted_question(input: &Value) -> bool {
+    input.get("is_interrupt").and_then(Value::as_bool) == Some(true)
+        && str_field(input, "tool_name") == Some(QUESTION_TOOL)
+        && str_field(input, "agent_id").is_none()
+}
+
 /// The state `event` records given the session's current state; `None` leaves the file alone.
 pub(crate) fn next_state(event: &str, input: &Value, current: Option<State>) -> Option<State> {
     let source = str_field(input, "source");
@@ -115,6 +122,7 @@ pub(crate) fn next_state(event: &str, input: &Value, current: Option<State>) -> 
             (current != Some(State::Empty) && blocking).then_some(State::Waiting)
         }
         "PreToolUse" => (current != Some(State::Waiting)).then_some(State::Busy),
+        "PostToolUseFailure" if interrupted_question(input) => Some(State::Idle),
         "UserPromptSubmit" | "PostToolUse" | "PostToolUseFailure" => Some(State::Busy),
         "Stop" => Some(State::Done),
         // Esc closes the dialog; a subagent's interrupt leaves the main agent's open
@@ -289,6 +297,7 @@ struct Prior {
     at: u64,
     since: Option<u64>,
     bg: bool,
+    tool: Option<String>,
     goal: Option<String>,
     action: Option<String>,
     action_since: Option<u64>,
@@ -314,6 +323,9 @@ impl Prior {
                     .and_then(Value::as_array)
                     .is_some_and(|background| !background.is_empty())
             }),
+            tool: same
+                .and_then(|old| str_field(old, "tool"))
+                .map(str::to_owned),
             goal: old
                 .as_ref()
                 .and_then(|old| str_field(old, "goal"))
@@ -332,6 +344,7 @@ impl Prior {
             && !self.bg
             && activity.bg.is_empty()
             && now.saturating_sub(self.at) < REWRITE_MS
+            && activity.tool == self.tool.as_deref()
             && kept.goal == self.goal
             && kept.action == self.action
             && kept.action_since == self.action_since
@@ -456,6 +469,8 @@ mod tests {
     #[case("Interrupt", json!({}), Some(State::Waiting), Some(State::Idle))]
     #[case("Interrupt", json!({"agent_id": "a1"}), Some(State::Waiting), None)]
     #[case("Interrupt", json!({}), Some(State::Busy), None)]
+    #[case("PostToolUseFailure", json!({"tool_name": "AskUserQuestion", "is_interrupt": true}), None, Some(State::Idle))]
+    #[case("PostToolUseFailure", json!({"tool_name": "Bash", "is_interrupt": true}), None, Some(State::Busy))]
     #[case("Stop", json!({}), None, Some(State::Done))]
     fn next(
         #[case] event: &str,

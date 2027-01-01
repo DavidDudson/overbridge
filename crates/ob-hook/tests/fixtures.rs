@@ -476,6 +476,59 @@ fn an_open_question_stays_waiting_until_its_own_call_ends() {
 }
 
 #[rstest::rstest]
+#[case::interrupted_question("Interrupt", "AskUserQuestion", "AskUserQuestion", "idle")]
+#[case::interrupted_permission("Interrupt", "Bash", "", "waiting")]
+#[case::question_failed_by_esc("PostToolUseFailure", "AskUserQuestion", "AskUserQuestion", "idle")]
+#[case::question_right_after_a_prompt("PermissionRequest", "Bash", "AskUserQuestion", "waiting")]
+fn an_interrupt_or_a_new_question_over_a_prompt(
+    #[case] event: &str,
+    #[case] open: &str,
+    #[case] tool: &str,
+    #[case] want: &str,
+) {
+    // just written, so an unchanged state would not be written again
+    let seed = format!(
+        r#"{{"state":"waiting","at":{},"tool":"{open}"}}"#,
+        now_ms()
+    );
+    let input = serde_json::json!({
+        "hook_event_name": event,
+        "tool_name": tool,
+        "is_interrupt": event == "PostToolUseFailure",
+    });
+    let (files, _) = record_over(&input, &[("agent/ws1.json", &seed)]).unwrap();
+    let card = &files["agent/ws1.json"];
+
+    assert!(card.contains(&format!(r#""state":"{want}""#)), "{card}");
+
+    if event == "PermissionRequest" {
+        assert!(card.contains(r#""tool":"AskUserQuestion""#), "{card}");
+    }
+}
+
+#[rstest::rstest]
+#[case::failure_first(["PostToolUseFailure", "Interrupt"])]
+#[case::interrupt_first(["Interrupt", "PostToolUseFailure"])]
+fn esc_on_a_question_leaves_the_card_idle_in_either_order(#[case] events: [&str; 2]) {
+    let seed = format!(
+        r#"{{"state":"waiting","at":{},"tool":"AskUserQuestion"}}"#,
+        now_ms()
+    );
+    let card = events.iter().fold(seed, |card, event| {
+        let input = serde_json::json!({
+            "hook_event_name": event,
+            "tool_name": "AskUserQuestion",
+            "is_interrupt": true,
+        });
+        let (mut files, _) = record_over(&input, &[("agent/ws1.json", &card)]).unwrap();
+
+        files.remove("agent/ws1.json").unwrap_or(card)
+    });
+
+    assert!(card.contains(r#""state":"idle""#), "{card}");
+}
+
+#[rstest::rstest]
 #[case::a_mod_holds_it("toolu_plugin_1", true)]
 #[case::the_agent_asked_it("toolu_1", false)]
 fn only_a_held_question_marks_the_workspace_while_it_is_open(#[case] id: &str, #[case] held: bool) {

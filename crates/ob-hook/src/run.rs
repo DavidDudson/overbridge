@@ -709,6 +709,15 @@ fn keep_held_question(meta: &Path, ws: &str, event: &str, now: u64) -> bool {
     held
 }
 
+/// The recorded state the next one depends on. An interrupt resets an open question only, never another prompt.
+fn current_state(meta: &Path, ws: &str, event: &str, now: u64) -> Option<State> {
+    match event {
+        "Notification" | "PreToolUse" => read_state(meta, ws, now),
+        "Interrupt" => open_question(meta, ws, now).map(|_| State::Waiting),
+        _ => None,
+    }
+}
+
 fn state(call: &Hook<'_>, (timer, ports): (&mut Timer, &Ports<'_>)) {
     let Hook {
         meta,
@@ -729,11 +738,7 @@ fn state(call: &Hook<'_>, (timer, ports): (&mut Timer, &Ports<'_>)) {
     }
 
     let shown = calls::shown(meta, ws, &subagent_ids(meta, ws, now), now);
-    let current = if matches!(event, "Notification" | "PreToolUse" | "Interrupt") {
-        read_state(meta, ws, now)
-    } else {
-        None
-    };
+    let current = current_state(meta, ws, event, now);
     let Some(next) = next_state(event, input, current) else {
         if matches!(
             event,
