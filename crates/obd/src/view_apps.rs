@@ -301,11 +301,16 @@ pub(crate) fn workspaces(meta: &Path) -> Result<Vec<(String, Value)>, String> {
         .collect())
 }
 
-/// The claimed repo names of a workspace's record, with damage logged.
-pub(crate) fn repos_of<'a>(ws: &'a str, record: &'a Value) -> Vec<&'a str> {
-    StateRecord::of(ws, record)
-        .inspect_err(|error| crate::state_read::report(error))
-        .map_or_default(crate::state_read::repo_names)
+/// The claimed repo names of a workspace's record.
+///
+/// # Errors
+/// The record, its `repos` or a claim is not a mapping.
+pub(crate) fn repos_of<'a>(ws: &'a str, record: &'a Value) -> Result<Vec<&'a str>, StateError> {
+    let record = StateRecord::of(ws, record)?;
+
+    record.claims()?;
+
+    Ok(record.repo_names().unwrap_or_default())
 }
 
 /// Everything `ob_view::apps` draws from, read now.
@@ -320,7 +325,7 @@ pub(crate) fn input(meta: &Path, root: &Path) -> Result<Input, String> {
         if ws.starts_with('@') {
             continue;
         }
-        for repo in repos_of(&ws, &record) {
+        for repo in repos_of(&ws, &record).map_err(|error| error.to_string())? {
             checkouts.extend(checkout(root, &layers, &ws, repo, Some(&record)));
         }
     }

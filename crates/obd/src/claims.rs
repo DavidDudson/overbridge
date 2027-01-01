@@ -104,9 +104,11 @@ impl ClaimedCache {
             .as_ref()
             .is_some_and(|(at, _)| now.saturating_sub(*at) < self.ttl_ms);
         if !fresh {
-            // an unreadable state keeps the last claims read
-            let read = (self.load)().or_else(|| held.take().map(|(_, all)| all));
-            *held = Some((now, read.unwrap_or_default()));
+            // an unreadable state keeps the last claims, and is read again when there are none
+            match (self.load)() {
+                Some(all) => *held = Some((now, all)),
+                None => *held = held.take().map(|(_, all)| (now, all)),
+            }
         }
 
         held.as_ref()
@@ -207,5 +209,21 @@ mod tests {
             "an unreadable state keeps the claims"
         );
         assert_eq!(reads.load(Ordering::SeqCst), 3);
+    }
+
+    #[test]
+    fn a_failed_first_read_is_not_cached() {
+        let reads = AtomicU64::new(0);
+        let cache = ClaimedCache::new(
+            move || {
+                (reads.fetch_add(1, Ordering::SeqCst) > 0)
+                    .then(|| ClaimedMap::from([("o/r".to_owned(), BTreeSet::from([3]))]))
+            },
+            Arc::new(|| 0),
+            CLAIMED_TTL_MS,
+        );
+
+        assert_eq!(cache.of("o/r"), Vec::<u64>::new());
+        assert_eq!(cache.of("o/r"), vec![3]);
     }
 }

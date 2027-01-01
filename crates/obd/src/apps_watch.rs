@@ -175,6 +175,8 @@ fn configs_of(root: &Path) -> Configs {
             let dir = root.join(&ws);
 
             repos_of(&ws, &record)
+                .inspect_err(|error| crate::state_read::report(error))
+                .unwrap_or_default()
                 .into_iter()
                 .map(|repo| dir.join(repo))
                 .collect::<Vec<_>>()

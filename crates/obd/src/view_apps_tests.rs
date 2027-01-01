@@ -203,6 +203,10 @@ fn a_live_app_is_left_over_when_its_owner_is_gone_or_finished() {
     r#"{"version":1,"workspace":{}}"#,
     "state.json: workspaces is missing, not a mapping"
 )]
+#[case::repos_list(
+    r#"{"version":1,"workspaces":{"w1":{"repos":[]}}}"#,
+    "state.json: workspaces.w1.repos is"
+)]
 fn a_damaged_state_is_an_error_not_an_empty_view(#[case] state: &str, #[case] want: &str) {
     let dir = tempfile::tempdir().expect("tmp");
     let root = dir.path();

@@ -139,7 +139,9 @@ fn icebox_mark(
         .get(ws)
         .filter(|top| top.get("draftOnly") == Some(&Value::Bool(true)))?;
     let root = from.root;
-    let repos = crate::view_apps::repos_of(ws, record);
+    let repos = crate::view_apps::repos_of(ws, record)
+        .inspect_err(|error| crate::state_read::report(error))
+        .unwrap_or_default();
     let after_days = repos
         .iter()
         .filter_map(|repo| {

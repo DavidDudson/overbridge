@@ -73,7 +73,7 @@ pub(crate) fn exists(root: &Path, ws: &str) -> Result<bool, StateError> {
         return Ok(false);
     };
 
-    Ok(Workspaces::of(&state)?.fields().contains_key(ws))
+    Ok(Workspaces::of(&state)?.record(ws)?.is_some())
 }
 
 /// The answer for a workspace that is not there, or a state that cannot say.
@@ -335,16 +335,22 @@ mod tests {
         );
     }
 
+    #[rstest::rstest]
+    #[case::no_workspaces(r#"{"version":1}"#, "workspaces is missing")]
+    #[case::null_record(r#"{"workspaces":{"w1":null}}"#, "workspaces.w1 is null")]
     #[tokio::test]
-    async fn a_damaged_state_is_a_500_not_a_missing_workspace() {
-        let dir = root_with_state(r#"{"version":1}"#);
+    async fn a_damaged_state_is_a_500_not_a_missing_workspace(
+        #[case] state: &str,
+        #[case] why: &str,
+    ) {
+        let dir = root_with_state(state);
         let reply = answer(dir.path(), "w1").await;
 
         assert_eq!(
             (reply.status, reply.body),
             (
                 500,
-                r#"{"error":"state.json: workspaces is missing, not a mapping"}"#.to_owned()
+                format!(r#"{{"error":"state.json: {why}, not a mapping"}}"#)
             )
         );
     }

@@ -940,8 +940,11 @@ fn tick(run: &WatchRunner, rt: &Handle) -> Beat {
     };
     port.soft("local-review", "the local review tick");
     port.soft("prs", "the @prs refresh");
+    // damage read as no workspaces would clear their queued checks
+    let Some(state) = crate::state_read::known(&run.meta) else {
+        return Beat::Skipped;
+    };
     let woken = {
-        let state = port.state();
         let removing = |record: &Workspace| port.is_removing(record);
         let mut reach = |kind: &str, input: &Value| {
             port.effect(kind, input, DELIVER_MS)
