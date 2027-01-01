@@ -46,7 +46,7 @@ pub(super) fn open(
     cx: &mut Context<'_, Shell>,
 ) {
     // the reader's keys reach the window only while it holds the focus
-    window.focus(&shell.focus, cx);
+    window.focus(&shell.window.focus, cx);
     shell.work.ticket.open = Some(reader);
     read(shell, false, cx);
 }
@@ -274,7 +274,8 @@ fn markdown(id: String, body: String) -> AnyElement {
 
 fn header(shell: &Shell, reader: &TicketReader, cx: &Context<'_, Shell>) -> gpui::Div {
     let title = reader.title();
-    let button = |id: &'static str, label: &'static str| Button::new(id, label, &shell.theme);
+    let button =
+        |id: &'static str, label: &'static str| Button::new(id, label, &shell.launched.theme);
     let (backing, browsing, closing) = (
         cx.entity().downgrade(),
         cx.entity().downgrade(),
@@ -290,11 +291,11 @@ fn header(shell: &Shell, reader: &TicketReader, cx: &Context<'_, Shell>) -> gpui
         .px(px(f32::from(space::S8)))
         .py(px(f32::from(space::S4)))
         .border_b_1()
-        .border_color(rgb(shell.theme.color(Token::Line).hex()))
+        .border_color(rgb(shell.launched.theme.color(Token::Line).hex()))
         .child(
             button("ticket-back", "Go back").on_press(TICKET_BACK, move |_, window, cx| {
                 let _gone = backing.update(cx, |shell, cx| {
-                    window.focus(&shell.focus, cx);
+                    window.focus(&shell.window.focus, cx);
                     back(shell, cx);
                     cx.notify();
                 });
@@ -305,7 +306,7 @@ fn header(shell: &Shell, reader: &TicketReader, cx: &Context<'_, Shell>) -> gpui
                 .flex_1()
                 .min_w_0()
                 .truncate()
-                .text_color(rgb(shell.theme.color(Token::InkBright).hex()))
+                .text_color(rgb(shell.launched.theme.color(Token::InkBright).hex()))
                 .child(title),
         )
         .child(
@@ -314,7 +315,7 @@ fn header(shell: &Shell, reader: &TicketReader, cx: &Context<'_, Shell>) -> gpui
                 .on_press(TICKET_BROWSER, move |_, window, cx| {
                     let url = browsing
                         .update(cx, |shell, cx| {
-                            window.focus(&shell.focus, cx);
+                            window.focus(&shell.window.focus, cx);
                             page(shell)
                         })
                         .ok()
@@ -327,7 +328,7 @@ fn header(shell: &Shell, reader: &TicketReader, cx: &Context<'_, Shell>) -> gpui
         .child(
             button("ticket-close", "Close").on_press(TICKET_CLOSE, move |_, window, cx| {
                 let _gone = closing.update(cx, |shell, cx| {
-                    window.focus(&shell.focus, cx);
+                    window.focus(&shell.window.focus, cx);
                     shell.work.ticket.open = None;
                     cx.notify();
                 });
@@ -346,7 +347,7 @@ fn facts(shell: &Shell, reader: &TicketReader, cx: &Context<'_, Shell>) -> AnyEl
         };
         let row = div()
             .flex_none()
-            .text_color(rgb(shell.theme.color(line.span.token).hex()))
+            .text_color(rgb(shell.launched.theme.color(line.span.token).hex()))
             .child(text);
         let Some(target) = line.open else {
             return row.into_any_element();
@@ -354,10 +355,10 @@ fn facts(shell: &Shell, reader: &TicketReader, cx: &Context<'_, Shell>) -> AnyEl
         let pressed = cx.entity().downgrade();
 
         row.id(("ticket-link", index))
-            .clickable(&shell.theme)
+            .clickable(&shell.launched.theme)
             .on_press(TICKET_LINK, move |_, window, cx| {
                 let _gone = pressed.update(cx, |shell, cx| {
-                    window.focus(&shell.focus, cx);
+                    window.focus(&shell.window.focus, cx);
                     follow(shell, target.clone(), cx);
                     cx.notify();
                 });
@@ -378,7 +379,7 @@ fn facts(shell: &Shell, reader: &TicketReader, cx: &Context<'_, Shell>) -> AnyEl
 }
 
 fn body(shell: &Shell, reader: &TicketReader, cx: &Context<'_, Shell>) -> AnyElement {
-    let muted = rgb(shell.theme.color(Token::InkMuted).hex());
+    let muted = rgb(shell.launched.theme.color(Token::InkMuted).hex());
     let column = div()
         .id("ticket-body")
         .size_full()
@@ -400,11 +401,11 @@ fn body(shell: &Shell, reader: &TicketReader, cx: &Context<'_, Shell>) -> AnyEle
                         .child("The ticket could not be read."),
                 )
                 .child(div().flex().child(
-                    Button::new("ticket-retry", "Try again", &shell.theme).on_press(
+                    Button::new("ticket-retry", "Try again", &shell.launched.theme).on_press(
                         TICKET_RETRY,
                         move |_, window, cx| {
                             let _gone = retrying.update(cx, |shell, cx| {
-                                window.focus(&shell.focus, cx);
+                                window.focus(&shell.window.focus, cx);
                                 retry(shell, cx);
                                 cx.notify();
                             });
@@ -442,7 +443,7 @@ pub(super) fn area(shell: &Shell, cx: &Context<'_, Shell>) -> Option<AnyElement>
     let reader = shell.work.ticket.open.as_ref().filter(|_| shown(shell))?;
 
     Some(full_diff::frame(
-        &shell.theme,
+        &shell.launched.theme,
         header(shell, reader, cx),
         full_diff::Column {
             width: FACTS_WIDTH,

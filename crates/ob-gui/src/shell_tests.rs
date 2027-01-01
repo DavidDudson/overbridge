@@ -650,7 +650,7 @@ fn a_picked_key_change_brings_back_a_hidden_diff_and_selects_its_lines(cx: &mut 
 
 #[gpui::test]
 fn the_ticket_reader_opens_follows_a_link_and_walks_back_out(cx: &mut TestAppContext) {
-    const TICKET: &str = r#"{"id":"ID","kind":"Issue","title":"Reader","url":"","status":"OPEN","assignees":[],"fields":[],"description":"<img src=x>","comments":[],"commentCount":0,"parent":{"id":"3","repo":"acme/app","title":"Epic","status":"OPEN"},"children":[]}"#;
+    const TICKET: &str = r#"{"id":"ID","kind":"Issue","title":"Ticket ID","url":"","status":"OPEN","assignees":[],"fields":[],"description":"<img src=x>","comments":[],"commentCount":0,"parent":{"id":"3","repo":"acme/app","title":"Epic","status":"OPEN"},"children":[]}"#;
     const ROWS: &str = include_str!("../../../proto/fixtures/gui/gui-worklist.full.json");
     let dir = std::env::temp_dir().join(format!("obg-ticket-{}", std::process::id()));
     let (_, _posted) = crate::test_obd::fake_obd_routed(&dir, "{}", |request| {
@@ -672,7 +672,7 @@ fn the_ticket_reader_opens_follows_a_link_and_walks_back_out(cx: &mut TestAppCon
     let shown = |shell: &Shell| {
         let reader = shell.work.ticket.open.as_ref()?;
         let loaded = match reader.read() {
-            TicketRead::Shown(doc) => doc.id.clone(),
+            TicketRead::Shown(doc) => doc.title.clone(),
             TicketRead::Loading | TicketRead::Failed(_) => String::new(),
         };
         Some((reader.target()?.id.clone(), loaded))
@@ -714,7 +714,7 @@ fn the_ticket_reader_opens_follows_a_link_and_walks_back_out(cx: &mut TestAppCon
     ];
 
     let _removed = std::fs::remove_dir_all(&dir);
-    let read = |id: &str| Some((id.to_owned(), id.to_owned()));
+    let read = |id: &str| Some((id.to_owned(), format!("Ticket {id}")));
     assert_eq!(
         seen,
         [
