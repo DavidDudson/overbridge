@@ -14,6 +14,7 @@ fn another_workspaces_stack_rebase_cannot_be_aborted() {
     let tree = root.join("ws1/app");
     std::fs::create_dir_all(&admin).unwrap();
     std::fs::create_dir_all(&tree).unwrap();
+    std::fs::create_dir_all(root.join("ws2/app")).unwrap();
     std::fs::write(admin.join("commondir"), "../..\n").unwrap();
     std::fs::write(tree.join(".git"), format!("gitdir: {}\n", admin.display())).unwrap();
     std::fs::write(

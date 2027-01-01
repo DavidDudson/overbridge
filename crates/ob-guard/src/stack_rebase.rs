@@ -20,7 +20,8 @@ fn rebases(command: &str) -> bool {
             _ => None,
         };
 
-        matches!(sub, Some("rebase" | "sync")) && !call.args.iter().any(|arg| arg == "--help")
+        matches!(sub, Some("rebase" | "sync"))
+            && !call.args.iter().any(|arg| arg == "--help" || arg == "-h")
     })
 }
 
@@ -62,13 +63,23 @@ fn started_in(common: &Path) -> Result<Option<PathBuf>, ()> {
 }
 
 fn reason(origin: Option<&Path>) -> String {
-    let whose = origin.map_or_else(
-        || "an unknown worktree".to_owned(),
-        |path| path.display().to_string(),
+    let (whose, next) = origin.filter(|path| path.exists()).map_or_else(
+        || {
+            (
+                "a worktree that is gone or unnamed".to_owned(),
+                "Waiting will not clear it: ask the user to abort it, through `overbridge request`",
+            )
+        },
+        |path| {
+            (
+                path.display().to_string(),
+                "Do other work or `git push`, or wait (`overbridge wait <this workspace> --until after:30m`), then rerun",
+            )
+        },
     );
 
     format!(
-        "a `gh stack rebase` started in {whose} is stopped, and gh-stack keeps one rebase state for the whole clone. `--abort` or `--continue` here would act on that rebase: leave it alone, whatever gh-stack's message says. Do other work or `git push`, or wait (`overbridge wait <this workspace> --until after:30m`), then rerun"
+        "a `gh stack rebase` started in {whose} is stopped, and gh-stack keeps one rebase state for the whole clone. `--abort` or `--continue` here would act on that rebase: leave it alone, whatever gh-stack's message says. {next}"
     )
 }
 
@@ -83,7 +94,7 @@ pub(crate) fn refusal(
         return None;
     }
 
-    start_dirs(command, expand, cwd)
+    start_dirs(command, expand, cwd, &["rebase", "sync"])
         .iter()
         .filter_map(|dir| common_dir(dir))
         .filter_map(|common| started_in(&common).ok())
@@ -144,17 +155,30 @@ mod tests {
     }
 
     #[test]
-    fn a_cd_into_the_worktree_is_followed() {
+    fn a_journal_of_a_gone_worktree_is_not_worth_waiting_for() {
         let root = clone_with(Some(THEIRS));
         let expand = |dir: &Path, part: &str| dir.join(part);
 
         let got = refusal(
-            "cd ws1/app && gh stack rebase --abort",
-            root.path(),
+            "gh stack rebase",
+            &root.path().join("ws1/app"),
             &expand,
             &|_| false,
-        );
+        )
+        .unwrap();
 
-        assert_eq!(got.is_some(), true);
+        assert_eq!(got.contains("Waiting will not clear it"), true, "{got}");
+    }
+
+    #[rstest]
+    #[case::rebase("cd ws1/app && gh stack rebase --abort")]
+    #[case::sync_after_a_pull("git pull --ff-only && cd ws1/app && gh stack sync")]
+    fn a_cd_into_the_worktree_is_followed(#[case] command: &str) {
+        let root = clone_with(Some(THEIRS));
+        let expand = |dir: &Path, part: &str| dir.join(part);
+
+        let got = refusal(command, root.path(), &expand, &|_| false);
+
+        assert_eq!(got.is_some(), true, "{command}");
     }
 }
