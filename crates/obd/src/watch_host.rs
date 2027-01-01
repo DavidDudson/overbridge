@@ -3,6 +3,7 @@
 //! That is whether every claimed worktree holds nothing unsaved (`git_clean`), and whether its agent is up
 //! (`agent_up`). Git runs through `Git`, so tests see the command lines without a repo.
 
+use ob_proto::state_view::{StateError, Workspaces};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -26,24 +27,32 @@ pub(crate) struct Claim {
 /// such workspace (`getWorkspace` throws there).
 #[must_use]
 pub(crate) fn claims_from_state(state: &Value, root: &Path, ws: &str) -> Option<Vec<Claim>> {
-    let repos = state
-        .get("workspaces")?
-        .get(ws)?
-        .get("repos")?
-        .as_object()?;
+    let read = || -> Result<Option<Vec<Claim>>, StateError> {
+        let Some(record) = Workspaces::of(state)?.record(ws)? else {
+            return Ok(None);
+        };
+        // a record that writes no `repos` is not one that claims nothing
+        if !record.has("repos") {
+            return Ok(None);
+        }
 
-    Some(
-        repos
-            .iter()
-            .map(|(repo, claim)| Claim {
-                worktree: root.join(ws).join(repo),
-                branch: claim
-                    .get("branch")
-                    .and_then(Value::as_str)
-                    .map(str::to_owned),
+        record
+            .claims()?
+            .into_iter()
+            .map(|claim| {
+                Ok(Claim {
+                    worktree: root.join(ws).join(claim.repo()),
+                    branch: claim.branch()?.map(str::to_owned),
+                })
             })
-            .collect(),
-    )
+            .collect::<Result<_, _>>()
+            .map(Some)
+    };
+
+    read()
+        .inspect_err(|error| crate::state_read::report(error))
+        .ok()
+        .flatten()
 }
 
 /// One git call in a worktree: whether git succeeded, and its stdout.
