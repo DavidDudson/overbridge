@@ -151,10 +151,7 @@ fn targets(
                 repos,
                 mark: record.get("cleanup").cloned(),
                 marked: record.get("markedForRemoval").cloned(),
-                topic: record
-                    .get("topic")
-                    .and_then(Value::as_str)
-                    .map(str::to_owned),
+                topic: crate::release::known_topic(record).map(str::to_owned),
             })
         })
         .collect();
