@@ -390,10 +390,8 @@
       "extra": {},
       "files": {},
       "code": 1,
-      "text": "proposal 0123456789abcdef0123456789abcdef is saved without a patch: the result is not a valid root config: config.yml:\n  guard.bogus-key: unknown key (allowed: read-paths, read-root-config, local-dirs, deny, require-check, require-check-scripts, browser-mcp, lone-poll). Read the root config.yml again and attach a fixed diff with `overbridge guard draft 01234567 --diff <text>` (tool guard_draft). Do not propose again",
-      "changed": {
-        "meta/proposals/0123456789abcdef0123456789abcdef.json": "{\n  \"v\": 1,\n  \"id\": \"0123456789abcdef0123456789abcdef\",\n  \"ws\": \"alpha\",\n  \"why\": \"x\",\n  \"status\": \"proposed\",\n  \"createdAt\": 1800000000000\n}\n"
-      }
+      "text": "overbridge guard propose: nothing was saved: the result is not a valid root config: config.yml:\n  guard.bogus-key: unknown key (allowed: read-paths, read-root-config, local-dirs, deny, require-check, require-check-scripts, browser-mcp, lone-poll). Read the root config.yml again and propose a fixed diff",
+      "changed": {}
     },
     {
       "name": "propose-stale-diff",
@@ -413,10 +411,8 @@
       "extra": {},
       "files": {},
       "code": 1,
-      "text": "proposal 0123456789abcdef0123456789abcdef is saved without a patch: the patch does not apply to the current config.yml: error: patch failed: config.yml:1. Read the root config.yml again and attach a fixed diff with `overbridge guard draft 01234567 --diff <text>` (tool guard_draft). Do not propose again",
-      "changed": {
-        "meta/proposals/0123456789abcdef0123456789abcdef.json": "{\n  \"v\": 1,\n  \"id\": \"0123456789abcdef0123456789abcdef\",\n  \"ws\": \"alpha\",\n  \"why\": \"x\",\n  \"status\": \"proposed\",\n  \"createdAt\": 1800000000000\n}\n"
-      }
+      "text": "overbridge guard propose: nothing was saved: the patch does not apply to the current config.yml: error: patch failed: config.yml:1. Read the root config.yml again and propose a fixed diff",
+      "changed": {}
     },
     {
       "name": "propose-other-file",
@@ -436,10 +432,8 @@
       "extra": {},
       "files": {},
       "code": 1,
-      "text": "proposal 0123456789abcdef0123456789abcdef is saved without a patch: the patch names \"a/other.yml\": it may only change config.yml. Read the root config.yml again and attach a fixed diff with `overbridge guard draft 01234567 --diff <text>` (tool guard_draft). Do not propose again",
-      "changed": {
-        "meta/proposals/0123456789abcdef0123456789abcdef.json": "{\n  \"v\": 1,\n  \"id\": \"0123456789abcdef0123456789abcdef\",\n  \"ws\": \"alpha\",\n  \"why\": \"x\",\n  \"status\": \"proposed\",\n  \"createdAt\": 1800000000000\n}\n"
-      }
+      "text": "overbridge guard propose: nothing was saved: the patch names \"a/other.yml\": it may only change config.yml. Read the root config.yml again and propose a fixed diff",
+      "changed": {}
     },
     {
       "name": "propose-patch-file",
@@ -484,10 +478,8 @@
       "extra": {},
       "files": {},
       "code": 1,
-      "text": "proposal 0123456789abcdef0123456789abcdef is saved without a patch: ENOENT: no such file or directory, open '{dir}/nope.patch'. Read the root config.yml again and attach a fixed diff with `overbridge guard draft 01234567 --diff <text>` (tool guard_draft). Do not propose again",
-      "changed": {
-        "meta/proposals/0123456789abcdef0123456789abcdef.json": "{\n  \"v\": 1,\n  \"id\": \"0123456789abcdef0123456789abcdef\",\n  \"ws\": \"alpha\",\n  \"why\": \"x\",\n  \"status\": \"proposed\",\n  \"createdAt\": 1800000000000\n}\n"
-      }
+      "text": "overbridge guard propose: ENOENT: no such file or directory, open '{dir}/nope.patch'",
+      "changed": {}
     },
     {
       "name": "propose-both",
@@ -898,10 +890,8 @@
       "extra": {},
       "files": {},
       "code": 1,
-      "text": "proposal 0123456789abcdef0123456789abcdef is saved without a patch: ENOENT: no such file or directory, open '{dir}/config.yml'. Read the root config.yml again and attach a fixed diff with `overbridge guard draft 01234567 --diff <text>` (tool guard_draft). Do not propose again",
-      "changed": {
-        "meta/proposals/0123456789abcdef0123456789abcdef.json": "{\n  \"v\": 1,\n  \"id\": \"0123456789abcdef0123456789abcdef\",\n  \"ws\": \"alpha\",\n  \"why\": \"x\",\n  \"status\": \"proposed\",\n  \"createdAt\": 1800000000000\n}\n"
-      }
+      "text": "overbridge guard propose: nothing was saved: ENOENT: no such file or directory, open '{dir}/config.yml'. Read the root config.yml again and propose a fixed diff",
+      "changed": {}
     },
     {
       "name": "propose-empty-diff",
@@ -921,10 +911,8 @@
       "extra": {},
       "files": {},
       "code": 1,
-      "text": "proposal 0123456789abcdef0123456789abcdef is saved without a patch: the patch is empty. Read the root config.yml again and attach a fixed diff with `overbridge guard draft 01234567 --diff <text>` (tool guard_draft). Do not propose again",
-      "changed": {
-        "meta/proposals/0123456789abcdef0123456789abcdef.json": "{\n  \"v\": 1,\n  \"id\": \"0123456789abcdef0123456789abcdef\",\n  \"ws\": \"alpha\",\n  \"why\": \"x\",\n  \"status\": \"proposed\",\n  \"createdAt\": 1800000000000\n}\n"
-      }
+      "text": "overbridge guard propose: nothing was saved: the patch is empty. Read the root config.yml again and propose a fixed diff",
+      "changed": {}
     },
     {
       "name": "propose-nul-diff",
@@ -944,10 +932,8 @@
       "extra": {},
       "files": {},
       "code": 1,
-      "text": "proposal 0123456789abcdef0123456789abcdef is saved without a patch: the patch has a NUL byte. Read the root config.yml again and attach a fixed diff with `overbridge guard draft 01234567 --diff <text>` (tool guard_draft). Do not propose again",
-      "changed": {
-        "meta/proposals/0123456789abcdef0123456789abcdef.json": "{\n  \"v\": 1,\n  \"id\": \"0123456789abcdef0123456789abcdef\",\n  \"ws\": \"alpha\",\n  \"why\": \"x\",\n  \"status\": \"proposed\",\n  \"createdAt\": 1800000000000\n}\n"
-      }
+      "text": "overbridge guard propose: nothing was saved: the patch has a NUL byte. Read the root config.yml again and propose a fixed diff",
+      "changed": {}
     },
     {
       "name": "propose-rename-diff",
@@ -967,10 +953,8 @@
       "extra": {},
       "files": {},
       "code": 1,
-      "text": "proposal 0123456789abcdef0123456789abcdef is saved without a patch: the patch is not a plain content change (rename from a). Read the root config.yml again and attach a fixed diff with `overbridge guard draft 01234567 --diff <text>` (tool guard_draft). Do not propose again",
-      "changed": {
-        "meta/proposals/0123456789abcdef0123456789abcdef.json": "{\n  \"v\": 1,\n  \"id\": \"0123456789abcdef0123456789abcdef\",\n  \"ws\": \"alpha\",\n  \"why\": \"x\",\n  \"status\": \"proposed\",\n  \"createdAt\": 1800000000000\n}\n"
-      }
+      "text": "overbridge guard propose: nothing was saved: the patch is not a plain content change (rename from a). Read the root config.yml again and propose a fixed diff",
+      "changed": {}
     },
     {
       "name": "draft-own",

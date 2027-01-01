@@ -47,7 +47,7 @@ pub(crate) fn run(ctx: &Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
                 let obd = ctx.obd.map(|api| -> &dyn SessionApi { api });
 
                 held_value(obd, held).or_else(|| {
-                    read_again(ctx.env, ctx.bots, held, obd)
+                    read_again(ctx.env, ctx.bots, held, ctx.tops, obd)
                         .unwrap_or_else(|fault| {
                             writeln!(std::io::stderr(), "overbridge: {fault}").unwrap_or_default();
                             None

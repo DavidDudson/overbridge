@@ -8,7 +8,7 @@
 use ob_shellview::quoted as shell_quote;
 use serde_json::Value;
 
-use super::pm::{self, NewItem, Provider, WorkItem};
+use super::pm::{NewItem, Provider, WorkItem};
 use super::{Parsed, Reach, Refusal, body_text};
 use ob_cmd::{Exit, Io};
 
@@ -154,10 +154,10 @@ fn file_gap(
 ) -> Result<(WorkItem, bool), Refusal> {
     let marker = gap_marker(id);
 
-    if let Some(found) = pm::find_by_body(provider, &marker)? {
+    if let Some(found) = provider.find_by_body(&marker)? {
         return Ok((found, true));
     }
-    let parent = pm::parent_of(provider, id)?;
+    let parent = provider.parent_of(id)?;
     let filed = NewItem {
         title: gap_title(text),
         body: format!("{text}\n\nFollow-up to {url}.\n\n{marker}"),
@@ -170,10 +170,10 @@ fn file_gap(
 
 /// Close the item unless it is closed already; whether this call closed it.
 fn finish(provider: &Provider<'_>, id: &str) -> Result<bool, Refusal> {
-    if pm::is_done(provider, id)? {
+    if provider.is_done(id)? {
         return Ok(false);
     }
-    pm::close_item(provider, id)?;
+    provider.close_item(id)?;
 
     Ok(true)
 }
@@ -200,8 +200,7 @@ fn execute(provider: &Provider<'_>, request: &Request) -> Result<(String, bool),
     let (step, worked) = match request.mode {
         Mode::Partial => (
             Step::Comment,
-            pm::comment_item(
-                provider,
+            provider.comment_item(
                 &request.id,
                 &gap.as_ref().map_or_else(
                     || "Partly done.".to_owned(),

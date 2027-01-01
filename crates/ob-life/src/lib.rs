@@ -7,6 +7,7 @@
 
 use ob_prlist::Bots;
 use ob_provider::Registry;
+use ob_refresh::top_port::TopProviders;
 use std::io::Write;
 
 use ob_cli::Env;
@@ -180,6 +181,12 @@ pub struct Io<'io> {
     /// Run just before the GUI window opens: `ob` starts or replaces obd here, and its error keeps the window shut.
     pub before_window: &'io dyn Fn() -> Result<(), String>,
     pub providers: Registry,
+    /// The linked trackers' status reads.
+    pub trackers: &'io [ob_tickets::StatusProvider],
+    /// The linked trackers' item reads and writes.
+    pub items: ob_work::ItemProviders,
+    /// The linked trackers' top item reads.
+    pub tops: TopProviders,
     pub bots: Bots,
 }
 
@@ -202,6 +209,9 @@ pub(crate) struct Ctx<'ctx> {
     pub(crate) obd: Option<&'ctx SocketApi>,
     pub(crate) stdin: &'ctx dyn Fn() -> String,
     pub(crate) before_window: &'ctx dyn Fn() -> Result<(), String>,
+    pub(crate) trackers: &'ctx [ob_tickets::StatusProvider],
+    pub(crate) items: ob_work::ItemProviders,
+    pub(crate) tops: TopProviders,
     pub(crate) providers: Registry,
 }
 
@@ -240,6 +250,9 @@ pub(crate) fn ctx_of<'ctx>(env: &'ctx Env, io: &'ctx mut Io<'_>) -> Ctx<'ctx> {
         stdin: io.stdin,
         before_window: io.before_window,
         providers: io.providers,
+        trackers: io.trackers,
+        items: io.items,
+        tops: io.tops,
     }
 }
 

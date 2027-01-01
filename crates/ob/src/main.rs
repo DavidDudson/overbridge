@@ -401,6 +401,8 @@ fn check(args: &[std::ffi::OsString]) -> Option<i32> {
             hand_list: &worklist_cmd::hand_list,
             top: &worklist_cmd::old_top,
             hand_top: &worklist_cmd::hand_top,
+            top_providers: providers::TOP,
+            work_providers: providers::WORK,
             shared: ob_refresh::shared_read::Shared {
                 get: &worklist_cmd::shared_get,
                 post: &worklist_cmd::shared_post,
@@ -524,6 +526,9 @@ fn life_local(
             var: &|key| std::env::var(key).ok(),
             obd: obd.as_ref(),
             providers: providers::PROVIDERS,
+            trackers: providers::TRACKERS,
+            items: providers::ITEMS,
+            tops: providers::TOP,
             bots: providers::BOTS,
             before_window: &|| obd_client::ensure_server(&mut std::io::stderr()),
             stdin: &|| {
@@ -811,7 +816,9 @@ fn propose(args: &[std::ffi::OsString]) -> Handled {
         open: &open,
     };
     let quote = |thread: &str| {
-        ob_work::reply_quote(&env, providers::BOTS, providers::CI.runs, ws, thread).map(|quoted| {
+        let runs = (providers::CI.runs, providers::REPLIES);
+
+        ob_work::reply_quote(&env, providers::BOTS, runs, ws, thread).map(|quoted| {
             ob_propose::Quote {
                 place: quoted.place,
                 comments: quoted.comments,
@@ -898,7 +905,7 @@ fn propose_ui(args: &[std::ffi::OsString]) -> Handled {
     let send = |reply: &ob_propose::ReplyTarget| {
         ob_work::post_reply(
             (&env, providers::BOTS),
-            (&meta, providers::CI.runs),
+            (&meta, providers::CI.runs, providers::REPLIES),
             (&ws, epoch_ms()),
             ob_proc::under_agent(),
             (&reply.thread, &reply.body, &reply.seen),
@@ -1074,6 +1081,9 @@ fn follow_up(filed: &ob_work::Filed<'_>) -> Option<String> {
             var: &|key| std::env::var(key).ok(),
             obd: None,
             providers: providers::PROVIDERS,
+            trackers: providers::TRACKERS,
+            items: providers::ITEMS,
+            tops: providers::TOP,
             bots: providers::BOTS,
             before_window: &|| Ok(()),
             stdin: &String::new,
@@ -1109,9 +1119,12 @@ fn work(args: &[std::ffi::OsString]) -> Option<i32> {
             (&env, providers::BOTS),
             &words,
             (&server, providers::CI.runs),
-            (providers::PROVIDERS, providers::REVIEWERS, &|filed| {
-                follow_up(filed)
-            }),
+            (
+                providers::PROVIDERS,
+                providers::REVIEWERS,
+                providers::ITEMS,
+                &|filed| follow_up(filed),
+            ),
             &mut ob_work::Io {
                 now_ms,
                 out: &mut stdout,

@@ -217,6 +217,7 @@ fn millis(ms: u64) -> f64 {
 /// The reads of a real scan, through the pass's `exec`.
 struct Reads<'run> {
     env: &'run Env,
+    trackers: &'run [ob_tickets::StatusProvider],
     exec: &'run dyn Exec,
     specs: &'run [RepoSpec],
     now_ms: u64,
@@ -236,7 +237,7 @@ impl RemoteDeps for Reads<'_> {
             Some(&wt.to_string_lossy()),
         )?;
 
-        Tracker::from_config(&config, wt)
+        Tracker::from_config(&config, wt, self.trackers)
     }
 
     fn default_ref(&self, repo: &str) -> Result<String, ReadError> {
@@ -453,6 +454,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     let rounds = scan_in_rounds(&runner, &facts, |exec| {
         let reads = Reads {
             env: ctx.env,
+            trackers: ctx.trackers,
             exec,
             specs: &specs,
             now_ms: ctx.now_ms,
