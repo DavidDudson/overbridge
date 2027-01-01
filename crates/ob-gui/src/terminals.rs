@@ -783,6 +783,18 @@ mod tests {
     }
 
     #[test]
+    fn the_root_config_editor_wins_over_the_environment() {
+        let root = tempfile::tempdir().expect("tempdir");
+        std::fs::write(
+            root.path().join(ob_config::ROOT_CONFIG_FILE),
+            "editor: myed\n",
+        )
+        .expect("writes");
+
+        assert_eq!(editor_command(root.path()).as_deref(), Some("myed"));
+    }
+
+    #[test]
     fn a_target_splits_into_file_and_line() {
         let cases = [
             ("src/a.rs:42", ("src/a.rs", Some(42))),
