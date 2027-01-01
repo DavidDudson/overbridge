@@ -1,0 +1,144 @@
+{
+  "$defs": {
+    "TicketComment": {
+      "properties": {
+        "at": {
+          "type": "string"
+        },
+        "author": {
+          "type": "string"
+        },
+        "body": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "author",
+        "at",
+        "body"
+      ],
+      "type": "object"
+    },
+    "TicketField": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "value"
+      ],
+      "type": "object"
+    },
+    "TicketLink": {
+      "description": "Another ticket this one points at. An empty `id` cannot be opened, as a project's draft item.",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "repo": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "status"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "One ticket, issue or project as the full-screen reader draws it. Every string is tracker text: data, never markup to trust.",
+  "properties": {
+    "assignees": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "children": {
+      "items": {
+        "$ref": "#/$defs/TicketLink"
+      },
+      "type": "array"
+    },
+    "commentCount": {
+      "description": "All comments the tracker holds, which may be more than `comments`.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "comments": {
+      "items": {
+        "$ref": "#/$defs/TicketComment"
+      },
+      "type": "array"
+    },
+    "description": {
+      "description": "Markdown, or the tracker's own markup when it has no rich form.",
+      "type": "string"
+    },
+    "fields": {
+      "items": {
+        "$ref": "#/$defs/TicketField"
+      },
+      "type": "array"
+    },
+    "id": {
+      "type": "string"
+    },
+    "kind": {
+      "description": "What the tracker calls it: `Story`, `Epic`, `Issue`, `Project`.",
+      "type": "string"
+    },
+    "parent": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TicketLink"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "repo": {
+      "description": "`owner/name` for an issue of a repo, else empty.",
+      "type": "string"
+    },
+    "status": {
+      "type": "string"
+    },
+    "title": {
+      "type": "string"
+    },
+    "url": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "kind",
+    "title",
+    "url",
+    "status",
+    "assignees",
+    "fields",
+    "description",
+    "comments",
+    "commentCount",
+    "children"
+  ],
+  "title": "TicketDoc",
+  "type": "object"
+}

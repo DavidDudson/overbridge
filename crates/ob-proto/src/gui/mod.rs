@@ -24,6 +24,7 @@ mod releases;
 mod scope;
 mod settings;
 mod severity;
+mod ticket;
 pub mod ws_checks;
 
 pub use artifacts::{
@@ -43,6 +44,7 @@ pub use settings::{
     ConfigSource, ModRow, RegisteredRepo, RepoConfig, RepoOnGithub,
 };
 pub use severity::{ArchivedFindingSeverity, FindingSeverity, FindingSeverityResolver};
+pub use ticket::{TicketComment, TicketDoc, TicketField, TicketLink};
 
 wire_enum! {
     AgentState from crate::agent::AgentState {

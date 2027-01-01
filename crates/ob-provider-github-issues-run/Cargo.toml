@@ -16,6 +16,7 @@ ob-config-run = { path = "../ob-config-run" }
 ob-env = { path = "../ob-env" }
 ob-git = { path = "../ob-git" }
 ob-ids = { path = "../ob-ids" }
+ob-proto = { path = "../ob-proto" }
 ob-refresh = { path = "../ob-refresh" }
 ob-tickets = { path = "../ob-tickets" }
 ob-workitem = { path = "../ob-workitem" }

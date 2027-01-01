@@ -4,7 +4,8 @@
 use ob_proto::gui::{
     Agent, Apps, AppsUsage, Bindings, Changed, DiffNotes, DiffView, Feedback, FinishedTurnText,
     FinishedTurns, HeldReview, Hello, Inbox, LocalWork, PrThreads, Proposals, Prs, Requests,
-    Resync, Review, Sidebar, Snapshot, SpawnSpec, Stats, TaskStatus, Top, TopMenu, Turns, Worklist,
+    Resync, Review, Sidebar, Snapshot, SpawnSpec, Stats, TaskStatus, TicketDoc, Top, TopMenu,
+    Turns, Worklist,
 };
 use ob_testkit::{fixture, read_json};
 use pretty_assertions::assert_eq;
@@ -75,6 +76,7 @@ fn every_fixture_parses_as_its_model_and_writes_back_unchanged() -> Result<(), S
             "gui-finished-summary" => round_trip::<ob_proto::gui::FinishedSummary>(&json, &file),
             "gui-held" => round_trip::<HeldReview>(&json, &file),
             "gui-pr-threads" => round_trip::<PrThreads>(&json, &file),
+            "gui-ticket" => round_trip::<TicketDoc>(&json, &file),
             "gui-diff" => round_trip::<DiffView>(&json, &file),
             "gui-tasks" => round_trip::<TaskStatus>(&json, &file),
             "gui-inbox" => round_trip::<Inbox>(&json, &file),

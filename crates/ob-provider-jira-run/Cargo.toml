@@ -17,6 +17,7 @@ ob-ids = { path = "../ob-ids" }
 ob-proto = { path = "../ob-proto" }
 ob-refresh = { path = "../ob-refresh" }
 ob-tickets = { path = "../ob-tickets" }
+ob-time = { path = "../ob-time" }
 ob-workitem = { path = "../ob-workitem" }
 reqwest.workspace = true
 serde_json.workspace = true
