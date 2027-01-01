@@ -244,13 +244,11 @@ pub(crate) fn restart_stranded(ctx: &mut Ctx<'_>, ws: &str) -> Result<bool, Fail
         || ob_fs::gui_focus::shown(&meta).flatten().as_deref() == Some(ws)
         || agent_of(&record)? != "claude";
     let now = std::time::Duration::from_millis(ctx.now_ms).as_secs_f64() * 1000.0;
-    let resting = ob_fs::liveness::agent_state_path(&meta, ws).exists()
-        && turn_over(&meta, ws, now, &|pid| pid_alive(pid.into()));
+    let resting = ob_fs::liveness::recorded_rest(&meta, ws, now, &|pid| pid_alive(pid.into()));
     let Some(supervisor) = live_launcher(ctx, ws) else {
         return Ok(false);
     };
 
-    // only a recorded rest counts; a long idle agent's expired record still does, a stale busy one never
     if !may_restart(&Seen { resting, held }) {
         return Ok(false);
     }

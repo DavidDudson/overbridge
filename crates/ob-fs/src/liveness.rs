@@ -125,6 +125,24 @@ pub fn agent_detail(
     now: f64,
     alive: &dyn Fn(u32) -> bool,
 ) -> Option<AgentDetail> {
+    recorded(meta, ws, now, alive)
+        .filter(|(_, stale)| !stale)
+        .map(|(detail, _)| detail)
+}
+
+/// Whether a readable record says the agent rests, however old it is.
+#[must_use]
+pub fn recorded_rest(meta: &Path, ws: &str, now: f64, alive: &dyn Fn(u32) -> bool) -> bool {
+    recorded(meta, ws, now, alive).is_some_and(|(detail, _)| at_rest(Some(&detail.state)))
+}
+
+/// The detail of the record and whether it is stale.
+fn recorded(
+    meta: &Path,
+    ws: &str,
+    now: f64,
+    alive: &dyn Fn(u32) -> bool,
+) -> Option<(AgentDetail, bool)> {
     let raw: Value =
         serde_json::from_str(&fs::read_to_string(agent_state_path(meta, ws)).ok()?).ok()?;
     let obj = raw.as_object()?;
@@ -146,12 +164,8 @@ pub fn agent_detail(
         .and_then(Value::as_f64)
         .filter(|number| number.is_finite());
 
-    if let Some(at) = at
-        && now - at > stale_ms(known)
-        && !(*known == "busy" && subagents > 0)
-    {
-        return None;
-    }
+    let expired =
+        at.is_some_and(|at| now - at > stale_ms(known)) && !(*known == "busy" && subagents > 0);
     let agents = subagents.saturating_add(live_bg);
     let state = if *known == "done" && subagents > 0 {
         "busy"
@@ -161,10 +175,12 @@ pub fn agent_detail(
         known
     };
 
-    Some(AgentDetail {
+    let detail = AgentDetail {
         state: state.to_owned(),
         agents,
-    })
+    };
+
+    Some((detail, expired))
 }
 
 #[must_use]
@@ -177,7 +193,9 @@ mod tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
-    use super::{agent_detail, agent_state, at_rest, is_zombie, pid_alive, stale_ms};
+    use super::{
+        agent_detail, agent_state, at_rest, is_zombie, pid_alive, recorded_rest, stale_ms,
+    };
 
     #[rstest]
     #[case::this_process(std::process::id(), true)]
@@ -308,6 +326,22 @@ mod tests {
     #[case(Some("waiting"), false)]
     fn rest_is_no_turn_in_progress(#[case] state: Option<&str>, #[case] want: bool) {
         assert_eq!(at_rest(state), want);
+    }
+
+    #[rstest]
+    #[case::old_done(r#"{"state":"done","at":1}"#, false, true)]
+    #[case::old_done_with_a_live_shell(r#"{"state":"done","bg":[42],"at":1}"#, true, false)]
+    #[case::old_busy(r#"{"state":"busy","at":1}"#, false, false)]
+    #[case::unreadable("x", false, false)]
+    fn only_a_readable_record_rests(#[case] text: &str, #[case] alive: bool, #[case] want: bool) {
+        let dir = tempfile::tempdir().expect("tmp");
+        std::fs::create_dir_all(dir.path().join("agent")).expect("mkdir");
+        std::fs::write(dir.path().join("agent/w.json"), text).expect("write");
+
+        assert_eq!(
+            recorded_rest(dir.path(), "w", 1_000_000_000.0, &|_| alive),
+            want
+        );
     }
 
     #[test]
