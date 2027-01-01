@@ -1,22 +1,17 @@
 //! "Start agent" on a workspace whose agent pane has no session: the server starts it, then the pane attaches.
 
 use std::collections::HashMap;
-use std::time::Duration;
 
 use gpui::{
     AnyElement, Context, InteractiveElement as _, IntoElement as _, ParentElement as _,
     Styled as _, div, px, rgb,
 };
-use ob_gui_api::Token;
 use ob_gui_api::control_ids::AGENT_START;
 use ob_gui_api::metrics::space;
+use ob_gui_api::{Theme, Token};
 
-use super::{PAD, PaneKind, Shell, session_id};
-use crate::agent_attach;
+use super::{PAD, Shell, agent_start_glue};
 use crate::controls::button::{Button, Variant};
-
-/// A workspace's first launch can take the server this long.
-const LIMIT: Duration = Duration::from_secs(35);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Start {
@@ -34,6 +29,32 @@ struct Face<'a> {
     title: &'static str,
     detail: Option<&'a str>,
     button: bool,
+}
+
+impl AgentStarts {
+    /// False while one is already in flight for `ws`.
+    pub(super) fn begin(&mut self, ws: &str) -> bool {
+        if self.0.get(ws) == Some(&Start::Starting) {
+            return false;
+        }
+        self.0.insert(ws.to_owned(), Start::Starting);
+
+        true
+    }
+
+    /// True when the agent started, so its pane can attach.
+    pub(super) fn finish(&mut self, ws: &str, answer: Result<(), String>) -> bool {
+        match answer {
+            Ok(()) => {
+                self.0.remove(ws);
+                true
+            }
+            Err(why) => {
+                self.0.insert(ws.to_owned(), Start::Failed(why));
+                false
+            }
+        }
+    }
 }
 
 fn face(start: Option<&Start>) -> Face<'_> {
@@ -56,16 +77,21 @@ fn face(start: Option<&Start>) -> Face<'_> {
     }
 }
 
-pub(super) fn empty_pane(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyElement {
-    let face = face(shell.agent_starts.0.get(ws));
-    let colour = |token| rgb(shell.theme.color(token).hex());
+pub(super) fn empty_pane(
+    starts: &AgentStarts,
+    theme: &Theme,
+    ws: &str,
+    cx: &Context<'_, Shell>,
+) -> AnyElement {
+    let face = face(starts.0.get(ws));
+    let colour = |token| rgb(theme.color(token).hex());
     let button = face.button.then(|| {
         let weak = cx.weak_entity();
         let ws = ws.to_owned();
-        Button::new("start-agent", "Start agent", &shell.theme)
+        Button::new("start-agent", "Start agent", theme)
             .variant(Variant::Primary)
             .on_press(AGENT_START, move |_, _, cx| {
-                let _gone = weak.update(cx, |shell, cx| start(shell, &ws, cx));
+                let _gone = weak.update(cx, |shell, cx| agent_start_glue::start(shell, &ws, cx));
             })
     });
 
@@ -86,50 +112,11 @@ pub(super) fn empty_pane(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> An
         .into_any_element()
 }
 
-pub(super) fn start(shell: &mut Shell, ws: &str, cx: &mut Context<'_, Shell>) {
-    let Some(daemon) = shell
-        .reach
-        .daemon
-        .as_ref()
-        .map(|daemon| daemon.within(LIMIT))
-    else {
-        return;
-    };
-    if shell.agent_starts.0.get(ws) == Some(&Start::Starting) {
-        return;
-    }
-    shell.agent_starts.0.insert(ws.to_owned(), Start::Starting);
-    let ws = ws.to_owned();
-    cx.spawn(async move |this, cx| {
-        let asked = ws.clone();
-        let answer = cx
-            .background_executor()
-            .spawn(async move { agent_attach::resume(&daemon, &asked) })
-            .await;
-        this.update(cx, |shell, cx| {
-            match answer {
-                Ok(_) => {
-                    shell.agent_starts.0.remove(&ws);
-                    shell.terminals.close(&session_id(&ws, PaneKind::Claude));
-                    shell.terminals.ensure(&ws, PaneKind::Claude, cx);
-                }
-                Err(why) => {
-                    shell.agent_starts.0.insert(ws.clone(), Start::Failed(why));
-                }
-            }
-            cx.notify();
-        })
-        .unwrap_or_default();
-    })
-    .detach();
-    cx.notify();
-}
-
 #[cfg(test)]
 mod tests {
     use pretty_assertions::assert_eq;
 
-    use super::{Start, face};
+    use super::{AgentStarts, Start, face};
 
     #[test]
     fn the_empty_pane_offers_a_start_unless_one_runs() {
@@ -151,5 +138,16 @@ mod tests {
 
             assert_eq!((got.title, got.detail, got.button), want);
         }
+    }
+
+    #[test]
+    fn one_start_runs_at_a_time_and_a_failed_one_can_be_retried() {
+        let mut starts = AgentStarts::default();
+
+        assert_eq!((starts.begin("ws1"), starts.begin("ws1")), (true, false));
+        assert!(!starts.finish("ws1", Err("no workspace".to_owned())));
+        assert!(starts.begin("ws1"));
+        assert!(starts.finish("ws1", Ok(())));
+        assert_eq!(starts.0.get("ws1"), None);
     }
 }
