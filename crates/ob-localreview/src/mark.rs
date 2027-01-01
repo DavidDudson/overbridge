@@ -98,14 +98,19 @@ fn awaits_review(env: &Env<'_>, git: &impl GitRead, record: Record<'_>) -> Resul
     heads
         .iter()
         .try_fold(!heads.is_empty(), |awaits, (repo, sha)| {
+            if !awaits {
+                return Ok(false);
+            }
             let claim = claims.iter().find(|claim| claim.repo() == repo);
             let unshipped = claim
                 .map(|claim| claims_pr(*claim))
                 .transpose()?
                 .is_some_and(|has_pr| !has_pr);
-            let at = git.head_sha(&worktree(env, name, repo));
 
-            Ok(awaits && unshipped && at.is_some_and(|found| sha.as_str() == Some(found.as_str())))
+            Ok(unshipped
+                && git
+                    .head_sha(&worktree(env, name, repo))
+                    .is_some_and(|found| sha.as_str() == Some(found.as_str())))
         })
 }
 

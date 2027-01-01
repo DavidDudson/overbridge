@@ -1,6 +1,11 @@
 //! `overbridge rm <name> --begin [--cause <cause>]`: refuse on unsaved work, mark removing, start the detached
 //! worker.
 
+use std::io::Write as _;
+use std::path::Path;
+
+use ob_proto::state_view::{self, Record, StateError, Workspaces};
+
 use crate::Ctx;
 use crate::args::parse;
 use crate::failure::Failure;
@@ -27,6 +32,7 @@ pub(crate) fn run(ctx: &Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     if cause.is_some_and(|given| !CAUSES.contains(&given)) {
         return Err(Failure::say(USAGE));
     }
+    check_claims(&ctx.env.meta(), name).map_err(|fault| Failure::say(fault.to_string()))?;
     let spawn = worker_spawner(ctx.env, own_command(ctx));
     let review = held_key(&ctx.env.meta(), name);
 
@@ -42,8 +48,10 @@ pub(crate) fn run(ctx: &Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
 
                 held_value(obd, held).or_else(|| {
                     read_again(ctx.env, ctx.bots, held, obd)
-                        .ok()
-                        .flatten()
+                        .unwrap_or_else(|fault| {
+                            writeln!(std::io::stderr(), "overbridge: {fault}").unwrap_or_default();
+                            None
+                        })
                         .map(serde_json::Value::Object)
                 })
             },
@@ -52,4 +60,43 @@ pub(crate) fn run(ctx: &Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     .map_err(|fault| Failure::say(fault.to_string()))?;
 
     review.map_or(Ok(()), |key| keep_closed(&ctx.env.meta(), &key).map(drop))
+}
+
+/// Refuses a removal over a damaged claim of `name`, before anything is marked.
+fn check_claims(meta: &Path, name: &str) -> Result<(), StateError> {
+    state_view::read(std::fs::read_to_string(meta.join("state.json")))?
+        .as_ref()
+        .map(Workspaces::of)
+        .transpose()?
+        .map(|all| all.record(name))
+        .transpose()?
+        .flatten()
+        .map_or(Ok(()), Record::check)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_damaged_claim_stops_a_removal() {
+        let meta = tempfile::tempdir().expect("meta");
+        std::fs::write(
+            meta.path().join("state.json"),
+            r#"{"workspaces":{"w":{"repos":{"app":{"pr":-1}}}}}"#,
+        )
+        .expect("state");
+
+        assert_eq!(
+            ["w", "other"].map(|name| check_claims(meta.path(), name)
+                .err()
+                .map(|fault| fault.to_string())),
+            [
+                Some(
+                    "state.json: workspaces.w.repos.app.pr is a number, not a PR number".to_owned()
+                ),
+                None,
+            ]
+        );
+    }
 }

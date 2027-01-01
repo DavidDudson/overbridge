@@ -11,10 +11,13 @@ use crate::top_run::{Detached, run_button};
 /// The command that stands in for one that is not installed.
 const ALT_COMMANDS: &[(&str, &str)] = &[("zed", "zeditor")];
 
+/// The menu's open PRs of the linked URLs, or why they were not read.
+type Prs<'a> = dyn Fn(&[String]) -> Result<Vec<TopMenuPr>, String> + 'a;
+
 pub struct RunIo<'a> {
     pub tops: Tops<'a>,
     pub kept: &'a dyn Fn(&str) -> Option<String>,
-    pub prs: &'a dyn Fn(&[String]) -> Vec<TopMenuPr>,
+    pub prs: &'a Prs<'a>,
     pub out: &'a mut dyn Write,
     pub err: &'a mut dyn Write,
 }
@@ -114,8 +117,8 @@ fn menu(
     snap: &Snapshot,
     kept: Option<String>,
     installed: &dyn Fn(&str) -> bool,
-    prs: &dyn Fn(&[String]) -> Vec<TopMenuPr>,
-) -> TopMenu {
+    prs: &Prs<'_>,
+) -> Result<TopMenu, String> {
     let linked: Vec<String> = snap
         .links
         .iter()
@@ -130,7 +133,7 @@ fn menu(
         argv: resolved(&cmd, installed),
     });
 
-    TopMenu {
+    Ok(TopMenu {
         ws: snap.ws.clone(),
         dir: snap.dir.clone(),
         editor,
@@ -146,8 +149,8 @@ fn menu(
             })
             .collect(),
         keys: keys(snap),
-        prs: prs(&linked),
-    }
+        prs: prs(&linked)?,
+    })
 }
 
 fn keys(snap: &Snapshot) -> Vec<TopKey> {
@@ -230,7 +233,10 @@ pub fn run(env: &Env, args: &[String], io: &mut RunIo<'_>) -> Option<i32> {
             };
             let snap = System::new(env, io.tops).snapshot(&ws, &scope);
 
-            match serde_json::to_string(&menu(&snap, (io.kept)(&ws), &on_path, io.prs)) {
+            let listed = menu(&snap, (io.kept)(&ws), &on_path, io.prs)
+                .and_then(|menu| serde_json::to_string(&menu).map_err(|fault| fault.to_string()));
+
+            match listed {
                 Ok(text) => {
                     say(io.out, &text);
 
@@ -294,11 +300,11 @@ mod tests {
             &snap,
             Some("w1 is not finished".to_owned()),
             &|name| name == "zeditor",
-            &|_| Vec::new(),
+            &|_| Ok(Vec::new()),
         );
 
         assert_eq!(
-            serde_json::to_value(got)?,
+            serde_json::to_value(got.ok())?,
             serde_json::json!({
                 "ws": "w1",
                 "dir": "/w/w1",
@@ -314,7 +320,7 @@ mod tests {
     }
 
     #[test]
-    fn the_menu_keys_open_links_and_toggle_apps() -> Result<(), serde_json::Error> {
+    fn the_menu_keys_open_links_and_toggle_apps() -> Result<(), Box<dyn std::error::Error>> {
         let snap: Snapshot = serde_json::from_str(
             r#"{"ws":"w1","dir":"/w/w1","ide":null,"editor":"zed","custom":[],
             "links":[{"label":"api#3","url":"https://pr.test/3","status":null,"item":null}],
@@ -322,7 +328,10 @@ mod tests {
             {"repo":"api","id":"db","label":"DB","status":"running","available":true,"port":5432,"url":null}]}"#,
         )?;
 
-        let got = menu(&snap, None, &|_| false, &|_| Vec::new());
+        let got = menu(&snap, None, &|_| false, &|_| Ok(Vec::new()))?;
+        let unread = menu(&snap, None, &|_| false, &|_| Err("damaged".to_owned()));
+
+        assert_eq!(unread.err(), Some("damaged".to_owned()));
 
         assert_eq!(
             serde_json::to_value(got.keys)?,

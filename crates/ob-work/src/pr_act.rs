@@ -275,7 +275,9 @@ impl Act<'_> {
             Err(why) => return Some(format!("could not read it to check what blocks it: {why}")),
         };
 
-        Self::findings(root, target, &branch).or_else(|| self.blocked(root, target.repo, &pr))
+        Self::findings(root, target, &branch)
+            .unwrap_or_else(Some)
+            .or_else(|| self.blocked(root, target.repo, &pr))
     }
 
     /// The PR's `gh pr view --json` of `fields` and its head branch, or why they were not read.
@@ -294,7 +296,8 @@ impl Act<'_> {
             .ok_or_else(|| failure(&reply))
     }
 
-    fn findings(root: &Path, target: &Target<'_>, branch: &str) -> Option<String> {
+    /// The refusal for undecided findings, or why they were not read.
+    fn findings(root: &Path, target: &Target<'_>, branch: &str) -> Result<Option<String>, String> {
         // a finding names the repo as registered or as GitHub does
         let registered: Vec<String> = ob_config::registry(root)
             .into_iter()
@@ -308,10 +311,9 @@ impl Act<'_> {
             .collect();
         let meta = root.join(".overbridge");
 
-        ob_findings::undecided_anywhere(&meta, &names, branch, Some(target.number)).map_or_else(
-            |fault| Some(fault.to_string()),
-            |held| ob_findings::refusal(branch, &held),
-        )
+        ob_findings::undecided_anywhere(&meta, &names, branch, Some(target.number))
+            .map(|held| ob_findings::refusal(branch, &held))
+            .map_err(|fault| fault.to_string())
     }
 
     /// Why the word of `gh` or origin on `pr` holds it back.
@@ -367,6 +369,8 @@ impl Act<'_> {
             return held("auto-merge is off");
         }
         let blockers: Vec<String> = Self::findings(root, target, &branch)
+            .ok()
+            .flatten()
             .into_iter()
             .chain(self.blockers(root, target.repo, &pr, ship_block::found_blockers))
             .collect();
