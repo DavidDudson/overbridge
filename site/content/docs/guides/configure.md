@@ -78,6 +78,23 @@ providers:
 
 The root `config.yml` wins over the repo file, and the repo file wins over detection. A repo file can switch a review, CI or ticket provider on, never off. A declared `project-management.name` decides the tracker over both. For now these settings change only what `providers ls` reports.
 
+## Cron schedules
+
+Declare schedules in `<root>/config.yml`. A repo's `overbridge.yml` cannot set them. None are set by default, and nothing runs them yet.
+
+```yaml
+# <root>/config.yml
+schedules:
+  time-zone: Europe/London       # default UTC
+  jobs:
+    nightly-audit:
+      cron: "0 3 * * *"          # minute, hour, day of month, month, weekday
+      repo: app                  # a registered repo
+      task: Audit the dependencies
+```
+
+A time the clocks skip counts that much later, and a time they repeat counts once. `overbridge config check` reports a bad expression or time zone and a repo that is not registered.
+
 ## How a repo releases
 
 Set `release` in `<root>/config.yml`, for every repo or under `repos.<name>`. A repo's `overbridge.yml` cannot set it, and a repo with no `start` has no release information.
