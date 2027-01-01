@@ -163,7 +163,7 @@ fn panel_in_column(shell: &Shell, ws: &str) -> bool {
 }
 
 pub(super) fn panel_key(shell: &mut Shell, key: &Key, cx: &Context<'_, Shell>) -> bool {
-    if shell.overlay != Overlay::None {
+    if shell.layers.overlay != Overlay::None {
         return false;
     }
     let Some((used, effects)) = with_panel(shell, |panel, facts, _| {
@@ -188,7 +188,7 @@ pub(super) fn panel_key(shell: &mut Shell, key: &Key, cx: &Context<'_, Shell>) -
 
 pub(super) fn panel_over_body(shell: &mut Shell, cx: &Context<'_, Shell>) -> Option<AnyElement> {
     let ws = panel_on_screen(shell)?;
-    if shell.overlay != Overlay::None || panel_in_column(shell, &ws) {
+    if shell.layers.overlay != Overlay::None || panel_in_column(shell, &ws) {
         return None;
     }
     panel_area(shell, &ws, cx)

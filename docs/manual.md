@@ -1244,7 +1244,7 @@ The orchestrator may `rm` a workspace without a prompt (never with `--force`) on
 | Proposals pane in the GUI (Alt-P) | you | see each open proposal's reason and diff; apply or reject it |
 | `overbridge admin start [name] [-r repo]...` | you | open `admin-<name>` for home, dotfiles and overbridge's own rules |
 
-A patch may change `config.yml` only (64 KiB max); `apply` shows it, asks, and backs up the old file, or prints the diff to port when the file is read-only. At most 20 proposals are open. An admin workspace asks before every edit, commit, push and PR, cannot approve requests or proposals, and is never reaped, watched or cleaned up.
+A patch may change `config.yml` only (64 KiB max); `apply` shows it, asks, and backs up the old file. A read-only `config.yml` takes no proposal: the reply gives the diff to port to the source that generates it. A diff that does not apply saves nothing, and an open proposal that stops applying is rejected as "no longer applicable", with a note to its workspace. At most 20 proposals are open. An admin workspace asks before every edit, commit, push and PR, cannot approve requests or proposals, and is never reaped, watched or cleaned up.
 
 ### Extension keys
 

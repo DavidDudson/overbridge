@@ -24,6 +24,10 @@ pub(crate) enum Method {
 
 /// One Jira REST call; the error says why it failed.
 pub(crate) trait JiraApi {
+    /// Send one request.
+    ///
+    /// # Errors
+    /// Why the call failed.
     fn call(&self, method: Method, path: &str, body: Option<&Value>) -> Result<Value, String>;
 }
 

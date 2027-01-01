@@ -129,7 +129,7 @@ pub(super) fn toggle(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_
         return;
     };
     let Some(sides) = split_view::split_sides(shell) else {
-        shell.notice = Some("Widen the window to read artifacts".to_owned());
+        shell.reports.notice = Some("Widen the window to read artifacts".to_owned());
         cx.notify();
         return;
     };
@@ -408,7 +408,7 @@ fn paste_link(shell: &mut Shell, cx: &mut Context<'_, Shell>) {
         .map(str::trim)
         .filter(|text| text.starts_with("https://claude.ai/"))
     else {
-        shell.notice = Some("Copy an artifact link first".to_owned());
+        shell.reports.notice = Some("Copy an artifact link first".to_owned());
         cx.notify();
         return;
     };

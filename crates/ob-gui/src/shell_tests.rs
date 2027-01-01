@@ -79,6 +79,7 @@ fn a_refresh_posts_a_forced_worklist_read_and_is_refused_with_no_server() {
 
 fn newest_error(shell: &Shell) -> Option<String> {
     shell
+        .reports
         .errors
         .newest()
         .next()
@@ -116,14 +117,14 @@ fn ctrl_k_opens_the_palette_and_enter_runs_the_entry(cx: &mut TestAppContext) {
 
     cx.simulate_keystrokes("ctrl-k");
     cx.run_until_parked();
-    assert!(shell.read_with(cx, |shell, _| shell.palette.is_some()));
+    assert!(shell.read_with(cx, |shell, _| shell.layers.palette.is_some()));
 
     cx.simulate_input("keyboard shortcuts");
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
 
     assert_eq!(
-        shell.read_with(cx, |shell, _| shell.cover),
+        shell.read_with(cx, |shell, _| shell.layers.cover),
         Cover::Shortcuts
     );
 
@@ -539,6 +540,7 @@ fn an_opening_diff_is_read_off_the_ui_thread_and_a_failed_read_is_undone(cx: &mu
     let covered = shell.update(cx, |shell, _| shell.full_diff().is_some());
     let said = shell.update(cx, |shell, _| {
         shell
+            .reports
             .errors
             .newest()
             .any(|fault| fault.message == "work: No server: cannot load the diff")
@@ -1172,6 +1174,7 @@ fn a_plan_offers_approval_only_while_its_document_waits(cx: &mut TestAppContext)
     cx.run_until_parked();
     let said = shell.update(cx, |shell, _| {
         shell
+            .reports
             .errors
             .newest()
             .filter(|fault| fault.message.starts_with("plan not answered"))
@@ -1230,6 +1233,7 @@ fn a_comment_on_a_paragraph_survives_a_send_that_fails(cx: &mut TestAppContext) 
         (
             artifacts_host::comments_view::held(shell),
             shell
+                .reports
                 .errors
                 .newest()
                 .any(|fault| fault.message.starts_with("work: comments not sent")),
@@ -1421,7 +1425,7 @@ fn a_press_on_an_unread_row_says_it_is_not_handled_yet(cx: &mut TestAppContext) 
 
     let (notice, turns) = shell.read_with(cx, |shell, _| {
         (
-            shell.notice.clone(),
+            shell.reports.notice.clone(),
             shell.diff.column.sides.shows(Content::Turns),
         )
     });
@@ -1531,7 +1535,7 @@ fn the_header_button_closes_unfocused_turns_and_shows_covered_ones(cx: &mut Test
     let closed = press(cx);
     let reopened = press(cx);
     shell.update(cx, |shell, cx| {
-        shell.overlay = Overlay::Composer;
+        shell.layers.overlay = Overlay::Composer;
         cx.notify();
     });
     cx.run_until_parked();
@@ -1615,7 +1619,7 @@ fn a_left_click_on_a_card_opens_its_workspace_and_a_right_click_does_not(cx: &mu
                 });
             }
             shell.update(cx, |shell, cx| {
-                shell.overlay = Overlay::Tab(Tab::Prs);
+                shell.layers.overlay = Overlay::Tab(Tab::Prs);
                 cx.notify();
             });
             cx.run_until_parked();
@@ -1641,7 +1645,7 @@ fn leaving_the_prs_screen_by_any_route_stops_listing_your_own(cx: &mut TestAppCo
         .into_iter()
         .map(|overlay| {
             shell.update(cx, |shell, cx| {
-                shell.overlay = overlay;
+                shell.layers.overlay = overlay;
                 cx.notify();
             });
             cx.run_until_parked();
@@ -1697,7 +1701,7 @@ fn the_review_panel_attaches_to_a_running_session_and_starts_none(cx: &mut TestA
             shell
                 .tabs
                 .apply(&ViewKey::Prs(PrKind::Reviews), Ok(reviews.clone()));
-            shell.overlay = Overlay::Tab(Tab::Prs);
+            shell.layers.overlay = Overlay::Tab(Tab::Prs);
             cx.notify();
         });
         let begun = Instant::now();
@@ -1734,7 +1738,7 @@ fn the_review_panel_offers_a_start_once_its_session_ends(cx: &mut TestAppContext
         shell
             .tabs
             .apply(&ViewKey::Prs(PrKind::Reviews), Ok(reviews.clone()));
-        shell.overlay = Overlay::Tab(Tab::Prs);
+        shell.layers.overlay = Overlay::Tab(Tab::Prs);
         cx.notify();
     });
     let until = |cx: &mut VisualTestContext, has: bool| {
@@ -1783,7 +1787,7 @@ fn opening_the_review_workspace_from_its_panel_keeps_the_keys(cx: &mut TestAppCo
         shell
             .tabs
             .apply(&ViewKey::Prs(PrKind::Reviews), Ok(reviews.clone()));
-        shell.overlay = Overlay::Tab(Tab::Prs);
+        shell.layers.overlay = Overlay::Tab(Tab::Prs);
         cx.notify();
     });
     let begun = Instant::now();
@@ -1829,7 +1833,7 @@ fn the_review_panel_retries_no_failed_attach_on_a_server_event(cx: &mut TestAppC
         shell
             .tabs
             .apply(&ViewKey::Prs(PrKind::Reviews), Ok(reviews.clone()));
-        shell.overlay = Overlay::Tab(Tab::Prs);
+        shell.layers.overlay = Overlay::Tab(Tab::Prs);
         cx.notify();
     });
     let settle = |cx: &mut VisualTestContext| {
@@ -1864,15 +1868,16 @@ fn a_hover_popover_waits_then_closes_on_leave_escape_and_a_screen_change(cx: &mu
     const TASKS: Hung = Hung::Indicator(indicators::Kind::Tasks);
     let (shell, cx) = work_shell(cx, None);
     let feed = |cx: &mut VisualTestContext, input: Input| {
-        shell.update(cx, |shell, cx| popover_host::feed(shell, input, cx));
+        shell.update(cx, |shell, cx| popover_glue::feed(shell, input, cx));
         cx.run_until_parked();
     };
     let wait = |cx: &mut VisualTestContext, millis| {
         cx.executor().advance_clock(Duration::from_millis(millis));
         cx.run_until_parked();
     };
-    let open =
-        |cx: &mut VisualTestContext| shell.read_with(cx, |shell, _| shell.popover.open().is_some());
+    let open = |cx: &mut VisualTestContext| {
+        shell.read_with(cx, |shell, _| shell.menus.popover.open().is_some())
+    };
     let rest = |cx: &mut VisualTestContext| {
         feed(cx, Input::Over(TASKS, false));
         feed(cx, Input::Over(TASKS, true));
@@ -1919,7 +1924,7 @@ fn an_arrival_flashes_the_bell_until_its_timer_runs_out(cx: &mut TestAppContext)
     let (shell, cx) = bare_shell(cx);
     let look = |cx: &mut VisualTestContext| {
         cx.run_until_parked();
-        shell.read_with(cx, |shell, _| shell.needed.bell.look())
+        shell.read_with(cx, |shell, _| shell.menus.needed.bell.look())
     };
     let before = look(cx);
 
@@ -2298,7 +2303,7 @@ fn a_focus_move_on_the_orchestrator_screen_attaches_no_workspace_terminal(cx: &m
         shell.take_sidebar(SIDEBAR, cx).expect("reads");
         shell.controller.open_workspace("ws1");
         shell.controller.open_workspace("ws2");
-        shell.overlay = Overlay::Tab(Tab::Orchestrator);
+        shell.layers.overlay = Overlay::Tab(Tab::Orchestrator);
         shell.take_sidebar(&without.to_string(), cx).expect("reads");
     });
     cx.run_until_parked();
@@ -2320,7 +2325,7 @@ fn the_orchestrators_model_is_sent_only_once_its_restart_is_confirmed(cx: &mut T
     let sent = |cx: &mut VisualTestContext| shell.update(cx, |shell, _| shell.reach.actions.sent());
     let choose = |cx: &mut VisualTestContext| {
         shell.update_in(cx, |shell, window, cx| {
-            shell.overlay = Overlay::Tab(Tab::Orchestrator);
+            shell.layers.overlay = Overlay::Tab(Tab::Orchestrator);
             shell.apply_orchestrator(&view.to_string(), cx);
             more_host::click_picker(shell, ORCHESTRATOR, window, cx);
             more_host::picker_press(
@@ -2366,7 +2371,7 @@ fn a_composer_with_nothing_to_draw_for_the_new_focus_attaches_its_terminal(
         shell.take_sidebar(SIDEBAR, cx).expect("reads");
         shell.controller.open_workspace("ws1");
         shell.controller.open_workspace("ws2");
-        shell.overlay = Overlay::Composer;
+        shell.layers.overlay = Overlay::Composer;
         shell.take_sidebar(&without.to_string(), cx).expect("reads");
     });
     cx.run_until_parked();
@@ -2527,9 +2532,9 @@ fn what_draws_on_the_agent_side_brings_it_back_and_a_covered_pane_keeps_it(
     cx.run_until_parked();
     let covered = cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
-            shell.overlay = Overlay::Tab(Tab::Orchestrator);
+            shell.layers.overlay = Overlay::Tab(Tab::Orchestrator);
             shell.toggle_agent(window, cx);
-            (shell.diff.column.split.shows, shell.overlay.covers())
+            (shell.diff.column.split.shows, shell.layers.overlay.covers())
         })
     });
 
@@ -2597,8 +2602,8 @@ fn picking_the_other_sides_content_swaps_them_and_saves_it(cx: &mut TestAppConte
 }
 
 #[gpui::test]
-fn the_armada_panels_resize_fold_and_maximise_and_the_layout_is_kept(cx: &mut TestAppContext) {
-    use ob_gui_views::{ArmadaPanel, ArmadaPanels, Fetch, FetchError, PanelShown};
+fn the_armada_screen_shows_the_panel_picked_by_toggle_or_key_and_keeps_it(cx: &mut TestAppContext) {
+    use ob_gui_views::{ArmadaPanel, Fetch, FetchError};
 
     struct Running;
 
@@ -2619,60 +2624,32 @@ fn the_armada_panels_resize_fold_and_maximise_and_the_layout_is_kept(cx: &mut Te
             shell.show(Screen::Armada, window, cx);
         });
     });
-    cx.run_until_parked();
-    let saved = |cx: &mut VisualTestContext| {
+    let seen = |cx: &mut VisualTestContext| {
         cx.run_until_parked();
-        layout_file::load(root.path()).armada
+        (
+            cx.debug_bounds("armada-diagram").is_some(),
+            cx.debug_bounds("armada-work").is_some(),
+            layout_file::load(root.path()).armada,
+        )
     };
-    let click = |cx: &mut VisualTestContext, part: &'static str| {
-        let at = cx.debug_bounds(part).expect("drawn").center();
-        cx.simulate_click(at, gpui::Modifiers::default());
-    };
 
-    let from = cx
-        .debug_bounds("armada-divider")
-        .expect("a divider")
-        .center();
-    let to = gpui::point(from.x, px(f32::from(from.y) + 100.0));
-    cx.simulate_mouse_down(from, MouseButton::Left, gpui::Modifiers::default());
-    cx.simulate_mouse_move(to, Some(MouseButton::Left), gpui::Modifiers::default());
-    cx.simulate_mouse_move(to, Some(MouseButton::Left), gpui::Modifiers::default());
-    cx.simulate_mouse_up(to, MouseButton::Left, gpui::Modifiers::default());
-    let dragged = saved(cx).share().expect("both open");
-    let after = cx.debug_bounds("armada-divider").expect("a divider");
-    let moved = f32::from(after.center().y) - f32::from(from.y);
+    let opened = seen(cx);
+    let switch = cx.debug_bounds("armada-view").expect("a toggle");
+    let second = gpui::point(
+        px(f32::from(switch.size.width).mul_add(0.75, f32::from(switch.left()))),
+        switch.center().y,
+    );
+    cx.simulate_click(second, gpui::Modifiers::default());
+    let clicked = seen(cx);
+    cx.simulate_keystrokes("v");
+    let keyed = seen(cx);
 
-    click(cx, "armada-fold-list");
-    let folded = saved(cx).shown(ArmadaPanel::List);
-    let divider_while_folded = cx.debug_bounds("armada-divider").is_some();
-
-    click(cx, "armada-max-diagram");
-    let maximised = saved(cx).shown(ArmadaPanel::List);
-    let list_while_maximised = cx.debug_bounds("armada-fold-list").is_some();
-
-    click(cx, "armada-max-diagram");
-    let restored = saved(cx);
-
-    assert!(dragged > 0.5, "{dragged}");
-    assert!((moved - 100.0).abs() < 2.0, "{moved}");
     assert_eq!(
+        (opened, clicked, keyed),
         (
-            folded,
-            divider_while_folded,
-            maximised,
-            list_while_maximised,
-            restored,
-        ),
-        (
-            PanelShown::Folded,
-            false,
-            PanelShown::Hidden,
-            false,
-            ArmadaPanels::default()
-                .resized(dragged)
-                .toggled_fold(ArmadaPanel::List)
-                .toggled_maximise(ArmadaPanel::Diagram)
-                .toggled_maximise(ArmadaPanel::Diagram),
+            (true, false, ArmadaPanel::Diagram),
+            (false, true, ArmadaPanel::List),
+            (true, false, ArmadaPanel::Diagram),
         )
     );
 }
@@ -2774,10 +2751,10 @@ fn three_questions_are_drawn_with_previews_and_answered_together(cx: &mut TestAp
     cx.run_until_parked();
     let previewed = cx.debug_bounds("sdk-ask-preview-0-0").is_some();
     let picture_only = cx.debug_bounds("sdk-ask-preview-0-1").is_some();
-    shell.update(cx, |shell, _| shell.overlay = Overlay::Composer);
+    shell.update(cx, |shell, _| shell.layers.overlay = Overlay::Composer);
     cx.simulate_keystrokes("1");
     let covered = shell.read_with(cx, |shell, _| shell.sdk.picked("ws1", 0, 0));
-    shell.update(cx, |shell, _| shell.overlay = Overlay::None);
+    shell.update(cx, |shell, _| shell.layers.overlay = Overlay::None);
     cx.simulate_keystrokes("2");
     shell.update(cx, |shell, cx| {
         shell.sdk.write("ws1", 1, "mine");
@@ -2896,7 +2873,7 @@ fn typing_under_the_thread_sends_the_message_to_the_orchestrator(cx: &mut TestAp
     });
 
     cx.simulate_keystrokes("f1");
-    shell.update(cx, |shell, _| shell.cover = Cover::Gallery);
+    shell.update(cx, |shell, _| shell.layers.cover = Cover::Gallery);
     cx.simulate_keystrokes("n o enter escape");
     cx.simulate_keystrokes("g o ? enter");
     cx.run_until_parked();
@@ -3005,19 +2982,19 @@ fn a_digit_on_the_thread_answers_the_pending_question(cx: &mut TestAppContext) {
     });
     cx.run_until_parked();
     let listed = cx.debug_bounds("orchestrator-choice-2").is_some();
-    shell.update(cx, |shell, _| shell.cover = Cover::Gallery);
+    shell.update(cx, |shell, _| shell.layers.cover = Cover::Gallery);
     cx.simulate_keystrokes("1");
     cx.run_until_parked();
     let covered = shell.update(cx, |shell, _| {
-        shell.cover = Cover::None;
-        shell.notice.clone()
+        shell.layers.cover = Cover::None;
+        shell.reports.notice.clone()
     });
     cx.simulate_keystrokes("1");
     cx.run_until_parked();
     let told = shell.update(cx, |shell, _| newest_error(shell));
     cx.simulate_keystrokes("a 1");
     cx.run_until_parked();
-    let drafting = shell.read_with(cx, |shell, _| shell.notice.clone());
+    let drafting = shell.read_with(cx, |shell, _| shell.reports.notice.clone());
 
     assert_eq!(
         (listed, covered, told.as_deref(), drafting),
@@ -3689,7 +3666,7 @@ fn alt_r_opens_the_requests_on_a_side_and_approves_only_a_card_in_view(cx: &mut 
     let shown = |shell: &Shell| {
         (
             on_side(shell),
-            shell.overlay.covers(),
+            shell.layers.overlay.covers(),
             requests_side::waiting_in(shell, &ws),
             shell.requests.cursor(),
         )
@@ -3749,7 +3726,7 @@ fn alt_r_opens_the_requests_on_a_side_and_approves_only_a_card_in_view(cx: &mut 
 
     shell.update(cx, |shell, cx| {
         shell.press_request("escape", cx);
-        shell.cover = Cover::Gallery;
+        shell.layers.cover = Cover::Gallery;
         shell.press_request("a", cx);
     });
     let covered = shell.read_with(cx, |shell, _| shell.requests.wants_escape());
@@ -3763,10 +3740,10 @@ type Floating = (&'static str, fn(&mut Shell, bool));
 fn a_panel_floating_over_the_requests_blocks_an_approval(cx: &mut TestAppContext) {
     let floating: [Floating; 2] = [
         ("the needs-you panel", |shell, on| {
-            shell.needed.open = on;
+            shell.menus.needed.open = on;
         }),
         ("the milestones panel", |shell, on| {
-            shell.milestones.open = on;
+            shell.menus.milestones.open = on;
         }),
     ];
     let (shell, cx) = requests_shell(cx);
@@ -4298,7 +4275,7 @@ type Covering = (&'static str, fn(&mut Shell, bool));
 fn a_covered_or_unread_proposal_is_not_approved(cx: &mut TestAppContext) {
     let covers: [Covering; 2] = [
         ("a view over the window", |shell, on| {
-            shell.cover = if on { Cover::Gallery } else { Cover::None };
+            shell.layers.cover = if on { Cover::Gallery } else { Cover::None };
         }),
         ("the header's menu", |shell, on| {
             shell.tops.shown.as_mut().expect("a header").details_open = on;
@@ -4658,9 +4635,9 @@ fn showing_the_ci_panel_closes_the_gallery(cx: &mut TestAppContext) {
     let (shell, cx) = bare_shell(cx);
 
     let cover = shell.update(cx, |shell, cx| {
-        shell.cover = Cover::Gallery;
+        shell.layers.cover = Cover::Gallery;
         content_host::show(shell, Content::Ci, cx);
-        shell.cover
+        shell.layers.cover
     });
 
     assert_eq!(cover, Cover::None);

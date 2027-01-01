@@ -122,17 +122,17 @@ fn show_turn(shell: &mut Shell, at: u64, window: &mut Window, cx: &mut Context<'
         return;
     };
     if selected == Selected::Gone {
-        shell.notice = Some("Its turn is no longer kept".to_owned());
+        shell.reports.notice = Some("Its turn is no longer kept".to_owned());
         return;
     }
     let split = split_view::split_sides(shell);
     let hidden = split.is_some_and(|sides| !sides.shows(Content::Turns));
     // the editor keeps its side, so the turns could only take the inbox's
     if hidden && split_view::editor_runs(shell, &ws) {
-        shell.notice = Some("Close the editor to see its turn".to_owned());
+        shell.reports.notice = Some("Close the editor to see its turn".to_owned());
         return;
     }
-    shell.overlay = Overlay::None;
+    shell.layers.overlay = Overlay::None;
     if let Some(sides) = split {
         let sides = match sides.side_of(Content::Inbox) {
             Some(inbox) if hidden => sides.picked(inbox.across(), Content::Turns),
@@ -155,11 +155,11 @@ fn press(
 ) {
     shell.inbox.chosen.insert(id.to_owned(), !open);
     match turn {
-        Handled::NotYet => shell.notice = Some("Not handled yet".to_owned()),
+        Handled::NotYet => shell.reports.notice = Some("Not handled yet".to_owned()),
         // closing a row leaves the sides alone
         Handled::In(at) if !open => show_turn(shell, at, window, cx),
         Handled::Unrecorded if !open => {
-            shell.notice = Some("No turn was recorded for it".to_owned());
+            shell.reports.notice = Some("No turn was recorded for it".to_owned());
         }
         Handled::In(_) | Handled::Unrecorded => {}
     }

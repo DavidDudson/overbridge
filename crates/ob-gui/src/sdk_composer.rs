@@ -145,7 +145,7 @@ fn submit(
     if action == ComposerAction::Send
         && let Some(name) = terminal_only(&text, shell.sdk.commands(ws))
     {
-        shell.notice = Some(format!("/{name}: {ELSEWHERE}"));
+        shell.reports.notice = Some(format!("/{name}: {ELSEWHERE}"));
         cx.notify();
         return;
     }

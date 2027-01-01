@@ -10,6 +10,7 @@ use std::path::Path;
 
 use ob_cli::Env;
 use ob_git::{Git, GitRead as _};
+use ob_refresh::top_port::TopProviders;
 use serde_json::Value;
 
 use crate::rm_cache::{Record, claimed_cache, held_top, top_record};
@@ -113,12 +114,13 @@ pub(crate) fn read_again(
     env: &Env,
     bots: Bots,
     ws: &str,
+    tops: TopProviders,
     obd: Option<&dyn SessionApi>,
 ) -> Result<Option<Record>, StateError> {
     let unread = Cell::new(false);
     let found = ob_refresh::top_refresh::read_live(
         env,
-        bots,
+        (bots, tops),
         &["--ws", ws],
         &|| work_list(obd),
         &|held| {
@@ -154,10 +156,11 @@ pub(crate) fn read_again(
 pub(crate) fn refresh(
     bots: Bots,
     site: &Site<'_>,
+    tops: TopProviders,
     obd: Option<&dyn SessionApi>,
     err: &mut dyn Write,
 ) -> Option<Record> {
-    let found = read_again(site.env, bots, site.ws, obd).unwrap_or_else(|fault| {
+    let found = read_again(site.env, bots, site.ws, tops, obd).unwrap_or_else(|fault| {
         drop(writeln!(err, "overbridge: {fault}"));
 
         None
@@ -201,6 +204,7 @@ fn named_leftovers(site: &Site<'_>, git: &Git, top: Option<&Record>) -> String {
 pub(crate) fn refuse_unsaved(
     bots: Bots,
     site: &Site<'_>,
+    tops: TopProviders,
     obd: Option<&dyn SessionApi>,
     err: &mut dyn Write,
 ) -> Result<(), RemoveError> {
@@ -221,7 +225,7 @@ pub(crate) fn refuse_unsaved(
     }
 
     if !no_unsaved_work(site, &git, held_top(obd, site.ws).as_ref()) {
-        let again = refresh(bots, site, obd, err);
+        let again = refresh(bots, site, tops, obd, err);
 
         if !no_unsaved_work(site, &git, again.as_ref()) {
             return Err(failed(format!(

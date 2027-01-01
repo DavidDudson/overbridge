@@ -60,7 +60,7 @@ pub(super) fn open_more(this: &mut Shell, window: &mut Window, cx: &mut Context<
     }
     this.more.picker.open = None;
     if this.agent_pane_hidden() {
-        this.notice = Some("No agent pane is showing".to_owned());
+        this.reports.notice = Some("No agent pane is showing".to_owned());
         return;
     }
     let Some(ws) = this.controller.workspaces().focused().map(str::to_owned) else {
@@ -91,14 +91,14 @@ fn click_more(this: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>
 
 fn open_picker(this: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
     if this.agent_pane_hidden() {
-        this.notice = Some("No agent pane is showing".to_owned());
+        this.reports.notice = Some("No agent pane is showing".to_owned());
     } else if let Some(ws) = this.controller.workspaces().focused().map(str::to_owned) {
         let held = more_rows(this, &ws)
             .into_iter()
             .find(|row| row.what == More::Model)
             .and_then(|row| row.reason);
         if let Some(why) = held {
-            this.notice = Some(why);
+            this.reports.notice = Some(why);
         } else {
             this.reveal_agent();
             let focus = cx.focus_handle();
@@ -362,7 +362,7 @@ fn more_from_menu(
     window: &mut Window,
     cx: &mut Context<'_, Shell>,
 ) {
-    this.notice = None;
+    this.reports.notice = None;
     more_action(this, ws, what, window, cx);
     if !matches!(
         what,
@@ -386,7 +386,7 @@ pub(super) fn more_action(
     };
     if let Some(reason) = row.reason {
         let why = row.note.unwrap_or(reason);
-        this.notice = Some(format!("{}: {why}", row.label));
+        this.reports.notice = Some(format!("{}: {why}", row.label));
         return;
     }
     let menu = this
@@ -432,7 +432,7 @@ pub(super) fn more_action(
                     this.report(message);
                 }
             }
-            Err(reason) => this.notice = Some(reason.to_owned()),
+            Err(reason) => this.reports.notice = Some(reason.to_owned()),
         },
         More::Recheck => {
             if let Some(top) = this.tops.shown.as_mut() {
@@ -445,7 +445,7 @@ pub(super) fn more_action(
                 .and_then(|menu| more_menu::pr_call(&header_host::header(this), &menu, *act));
             match call {
                 Ok(call) => header_host::send_pr(this, ws, &call, cx),
-                Err(why) => this.notice = Some(why),
+                Err(why) => this.reports.notice = Some(why),
             }
         }
         More::Freeze => {
@@ -466,7 +466,7 @@ fn clean_up_press(this: &mut Shell, ws: &str, window: &Window, cx: &mut Context<
         return;
     }
     this.more.cleanup_armed = Some((ws.to_owned(), Instant::now()));
-    this.notice = Some(format!("Press Clean up again to remove {ws}"));
+    this.reports.notice = Some(format!("Press Clean up again to remove {ws}"));
     cx.defer_in(window, open_more);
 }
 
@@ -478,7 +478,7 @@ pub(super) fn drop_hidden_picker(this: &mut Shell) {
         .as_ref()
         .is_some_and(|(ws, _)| ws == ORCHESTRATOR);
     let hidden = if orchestrators {
-        this.overlay != Overlay::Tab(Tab::Orchestrator) || this.cover != Cover::None
+        this.layers.overlay != Overlay::Tab(Tab::Orchestrator) || this.layers.cover != Cover::None
     } else {
         this.agent_pane_hidden()
             || this

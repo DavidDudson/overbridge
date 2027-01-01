@@ -1780,6 +1780,9 @@ pub struct WorkRow {
     pub title: String,
     pub url: String,
     pub status: WorkStatus,
+    /// The tracker's own name for where the item stands.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<String>,
     pub labels: Vec<String>,
     pub blocked_by: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

@@ -1,8 +1,25 @@
 //! Tickets: their keys, links, reads and what they answer.
 
+use ob_tickets::{Style, Tickets, is_digits, labels_of};
 use serde_json::Value;
 
-pub use ob_ids::is_jira_key as is_key;
+/// How ticket keys are written and what their workspaces are called.
+pub(crate) const STYLE: Style = Style {
+    normalize: |project, id| {
+        if is_digits(id) {
+            format!("{}-{id}", project.to_uppercase())
+        } else {
+            id.to_uppercase()
+        }
+    },
+    // built from parts: a whole literal trips clippy's formatting-argument lint
+    workspace: || ["{i", "d}"].concat(),
+};
+
+/// The page of a ticket, none without a `url`.
+pub(crate) fn page(tickets: &Tickets, key: &str) -> Option<String> {
+    tickets.url().map(|base| browse(base, key))
+}
 
 /// How many levels a lineage climbs at most.
 const LINEAGE_MAX: usize = 5;
@@ -10,33 +27,33 @@ const LINEAGE_MAX: usize = 5;
 // arch-allow(bare-primitive): the URL of raw words
 /// The web page of a ticket under `base`.
 #[must_use]
-pub fn browse(base: &str, key: &str) -> String {
+pub(crate) fn browse(base: &str, key: &str) -> String {
     format!("{base}/browse/{key}")
 }
 
 // arch-allow(bare-primitive): the argument words
 /// The arguments that print a ticket.
 #[must_use]
-pub const fn view(key: &str) -> [&str; 4] {
+pub(crate) const fn view(key: &str) -> [&str; 4] {
     ["issue", "view", key, "--raw"]
 }
 
 // arch-allow(bare-primitive): reads raw id text
 /// Whether `id` is a key as a ticket's URL writes it: capitals only, and a one-letter project passes.
 #[must_use]
-pub fn is_written_key(id: &str) -> bool {
+pub(crate) fn is_written_key(id: &str) -> bool {
     id.split_once('-').is_some_and(|(project, number)| {
         project.starts_with(|ch: char| ch.is_ascii_uppercase())
             && project
                 .chars()
                 .all(|ch| ch.is_ascii_uppercase() || ch.is_ascii_digit() || ch == '_')
-            && crate::is_digits(number)
+            && is_digits(number)
     })
 }
 
 /// What the raw view says of a ticket.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Ticket {
+pub(crate) struct Ticket {
     pub summary: Option<String>,
     pub status: Option<String>,
     /// The key of the status category, `done` once the ticket is finished.
@@ -49,7 +66,7 @@ pub struct Ticket {
 impl Ticket {
     /// None when `text` is not JSON.
     #[must_use]
-    pub fn parse(text: &str) -> Option<Self> {
+    pub(crate) fn parse(text: &str) -> Option<Self> {
         let raw: Value = serde_json::from_str(text).ok()?;
         let at = |pointer: &str| {
             raw.pointer(pointer)
@@ -63,14 +80,17 @@ impl Ticket {
             category: at("/fields/status/statusCategory/key"),
             kind: at("/fields/issuetype/name"),
             parent: at("/fields/parent/key").filter(|parent| !parent.is_empty()),
-            labels: crate::names::labels_of(raw.pointer("/fields/labels")),
+            labels: labels_of(raw.pointer("/fields/labels")),
         })
     }
 }
 
 // arch-allow(bare-primitive): walks raw keys
 /// `key` and its parents, top first; stops at a ticket `read` cannot give, a loop or five levels.
-pub fn lineage(key: String, mut read: impl FnMut(&str) -> Option<Ticket>) -> Vec<(String, Ticket)> {
+pub(crate) fn lineage(
+    key: String,
+    mut read: impl FnMut(&str) -> Option<Ticket>,
+) -> Vec<(String, Ticket)> {
     let mut chain: Vec<(String, Ticket)> = Vec::new();
     let mut next = Some(key);
 

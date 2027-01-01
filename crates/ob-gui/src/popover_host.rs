@@ -1,138 +1,120 @@
-//! The window glue of the hover popovers: their waits, what an open one reads, and what closes
-//! them.
+//! The hover popovers' state: which one is open, and the screen and workspace it opened over.
 
-use std::time::Duration;
-
-use gpui::Context;
-use ob_gui_api::metrics::motion;
-
-use super::{Column, Overlay, Shell, header_host};
 use crate::overlays::popover::{Delay, Input, Popovers, Target, Timer};
-use crate::pr_header;
 use crate::screens::Screen;
-use crate::tabs::Tab;
+
+/// The screen shown and the focused workspace.
+type Place = (Screen, Option<String>);
+
 #[derive(Debug, Default)]
 pub(super) struct PopoverHost {
     popovers: Popovers,
-    /// The screen and workspace the popover opened over.
-    at: Option<(Screen, Option<String>)>,
+    at: Option<Place>,
+}
+
+/// What an input asks of the window.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) struct Fed {
+    /// A wait to start.
+    pub(super) timer: Option<Timer>,
+    /// The open popover changed.
+    pub(super) changed: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Moved {
+    Screen,
+    Workspace,
 }
 
 impl PopoverHost {
     pub(super) const fn open(&self) -> Option<&Target> {
         self.popovers.open()
     }
+
+    /// The triggers under the pointer and open.
+    pub(super) fn held(&self) -> impl Iterator<Item = &Target> {
+        [self.popovers.over(), self.popovers.open()]
+            .into_iter()
+            .flatten()
+    }
+
+    pub(super) fn input(&mut self, input: Input) -> Fed {
+        let before = self.popovers.open().cloned();
+        let (next, timer) = std::mem::take(&mut self.popovers).input(input);
+        self.popovers = next;
+
+        Fed {
+            timer,
+            changed: self.popovers.open() != before.as_ref(),
+        }
+    }
+
+    /// What a finished wait feeds back.
+    pub(super) fn elapsed(&self, timer: Timer, menu_shown: bool) -> Input {
+        // a menu that a press opened outranks a pointer resting where it hangs
+        let beneath = self.popovers.awaits(timer)
+            && matches!(
+                self.popovers.over(),
+                Some(Target::Checks | Target::Indicator(_) | Target::LocalChecks)
+            );
+        if timer.delay == Delay::Open && beneath && menu_shown {
+            Input::Dismiss
+        } else {
+            Input::Elapsed(timer)
+        }
+    }
+
+    /// What changed since the last draw. None on the first.
+    pub(super) fn moved(&mut self, now: Place) -> Option<Moved> {
+        let before = self.at.replace(now)?;
+        let after = self.at.as_ref()?;
+
+        match (before.0 != after.0, before.1 != after.1) {
+            (true, _) => Some(Moved::Screen),
+            (false, true) => Some(Moved::Workspace),
+            (false, false) => None,
+        }
+    }
 }
 
-/// True when the open popover changed.
-pub(super) fn feed(this: &mut Shell, input: Input, cx: &Context<'_, Shell>) -> bool {
-    let before = this.popover.open().cloned();
-    let (next, timer) = std::mem::take(&mut this.popover.popovers).input(input);
-    this.popover.popovers = next;
-    if let Some(timer) = timer {
-        let millis = match timer.delay {
-            Delay::Open => motion::POPOVER_OPEN_MS,
-            Delay::Close => motion::POPOVER_CLOSE_MS,
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_resting_pointer_yields_to_an_open_menu() {
+        let mut host = PopoverHost::default();
+        let fed = host.input(Input::Over(Target::Checks, true));
+        let Some(timer) = fed.timer else {
+            panic!("no open wait: {fed:?}");
         };
-        cx.spawn(async move |this, cx| {
-            cx.background_executor()
-                .timer(Duration::from_millis(u64::from(millis)))
-                .await;
-            this.update(cx, |shell, cx| elapsed(shell, timer, cx))
-                .unwrap_or_default();
-        })
-        .detach();
-    }
-    let changed = this.popover.open() != before.as_ref();
-    if changed {
-        header_host::opened(this, cx);
+
+        assert_eq!(host.elapsed(timer, true), Input::Dismiss);
+        assert_eq!(host.elapsed(timer, false), Input::Elapsed(timer));
     }
 
-    changed
-}
+    #[test]
+    fn a_press_changes_the_open_popover_without_a_wait() {
+        let mut host = PopoverHost::default();
 
-fn elapsed(this: &mut Shell, timer: Timer, cx: &mut Context<'_, Shell>) {
-    // a menu that a press opened outranks a pointer resting where it hangs
-    let beneath = this.popover.popovers.awaits(timer)
-        && matches!(
-            this.popover.popovers.over(),
-            Some(Target::Checks | Target::Indicator(_) | Target::LocalChecks)
+        assert_eq!(
+            host.input(Input::Press(Target::Usage)),
+            Fed {
+                timer: None,
+                changed: true
+            }
         );
-    let input = if timer.delay == Delay::Open && beneath && header_host::menu_shown(this) {
-        Input::Dismiss
-    } else {
-        Input::Elapsed(timer)
-    };
-    if feed(this, input, cx) {
-        cx.notify();
     }
-}
 
-/// Forgets a trigger this draw leaves out.
-pub(super) fn prune(this: &mut Shell, cx: &Context<'_, Shell>) {
-    let held = [this.popover.popovers.over(), this.popover.open()];
-    let gone: Vec<Target> = held
-        .into_iter()
-        .flatten()
-        .filter(|target| !drawn(this, target))
-        .cloned()
-        .collect();
-    for target in gone {
-        feed(this, Input::Gone(target), cx);
-    }
-}
+    #[test]
+    fn a_screen_change_outranks_a_workspace_switch() {
+        let mut host = PopoverHost::default();
+        let at = |screen, ws: &str| (screen, Some(ws.to_owned()));
 
-fn drawn(this: &Shell, target: &Target) -> bool {
-    match target {
-        Target::Checks => pr_header::lead(&header_host::header(this))
-            .and_then(|pr| pr.checks.as_ref())
-            .is_some_and(|checks| !checks.jobs.is_empty()),
-        Target::Indicator(_) => this.tops.shown.is_some(),
-        Target::LocalChecks => this
-            .tops
-            .shown
-            .as_ref()
-            .is_some_and(|top| !top.checks.is_empty()),
-        Target::Usage => this
-            .controller
-            .panel_workspace()
-            .is_some_and(|ws| this.shows_agent(ws) && this.heading.has_chips(ws)),
-        Target::PrChecks(url) => {
-            this.overlay == Overlay::Tab(Tab::Mine)
-                && this.tabs.prs().cards().iter().any(|section| {
-                    section
-                        .cards
-                        .iter()
-                        .any(|card| card.url == *url && card.checks.is_some())
-                })
-        }
-        Target::Card(ws) => {
-            this.controller.column_shown() == Column::List
-                && this.overlay != Overlay::Tab(Tab::Orchestrator)
-                && this
-                    .controller
-                    .workspaces()
-                    .cards()
-                    .iter()
-                    .any(|card| card.ws == *ws)
-        }
-    }
-}
-
-/// Closes what a screen change leaves behind, and follows a workspace switch.
-pub(super) fn sync(this: &mut Shell, cx: &Context<'_, Shell>) {
-    let now = (
-        this.controller.screen(),
-        this.controller.workspaces().focused().map(str::to_owned),
-    );
-    let before = this.popover.at.replace(now.clone());
-    let Some(before) = before else {
-        return;
-    };
-    if before.0 != now.0 {
-        feed(this, Input::Dismiss, cx);
-        header_host::close_menus(this);
-    } else if before.1 != now.1 {
-        feed(this, Input::Switched, cx);
+        assert_eq!(host.moved(at(Screen::Fleet, "a")), None);
+        assert_eq!(host.moved(at(Screen::Fleet, "b")), Some(Moved::Workspace));
+        assert_eq!(host.moved(at(Screen::Reviews, "c")), Some(Moved::Screen));
+        assert_eq!(host.moved(at(Screen::Reviews, "c")), None);
     }
 }

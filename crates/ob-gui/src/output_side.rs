@@ -170,7 +170,7 @@ fn run_again(shell: &mut Shell, ws: &str, command: &str, cx: &Context<'_, Shell>
             return;
         }
     };
-    shell.notice = Some("Queued the check".to_owned());
+    shell.reports.notice = Some("Queued the check".to_owned());
 
     cx.spawn(async move |this, cx| {
         let sent = cx

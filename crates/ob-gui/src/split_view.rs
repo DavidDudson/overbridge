@@ -62,7 +62,7 @@ pub(super) fn drawn_sides(shell: &Shell, ws: &str) -> Vec<Side> {
 /// The side a one-pane window draws in its terminal's place. An overlay, the full diff and a diff the
 /// agent opened draw over it.
 pub(super) fn single_side(shell: &Shell, ws: &str) -> Option<Side> {
-    let covered = shell.overlay != Overlay::None
+    let covered = shell.layers.overlay != Overlay::None
         || shell.diff.over.peek.state.open(ws).is_some()
         || shell.placement(ws) == Placement::Full;
     shell

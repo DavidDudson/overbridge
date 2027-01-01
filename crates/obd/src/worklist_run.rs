@@ -213,9 +213,10 @@ impl Inner {
     ) -> Result<i64, String> {
         let mut at = now_ms();
         let env = self.env.clone();
-        let planned = tokio::task::spawn_blocking(move || plan_boards(&env, &Cli))
-            .await
-            .map_err(|err| err.to_string())?;
+        let planned =
+            tokio::task::spawn_blocking(move || plan_boards(&env, &Cli, crate::providers::WORK))
+                .await
+                .map_err(|err| err.to_string())?;
         let Ok(plan) = planned else {
             self.unsupported.store(true, Ordering::SeqCst);
 
@@ -353,7 +354,7 @@ mod tests {
         .expect("config");
         let refresher = handle(dir.path());
         let store = WorklistStore::default();
-        let plan = plan_boards(&refresher.inner.env, &Cli).expect("plan");
+        let plan = plan_boards(&refresher.inner.env, &Cli, crate::providers::WORK).expect("plan");
         let board = plan.boards.first().expect("a board");
         let seed = || -> Fetching<(i64, Read)> {
             Box::pin(std::future::ready(Ok((100, Read::default()))))

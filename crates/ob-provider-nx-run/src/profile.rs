@@ -6,9 +6,6 @@ use std::path::Path;
 use ob_proto::history::NxStats;
 use serde_json::{Map, Number, Value};
 
-/// The variable naming the file Nx writes its profile to.
-pub(crate) const PROFILE_ENV: &str = "NX_PROFILE";
-
 /// `file` as a value that lands on it both when Nx resolves it against its cwd and when a released Nx joins it
 /// on: enough `..` to reach the root from any folder, then the path below it.
 pub(crate) fn env_value(file: &Path) -> String {

@@ -12,6 +12,18 @@ pub(crate) fn note(config_file: &Path, id: &str) -> Option<String> {
     })
 }
 
+/// Why no proposal or draft is made of a config that cannot be written.
+pub(crate) fn refusal(config_file: &Path, diff: Option<&str>) -> Option<String> {
+    is_read_only(config_file).then(|| {
+        let why = "the root config.yml is read-only, so nothing was saved. Ask the user to make this change in the source that generates the file (the OS or dotfiles configuration)";
+
+        diff.map_or_else(
+            || why.to_owned(),
+            |diff| format!("{why}. The change to make there:\n{}", plain_text(diff)),
+        )
+    })
+}
+
 /// How the user closes a proposal they made at the source.
 fn close_hint(short: &str, next_major: bool) -> String {
     if next_major {

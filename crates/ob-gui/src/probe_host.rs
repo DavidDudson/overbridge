@@ -130,7 +130,7 @@ fn proposal_facts(shell: &Shell) -> Vec<String> {
 
 /// What a screen over the pane draws.
 fn overlay_facts(shell: &Shell) -> Vec<String> {
-    match shell.overlay {
+    match shell.layers.overlay {
         Overlay::Tab(Tab::Settings) => settings_facts(shell.tabs.settings_shown()),
         Overlay::None | Overlay::Tab(_) | Overlay::Review | Overlay::Composer => Vec::new(),
     }

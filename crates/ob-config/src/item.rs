@@ -91,6 +91,12 @@ pub enum Tracker {
     Jira(String),
 }
 
+/// Whether `name` is a tracker `project-management.name` can choose, whatever its other settings.
+#[must_use]
+pub fn is_tracker_name(name: &str) -> bool {
+    matches!(name, "github" | "jira")
+}
+
 /// None for another provider, a bad project or a GitHub branch template with no place for the id.
 #[must_use]
 pub fn tracker(pm: &Json) -> Option<Tracker> {

@@ -23,8 +23,8 @@ pub(super) fn load(root: &Path, keep: bool) -> (ChangelogPane, State) {
 pub(super) fn open(shell: &mut Shell) {
     let pane = shell.tabs.changelog_pane();
     pane.open(&shell.changelog.seen);
-    shell.pane_scrolls.changelog_news = ScrollHandle::new();
-    shell.pane_scrolls.changelog_technical = ScrollHandle::new();
+    shell.scrolls.panes.changelog_news = ScrollHandle::new();
+    shell.scrolls.panes.changelog_technical = ScrollHandle::new();
     see(shell);
 }
 
@@ -65,8 +65,8 @@ pub(super) fn area(shell: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
     changelog_view::screen(
         shell.tabs.changelog_shown(),
         match shell.tabs.changelog_shown().side() {
-            ChangelogSide::News => &shell.pane_scrolls.changelog_news,
-            ChangelogSide::Technical => &shell.pane_scrolls.changelog_technical,
+            ChangelogSide::News => &shell.scrolls.panes.changelog_news,
+            ChangelogSide::Technical => &shell.scrolls.panes.changelog_technical,
         },
         &shell.theme,
         header_row::draw(shell, "changelog", header, 0.0, cx),

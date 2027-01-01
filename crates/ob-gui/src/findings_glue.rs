@@ -69,7 +69,7 @@ pub(super) fn read(shell: &mut Shell, key: &ViewKey, body: &Result<String, Fetch
 }
 
 pub(super) fn focused(shell: &Shell) -> bool {
-    !shell.overlay.covers()
+    !shell.layers.overlay.covers()
         && on_review(shell)
         && shell.controller.workspaces().focused().is_some_and(|ws| {
             shell.findings.focused(ws)
@@ -102,7 +102,7 @@ pub(super) fn open(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, 
         shell.go_to(&ws, window, cx);
     }
     if split_view::split_sides(shell).is_none() {
-        shell.notice = Some("Widen the window to see findings".to_owned());
+        shell.reports.notice = Some("Widen the window to see findings".to_owned());
         cx.notify();
         return;
     }

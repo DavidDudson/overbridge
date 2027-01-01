@@ -89,7 +89,7 @@ fn jump_to(
         (Jump::Web, Some((repo, inside))) => match web_address(shell, ws, repo, inside) {
             Some(url) => cx.open_url(&url),
             None => {
-                shell.notice = Some(format!("No PR for {repo} yet"));
+                shell.reports.notice = Some(format!("No PR for {repo} yet"));
             }
         },
     }

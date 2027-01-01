@@ -16,6 +16,6 @@ pub use github::{
     GithubName, GithubOwner, GithubRepo, GithubTarget, GithubUrl, GithubUrlError, WatchKeys,
 };
 pub use id::{BranchName, IssueNumber, PrNumber, RepoName, SessionId, WorkspaceName};
-pub use item::{is_jira_key, is_jira_project};
+pub use item::{is_jira_project, is_project_key};
 pub use path::{AbsPath, PathError, RelPath};
 pub use slug::RepoSlug;

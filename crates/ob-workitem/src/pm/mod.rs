@@ -8,33 +8,19 @@ use std::process::Command;
 use std::time::Duration;
 
 use ob_spawn::Group;
-use ob_tickets::github::{
-    Issue, REPO_VIEW, issue_path, issue_url, issue_view, number as issue_number,
-};
-use ob_tickets::jira::{Ticket, lineage, view};
-use ob_tickets::{Kind, Tickets, is_digits, render, trailing_number};
+use ob_tickets::{Tickets, render, trailing_number};
 
 use super::Refusal;
 use serde_json::{Value, json};
 
-mod board;
 mod facts;
-mod jira_fill;
-mod jira_rest;
-mod jira_sync;
-mod lifecycle;
+mod port;
 mod write;
-pub use facts::ItemFacts;
-pub(crate) use facts::facts;
-
-pub(super) use board::set_status;
-pub(super) use jira_fill::{fill, write_estimate};
-pub(super) use jira_rest::{Rest, RouteFile};
-pub(super) use jira_sync::JiraSync;
-pub(super) use lifecycle::{
-    add_comment, close_item, comment_item, find_by_body, is_done, parent_of, reopen_item,
+pub use facts::{ItemFacts, MAX_ANCESTORS, named};
+pub use port::{
+    FillTicket, ItemProvider, ItemProviders, StatusWrite, SyncProvider, SyncProviders, SyncTarget,
 };
-pub(super) use write::{Edit, NewItem};
+pub use write::{Edit, NewItem, said};
 
 /// How long one `gh` or `jira` call may run before it is killed and read as failed.
 const LIMIT: Duration = Duration::from_secs(60);
@@ -117,7 +103,7 @@ fn run_program(dir: &Path, path: Option<&str>, program: &str, args: &[&str]) -> 
 
 /// An item as a provider lists it.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct WorkItem {
+pub struct WorkItem {
     pub id: String,
     pub title: String,
     pub url: String,
@@ -132,7 +118,7 @@ impl WorkItem {
 /// A repo's `project-management` block, as the resolved config holds it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Settings {
-    kind: Kind,
+    name: String,
     project: String,
     url: Option<String>,
     branch: Option<String>,
@@ -145,7 +131,7 @@ impl Settings {
     /// The block, or none when it names no known tracker or project.
     pub fn from_json(block: &Value) -> Option<Self> {
         let text = |key: &str| block.get(key).and_then(Value::as_str);
-        let kind = Kind::from_name(text("name")?)?;
+        let name = text("name").filter(|name| ob_config::is_tracker_name(name))?;
         let branch_types = block
             .get("branchTypes")
             .and_then(Value::as_object)
@@ -157,7 +143,7 @@ impl Settings {
             });
 
         Some(Self {
-            kind,
+            name: name.to_owned(),
             project: text("project")?.to_owned(),
             url: text("url").map(str::to_owned),
             branch: text("branch").map(str::to_owned),
@@ -166,15 +152,30 @@ impl Settings {
             block: block.clone(),
         })
     }
+
+    #[must_use]
+    pub fn project(&self) -> &str {
+        &self.project
+    }
+
+    /// The branch template, when the block sets one.
+    #[must_use]
+    pub fn branch(&self) -> Option<&str> {
+        self.branch.as_deref()
+    }
 }
 
 /// A tracker, bound to the programs and the folder it reads through.
+#[expect(
+    clippy::multiple_inherent_impl,
+    reason = "the shared reads, the port calls and the shared writes each keep their file"
+)]
 pub struct Provider<'run> {
     settings: Settings,
     cli: &'run dyn Cli,
     tickets: Tickets,
-    key: String,
     repo: OnceCell<String>,
+    port: ItemProvider,
 }
 
 impl std::fmt::Debug for Provider<'_> {
@@ -186,117 +187,110 @@ impl std::fmt::Debug for Provider<'_> {
 }
 
 impl<'run> Provider<'run> {
-    /// The provider for `settings`, or the message that says why its settings are unusable.
+    /// The provider for `settings`, served by the port of `ports` it names, or the message that says why it cannot be had.
     ///
     /// # Errors
-    /// The settings name no usable project.
-    pub fn new(settings: Settings, cli: &'run dyn Cli) -> Result<Self, Refusal> {
+    /// No linked provider serves the tracker, or the settings name no usable project.
+    pub fn new(
+        settings: Settings,
+        cli: &'run dyn Cli,
+        ports: ItemProviders,
+    ) -> Result<Self, Refusal> {
+        let name = settings.name.as_str();
+        let port = *ports.iter().find(|port| port.name == name).ok_or_else(|| {
+            Refusal(format!(
+                "project-management.name '{name}': no provider serves it"
+            ))
+        })?;
+        (port.check)(&settings)?;
         let project = settings.project.clone();
-        let key = project.to_uppercase();
-
-        match settings.kind {
-            Kind::Github => {
-                if !ob_config::is_owner_repo(&project) && !is_digits(&project) {
-                    return Err(Refusal(format!(
-                        "project-management.project '{project}': for github expected 'owner/repo' or a project number"
-                    )));
-                }
-
-                if let Some(template) = settings.branch.as_deref().filter(|text| !text.is_empty())
-                    && !ob_config::template_fits(template)
-                {
-                    return Err(Refusal(format!(
-                        "project-management.branch '{template}': for github, {{number}} must start the name or follow '/' or '#', and be followed by '-' or the end"
-                    )));
-                }
-            }
-            Kind::Jira => {
-                if !ob_config::is_jira_project(&key) {
-                    return Err(Refusal(format!(
-                        "project-management.project '{project}': for jira expected a project key like ENG"
-                    )));
-                }
-            }
-        }
         let url = settings
             .url
             .as_deref()
             .filter(|url| !url.trim_end_matches('/').is_empty());
-        let tickets = Tickets::new(settings.kind, &project, url);
+        let tickets = Tickets::new(port.style, &project, url);
 
         Ok(Self {
             settings,
             cli,
             tickets,
-            key,
             repo: OnceCell::new(),
+            port,
         })
     }
 
-    fn normalize(&self, id: &str) -> String {
+    #[must_use]
+    pub fn project(&self) -> &str {
+        &self.settings.project
+    }
+
+    /// The `project-management` block.
+    #[must_use]
+    pub const fn block(&self) -> &Value {
+        &self.settings.block
+    }
+
+    #[must_use]
+    pub const fn tickets(&self) -> &Tickets {
+        &self.tickets
+    }
+
+    /// Run one of the tracker's programs.
+    #[must_use]
+    pub fn run(&self, program: &str, args: &[&str]) -> Ran {
+        self.cli.run(program, args)
+    }
+
+    /// Comment with `add` unless a line of what `list` prints already says `text`; whether a comment was added.
+    ///
+    /// # Errors
+    /// The add failed; `what` opens the message.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the program, its two command lines, the text and the failure words are each needed"
+    )]
+    pub fn comment_once(
+        &self,
+        program: &str,
+        list: &[&str],
+        add: &[&str],
+        text: &str,
+        what: &str,
+    ) -> Result<bool, Refusal> {
+        let listed = self.run(program, list);
+
+        if listed.ok && has_comment_line(&listed.stdout, text) {
+            return Ok(false);
+        }
+
+        self.wrote(program, add, what).map(|()| true)
+    }
+
+    #[must_use]
+    pub fn normalize(&self, id: &str) -> String {
         self.tickets.normalize(id)
     }
 
-    /// `owner/repo`: the project itself, or the repo `gh` says the folder belongs to.
-    pub(crate) fn repo(&self) -> Result<String, Refusal> {
+    /// What `find` answered the first time it succeeded: the place a provider's items live, asked once.
+    ///
+    /// # Errors
+    /// `find` could not say.
+    pub fn memo(&self, find: impl FnOnce() -> Result<String, Refusal>) -> Result<String, Refusal> {
         if let Some(found) = self.repo.get() {
             return Ok(found.clone());
         }
-        let ask = || {
-            let said = self.cli.run("gh", &REPO_VIEW);
-
-            if !said.ok || said.stdout.is_empty() {
-                return Err(Refusal(format!(
-                    "github: cannot tell which repo this folder belongs to: {}",
-                    reason(&said)
-                )));
-            }
-
-            Ok(said.stdout)
-        };
-        let found = self
-            .tickets
-            .repo()
-            .map_or_else(ask, |repo| Ok(repo.to_owned()))?;
+        let found = find()?;
 
         Ok(self.repo.get_or_init(|| found).clone())
     }
 
-    fn browse(&self, id: &str) -> String {
-        self.tickets.browse(id).unwrap_or_default()
-    }
-
-    /// The web URL of an item.
+    /// None when `said` shows the tracker has no such item; else why it could not be read, so a rate limit is never "not found".
+    /// `marks` are the lowercase words the tracker's "no such item" holds.
     ///
     /// # Errors
-    /// The repo could not be read.
-    pub fn link(&self, id: &str) -> Result<String, Refusal> {
-        match self.settings.kind {
-            Kind::Github => Ok(issue_url(&self.repo()?, &self.normalize(id))),
-            Kind::Jira => self.tickets.browse(&self.normalize(id)).ok_or_else(|| {
-                Refusal("jira: set project-management.url in overbridge.yml (e.g. https://example.atlassian.net) to build ticket links".to_owned())
-            }),
-        }
-    }
-
-    /// The parsed `jira issue view --raw` of a ticket, none when it cannot be read.
-    fn ticket(&self, id: &str) -> Option<Value> {
-        let said = self.cli.run("jira", &view(&self.normalize(id)));
-
-        if !said.ok {
-            return None;
-        }
-
-        serde_json::from_str(&said.stdout).ok()
-    }
-
-    /// None when `said` shows the tracker has no such item; else why it could not be read, so a rate limit is never "not found".
-    fn absent(&self, id: &str, said: &Ran) -> Result<Option<String>, Refusal> {
-        let tracker = self.settings.kind.name();
-        let marks: &[&str] = match self.settings.kind {
-            Kind::Github => &["could not resolve to a", "http 404"],
-            Kind::Jira => &["does not exist", "not found"],
-        };
+    /// `said` failed for another reason.
+    pub fn absent(&self, id: &str, said: &Ran, marks: &[&str]) -> Result<Option<String>, Refusal> {
+        let tracker = self.port.name;
         let lower = said.stderr.to_ascii_lowercase();
 
         if said.ok || marks.iter().any(|mark| lower.contains(mark)) {
@@ -314,169 +308,6 @@ impl<'run> Provider<'run> {
         )))
     }
 
-    /// An item's title, none when the tracker has no such item.
-    ///
-    /// # Errors
-    /// The tracker could not be read.
-    pub fn title(&self, id: &str) -> Result<Option<String>, Refusal> {
-        match self.settings.kind {
-            Kind::Github => {
-                let repo = self.repo()?;
-                let number = self.normalize(id);
-                let said = self
-                    .cli
-                    .run("gh", &issue_view(&number, &repo, "title", ".title"));
-
-                if said.ok && !said.stdout.is_empty() {
-                    return Ok(Some(said.stdout));
-                }
-
-                self.absent(id, &said)
-            }
-            Kind::Jira => {
-                let said = self.cli.run("jira", &view(&self.normalize(id)));
-
-                if !said.ok {
-                    return self.absent(id, &said);
-                }
-
-                Ok(Ticket::parse(&said.stdout)
-                    .and_then(|ticket| ticket.summary)
-                    .filter(|title| !title.is_empty()))
-            }
-        }
-    }
-
-    /// An item's types, most specific first: a Jira issue type, or a GitHub issue's labels.
-    fn item_types(&self, id: &str) -> Result<Vec<String>, Refusal> {
-        match self.settings.kind {
-            Kind::Github => {
-                let repo = self.repo()?;
-                let number = self.normalize(id);
-                let said = self.cli.run(
-                    "gh",
-                    &issue_view(&number, &repo, "labels", ".labels[].name"),
-                );
-
-                Ok(if said.ok {
-                    said.stdout
-                        .split('\n')
-                        .filter(|line| !line.is_empty())
-                        .map(str::to_owned)
-                        .collect()
-                } else {
-                    Vec::new()
-                })
-            }
-            Kind::Jira => Ok(self
-                .ticket(id)
-                .and_then(|raw| {
-                    raw.pointer("/fields/issuetype/name")
-                        .and_then(Value::as_str)
-                        .map(str::to_owned)
-                })
-                .into_iter()
-                .collect()),
-        }
-    }
-
-    /// The open items assigned to the user.
-    pub(crate) fn assigned(&self) -> Result<Vec<WorkItem>, Refusal> {
-        match self.settings.kind {
-            Kind::Github => self.assigned_issues(),
-            Kind::Jira => self.assigned_tickets(),
-        }
-    }
-
-    fn assigned_issues(&self) -> Result<Vec<WorkItem>, Refusal> {
-        let repo = self.repo()?;
-        let owner = repo.split('/').next().unwrap_or_default();
-        let search = if is_digits(&self.settings.project) {
-            format!("assignee:@me project:{owner}/{}", self.settings.project)
-        } else {
-            "assignee:@me".to_owned()
-        };
-        let said = self.cli.run(
-            "gh",
-            &[
-                "issue",
-                "list",
-                "-R",
-                &repo,
-                "--state",
-                "open",
-                "--limit",
-                "100",
-                "--search",
-                &search,
-                "--json",
-                "number,title,url",
-            ],
-        );
-
-        if !said.ok {
-            return Err(Refusal(format!(
-                "github: listing assigned issues failed: {}",
-                first_text(&said)
-            )));
-        }
-        let rows: Value = serde_json::from_str(if said.stdout.is_empty() {
-            "[]"
-        } else {
-            &said.stdout
-        })
-        .map_err(|why| format!("github: listing assigned issues failed: {why}"))?;
-
-        Ok(elements(&rows)
-            .iter()
-            .map(|row| WorkItem {
-                id: row.get("number").map_or_default(ToString::to_string),
-                title: string_at(row, "title"),
-                url: string_at(row, "url"),
-            })
-            .collect())
-    }
-
-    fn assigned_tickets(&self) -> Result<Vec<WorkItem>, Refusal> {
-        let jql = format!(
-            "project = {} AND assignee = currentUser() AND statusCategory != Done AND issuetype != Epic",
-            self.key
-        );
-        let said = self
-            .cli
-            .run("jira", &["issue", "list", "--jql", &jql, "--raw"]);
-
-        if !said.ok {
-            return Err(Refusal(format!(
-                "jira: listing assigned tickets failed: {}",
-                first_text(&said)
-            )));
-        }
-        let rows: Value = serde_json::from_str(if said.stdout.is_empty() {
-            "[]"
-        } else {
-            &said.stdout
-        })
-        .map_err(|why| format!("jira: listing assigned tickets failed: {why}"))?;
-
-        Ok(elements(&rows)
-            .iter()
-            .filter_map(|row| {
-                let key = row.get("key")?.as_str()?.to_owned();
-
-                Some(WorkItem {
-                    title: row
-                        .pointer("/fields/summary")
-                        .and_then(Value::as_str)
-                        .unwrap_or_default()
-                        .to_owned(),
-                    url: self.browse(&key),
-                    id: key,
-                })
-            })
-            .collect())
-    }
-
     /// A branch name for an item: the `project-management.branch` template, or the tracker's own.
     pub(crate) fn branch_name(&self, id: &str, title: &str) -> Result<String, Refusal> {
         self.branch_name_stamped(id, title, None)
@@ -489,11 +320,7 @@ impl<'run> Provider<'run> {
         title: &str,
         stamp: Option<&str>,
     ) -> Result<String, Refusal> {
-        // built from parts: whole literals trip clippy's formatting-argument lint, and these are templates, not format strings
-        let default = match self.settings.kind {
-            Kind::Github => ["{number", "}-{slug}"].concat(),
-            Kind::Jira => ["feat/{id", "}-{slug}"].concat(),
-        };
+        let default = (self.port.default_branch)();
         let template = self.settings.branch.as_deref().unwrap_or(&default);
         let id = self.normalize(id);
         let kind = if template.contains("{type}") {
@@ -523,97 +350,33 @@ impl<'run> Provider<'run> {
             .workspace_name(id, repo, self.settings.workspace.as_deref())
     }
 
-    /// Whether this tracker is GitHub.
-    pub(crate) const fn is_github(&self) -> bool {
-        matches!(self.settings.kind, Kind::Github)
-    }
-
     /// The id of the item a branch names, empty when it names none.
     pub fn id_from_branch(&self, branch: &str) -> String {
         ob_config::item_id_of(Some(&self.settings.block), Some(branch))
     }
-
-    /// The item and the items above it, top first, as `{id,title,status,url}`.
-    pub(crate) fn lineage(&self, id: &str) -> Result<Vec<Value>, Refusal> {
-        match self.settings.kind {
-            Kind::Github => self.issue_node(id),
-            Kind::Jira => Ok(self.climb(&self.normalize(id))),
-        }
-    }
-
-    fn issue_node(&self, id: &str) -> Result<Vec<Value>, Refusal> {
-        let Some(number) = issue_number(id) else {
-            return Ok(Vec::new());
-        };
-        let repo = self.repo()?;
-        let said = self.cli.run("gh", &["api", &issue_path(&repo, number)]);
-
-        if !said.ok || said.stdout.is_empty() {
-            return Ok(Vec::new());
-        }
-        let issue = serde_json::from_str::<Value>(&said.stdout)
-            .ok()
-            .and_then(|raw| Issue::from_rest(&raw));
-
-        Ok(issue
-            .map(|issue| {
-                let url = issue.url.unwrap_or_else(|| issue_url(&repo, number));
-
-                json!({"id": number, "title": issue.title, "status": issue.state, "url": url})
-            })
-            .into_iter()
-            .collect())
-    }
-
-    /// `key` and its parents, top first.
-    fn climb(&self, key: &str) -> Vec<Value> {
-        let read = |key: &str| {
-            let said = self.cli.run("jira", &view(&self.normalize(key)));
-
-            said.ok.then(|| Ticket::parse(&said.stdout)).flatten()
-        };
-
-        lineage(key.to_owned(), read)
-            .into_iter()
-            .map(|(key, ticket)| {
-                json!({
-                    "id": key,
-                    "title": ticket.summary.unwrap_or_default(),
-                    "status": ticket.status.unwrap_or_default(),
-                    "url": self.browse(&key),
-                })
-            })
-            .collect()
-    }
 }
 
-/// Why a call failed: its stderr, or that it printed nothing.
-fn reason(said: &Ran) -> &str {
-    if said.stderr.is_empty() {
-        "gh printed nothing"
-    } else {
-        &said.stderr
-    }
+/// Whether `listing` has a line equal to the single-line `text`.
+fn has_comment_line(listing: &str, text: &str) -> bool {
+    let wanted = text.trim();
+
+    !wanted.contains('\n') && listing.lines().any(|line| line.trim() == wanted)
 }
 
 /// The items of a JSON array, none when it is not one.
-fn elements(rows: &Value) -> &[Value] {
+#[must_use]
+pub fn elements(rows: &Value) -> &[Value] {
     rows.as_array().map_or_default(Vec::as_slice)
 }
 
-fn first_text(said: &Ran) -> &str {
+/// What a failed command printed: stderr, else stdout.
+#[must_use]
+pub fn first_text(said: &Ran) -> &str {
     if said.stderr.is_empty() {
         &said.stdout
     } else {
         &said.stderr
     }
-}
-
-fn string_at(row: &Value, key: &str) -> String {
-    row.get(key)
-        .and_then(Value::as_str)
-        .unwrap_or_default()
-        .to_owned()
 }
 
 /// Lowercase, hyphen-separated slug of `text`, at most `max` characters, never ending in a hyphen.

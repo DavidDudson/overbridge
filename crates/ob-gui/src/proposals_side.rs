@@ -220,7 +220,7 @@ fn reveal(shell: &mut Shell) {
 
 /// Whether the orchestrator's screen shows the pane.
 pub(super) fn on_root(shell: &Shell) -> bool {
-    shell.changes.root && shell.overlay == Overlay::Tab(Tab::Orchestrator)
+    shell.changes.root && shell.layers.overlay == Overlay::Tab(Tab::Orchestrator)
 }
 
 pub(super) fn focused(shell: &Shell) -> bool {
@@ -273,7 +273,7 @@ pub(super) fn raised(shell: &mut Shell) {
 
 /// The chord, the palette and the header's count: brings the pane up, gives it the keyboard, or closes it.
 pub(super) fn press(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
-    if shell.overlay == Overlay::Tab(Tab::Orchestrator) {
+    if shell.layers.overlay == Overlay::Tab(Tab::Orchestrator) {
         show_on_root(shell, !shell.changes.root, window, cx);
         return;
     }
@@ -294,7 +294,7 @@ pub(super) fn press(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_,
 
 /// The palette's entry: brings the pane up with the keyboard, and never closes it.
 pub(super) fn show(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
-    shell.cover = Cover::None;
+    shell.layers.cover = Cover::None;
     shell.diff.column.enlarged = None;
     if !focused(shell) {
         press(shell, window, cx);

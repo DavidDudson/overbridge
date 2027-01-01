@@ -34,8 +34,8 @@ fn asked_in(shell: &Shell, ws: &str) -> Option<Enlarged> {
 fn open(shell: &Shell, ws: &str) -> bool {
     matches!(shell.controller.screen(), Screen::Fleet | Screen::Armada)
         && shell.open_tab().is_none()
-        && shell.overlay == Overlay::None
-        && shell.cover == Cover::None
+        && shell.layers.overlay == Overlay::None
+        && shell.layers.cover == Cover::None
         && shell.full_diff().is_none()
         && shell.placement(ws) != Placement::Full
 }

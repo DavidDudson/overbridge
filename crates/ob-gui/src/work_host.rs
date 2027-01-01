@@ -8,7 +8,7 @@ use crate::lines_view;
 use crate::lucide::Lucide;
 use crate::matches_panel::{LevelsPress, LevelsView, matches_panel};
 use crate::overlays::context_menu::{Dropped, Entry, Item};
-use crate::status_bar;
+use crate::status_bar::{self, Server};
 use crate::tabs::Tab;
 use crate::work_bar::{
     blocked_toggle, group_switch, level_switch, scope_switch, view_switch, work_bar,
@@ -16,6 +16,7 @@ use crate::work_bar::{
 use crate::work_detail::{PanelActions, work_detail};
 use crate::work_graph::{GraphInput, OnInput, controls, work_graph};
 use crate::work_held::work_held;
+use crate::work_kanban::{CardAct, KanbanScroll, OnCard, work_kanban};
 use crate::work_picks::{LoopActions, PickActions, work_picks};
 use crate::work_table::{Clicks, work_table};
 use gpui::{
@@ -40,6 +41,7 @@ pub(super) struct WorkHost {
     /// The level mapping's fields while it is being edited.
     pub(super) levels_fields: Option<Vec<Entity<InputState>>>,
     pub(super) scroll: ScrollHandle,
+    kanban: KanbanScroll,
 }
 
 impl WorkHost {
@@ -48,6 +50,7 @@ impl WorkHost {
             filter: work_filter_field(window, cx),
             levels_fields: None,
             scroll: ScrollHandle::new(),
+            kanban: KanbanScroll::default(),
         }
     }
 }
@@ -117,6 +120,7 @@ pub(super) fn area(
     let table = match view {
         WorkView::List => work_rows(this, cx),
         WorkView::Graph => work_graph_area(this, cx),
+        WorkView::Kanban => work_kanban_area(this, cx),
         WorkView::Held => work_held_area(this, cx),
     };
     // the picks and the panel are about tickets
@@ -236,6 +240,44 @@ fn work_held_area(this: &mut Shell, cx: &Context<'_, Shell>) -> AnyElement {
     )
 }
 
+fn work_kanban_area(this: &mut Shell, cx: &Context<'_, Shell>) -> AnyElement {
+    let shell = cx.entity().downgrade();
+    let on: OnCard = Rc::new(move |key, act, window, cx| {
+        let _gone = shell.update(cx, |shell, cx| on_card(shell, key, act, window, cx));
+    });
+    let board = this.tabs.work().kanban();
+    this.work.kanban.follow(&board);
+    let server = if this.link.down() {
+        Server::Disconnected
+    } else {
+        Server::Connected
+    };
+
+    work_kanban(&board, &this.theme, &this.work.kanban, server, &on)
+}
+
+fn on_card(
+    this: &mut Shell,
+    key: &str,
+    act: CardAct,
+    window: &mut Window,
+    cx: &mut Context<'_, Shell>,
+) {
+    let pane = this.tabs.work();
+    match act {
+        CardAct::Select => {
+            pane.select_card(key);
+        }
+        CardAct::Open => pane.open_card(key),
+        CardAct::Start => pane.start_card(key),
+        CardAct::Silence => pane.silence_card(key),
+    }
+    post_work_call(this, cx);
+    if let Some(goto) = this.tabs.take_open() {
+        this.follow(goto, window, cx);
+    }
+}
+
 fn graph_sender(cx: &Context<'_, Shell>) -> OnInput {
     let shell = cx.entity().downgrade();
 
@@ -279,11 +321,14 @@ fn work_switches(this: &mut Shell, cx: &Context<'_, Shell>) -> Vec<Control> {
         let zoom = controls(&this.theme, &view, &input);
         [Some(level), initiative, Some(zoom)]
     } else {
-        let chosen = this.tabs.work().grouping();
-        let grouping = group_switch(chosen, &this.theme, move |grouping, _, cx| {
-            let _gone = grouper.update(cx, |shell, cx| group_work(shell, grouping, cx));
+        // a board has its own columns, so nothing groups it
+        let grouping = (chosen_view == WorkView::List).then(|| {
+            let chosen = this.tabs.work().grouping();
+            group_switch(chosen, &this.theme, move |grouping, _, cx| {
+                let _gone = grouper.update(cx, |shell, cx| group_work(shell, grouping, cx));
+            })
         });
-        [Some(grouping), Some(show_blocked_button(this, cx)), None]
+        [grouping, Some(show_blocked_button(this, cx)), None]
     };
 
     [Some(scope), project, Some(view)]
@@ -712,7 +757,7 @@ pub(super) fn leave_levels(
     window: &mut Window,
     cx: &mut Context<'_, Shell>,
 ) -> bool {
-    let editing = this.overlay == Overlay::Tab(Tab::Work)
+    let editing = this.layers.overlay == Overlay::Tab(Tab::Work)
         && this.work.levels_fields.is_some()
         && this.tabs.work().matches().is_some();
     if !editing || keystroke.key != "escape" {
@@ -810,7 +855,7 @@ pub(super) fn leave_work_filter(
     window: &mut Window,
     cx: &mut Context<'_, Shell>,
 ) -> bool {
-    let typing = this.overlay == Overlay::Tab(Tab::Work)
+    let typing = this.layers.overlay == Overlay::Tab(Tab::Work)
         && this.work.filter.focus_handle(cx).is_focused(window);
     if !typing || keystroke.key != "escape" {
         return false;

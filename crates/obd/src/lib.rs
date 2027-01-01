@@ -100,6 +100,7 @@ mod view_apps;
 mod view_extra;
 mod view_marks;
 mod view_run;
+pub use view_run::expire_rules;
 mod wake_live;
 mod wake_run;
 mod warm_run;

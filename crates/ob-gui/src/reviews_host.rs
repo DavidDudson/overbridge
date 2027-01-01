@@ -87,12 +87,12 @@ fn finish_review(this: &mut Shell, done: review_host::Done, cx: &mut Context<'_,
 }
 
 pub(super) fn toggle_review(this: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
-    this.overlay = if this.overlay == Overlay::Review {
+    this.layers.overlay = if this.layers.overlay == Overlay::Review {
         Overlay::None
     } else {
         Overlay::Review
     };
-    if this.overlay == Overlay::Review {
+    if this.layers.overlay == Overlay::Review {
         window.focus(&this.focus, cx);
         run_review_job(this.reviews.pane.reader(), cx);
     } else {

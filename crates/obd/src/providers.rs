@@ -3,8 +3,10 @@
 use ob_lang::Languages as DiffLanguages;
 use ob_prlist::Bots;
 use ob_provider::Registry;
+use ob_refresh::worklist_port::WorkListProviders;
 use ob_syntax::Languages;
 use ob_watch::CiProvider;
+use ob_workitem::SyncProviders;
 
 pub const PROVIDERS: Registry = ob_provider::registry![
     ob_provider_rust::PROVIDER,
@@ -35,6 +37,16 @@ pub const BOTS: Bots = Bots(&[
 ]);
 
 pub const CI: CiProvider = ob_provider_github_actions_run::CI;
+
+pub const WORK: WorkListProviders = &[
+    ob_provider_github_issues_run::WORK,
+    ob_provider_jira_run::WORK,
+];
+
+pub const SYNC: SyncProviders = &[
+    ob_provider_github_issues_run::SYNC,
+    ob_provider_jira_run::SYNC,
+];
 
 /// The languages whose files `obd` parses.
 pub const LANGUAGES: Languages = Languages::new(&[

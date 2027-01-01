@@ -6,7 +6,7 @@ use ob_gui_api::Theme;
 use ob_gui_api::control_ids::{
     ControlId, WORK_FILTER, WORK_GROUP_EPIC, WORK_GROUP_NEXT, WORK_GROUP_REPO, WORK_LEVEL_EPICS,
     WORK_LEVEL_TASKS, WORK_SCOPE_ALL, WORK_SCOPE_MINE, WORK_SCOPE_UNASSIGNED, WORK_SHOW_BLOCKED,
-    WORK_VIEW_GRAPH, WORK_VIEW_HELD, WORK_VIEW_LIST,
+    WORK_VIEW_GRAPH, WORK_VIEW_HELD, WORK_VIEW_KANBAN, WORK_VIEW_LIST,
 };
 use ob_gui_api::metrics::size;
 use ob_gui_views::{Chip, ChipState, Grouping, WorkView, WorklistScope};
@@ -48,10 +48,16 @@ pub(crate) fn scope_switch(
 
 const SCOPE_CONTROLS: [ControlId; 3] = [WORK_SCOPE_MINE, WORK_SCOPE_UNASSIGNED, WORK_SCOPE_ALL];
 const GROUP_CONTROLS: [ControlId; 3] = [WORK_GROUP_REPO, WORK_GROUP_NEXT, WORK_GROUP_EPIC];
-const VIEW_CONTROLS: [ControlId; 3] = [WORK_VIEW_LIST, WORK_VIEW_GRAPH, WORK_VIEW_HELD];
-const VIEWS: [(WorkView, &str); 3] = [
+const VIEW_CONTROLS: [ControlId; 4] = [
+    WORK_VIEW_LIST,
+    WORK_VIEW_GRAPH,
+    WORK_VIEW_KANBAN,
+    WORK_VIEW_HELD,
+];
+const VIEWS: [(WorkView, &str); 4] = [
     (WorkView::List, "List"),
     (WorkView::Graph, "Graph"),
+    (WorkView::Kanban, "Kanban"),
     (WorkView::Held, "Held"),
 ];
 const LEVEL_CONTROLS: [ControlId; 2] = [WORK_LEVEL_TASKS, WORK_LEVEL_EPICS];

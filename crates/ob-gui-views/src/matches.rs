@@ -60,7 +60,7 @@ const fn level(graph: &'static str, jira: &'static str, github: &'static str) ->
     }
 }
 
-/// What the work list's reads do, in words: keep it in step with `ob-refresh`'s `worklist_board`, `worklist_jira` and
+/// What the work list's reads do, in words: keep it in step with `ob-refresh`'s `worklist_board`, `ob-provider-jira-run`'s `work_rows` and
 /// `worklist_join`.
 pub const LEVELS: [LevelLine; 7] = [
     level("Initiative", "Initiative, or a type above Epic", "Project"),

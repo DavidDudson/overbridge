@@ -85,6 +85,8 @@ values! {
     /// The least a full workspace card stands; its title wraps past it.
     CARD = 64,
     CARD_COMPACT = 36,
+    /// A Kanban column.
+    KANBAN_COLUMN = 240,
     /// Between a workspace card's plate and its lines, and after the lines.
     CARD_GAP = 12,
     /// The least width of a workspace card's plate and ticket column; a long id widens it.

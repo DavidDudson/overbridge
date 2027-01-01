@@ -34,6 +34,7 @@ pub(crate) fn start(root: &Path, rt: &Handle, core: &Arc<Core>) {
             &root,
             now_ms,
             &top,
+            crate::providers::SYNC,
             crate::providers::PROVIDERS.vocabulary(),
         ) {
             if let Some(gh) = core.gh() {

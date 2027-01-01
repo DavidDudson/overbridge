@@ -75,6 +75,36 @@ fn add_then_status_lists_the_pending_proposal() {
 }
 
 #[test]
+fn a_change_to_a_read_only_file_is_never_proposed() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let meta = tempfile::tempdir().expect("scratch");
+    let repo = tempfile::tempdir().expect("repo");
+    let readme = repo.path().join("README.md");
+    std::fs::write(&readme, "old\n").expect("readme");
+    std::fs::set_permissions(&readme, std::fs::Permissions::from_mode(0o400)).expect("mode");
+    // root ignores the mode, so there is nothing to see
+    if std::fs::OpenOptions::new()
+        .write(true)
+        .open(&readme)
+        .is_ok()
+    {
+        return;
+    }
+    let dir = repo.path().to_str().expect("utf-8");
+    let add = ["add", "--why", "x", "--diff", DIFF, "--dir", dir];
+    let (code, reply, _) = call(meta.path(), &add, &fits);
+
+    assert_eq!(code, 1);
+    assert!(
+        reply["error"]
+            .as_str()
+            .is_some_and(|said| said.contains("read-only")),
+        "{reply}"
+    );
+}
+
+#[test]
 fn a_diff_that_does_not_apply_is_refused() {
     let meta = tempfile::tempdir().expect("scratch");
     let (code, reply, _) = call(
