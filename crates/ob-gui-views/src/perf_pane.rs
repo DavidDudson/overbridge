@@ -3,12 +3,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use ob_gui_api::{Key, KeyOutcome, Pane, Token, key_name};
+use ob_proto::gui::Labels;
 use ob_proto::gui::Stats;
 use ob_proto::gui::checks::Checks;
 use ob_proto::gui::perf::{MAX_ROWS, Perf, PerfChip, PerfMarks};
 
 use crate::fetch::Fetch;
 use crate::key::{PerfWindow, ViewKey};
+use crate::labels::{named, titled};
 use crate::lines::{ViewLine, error_line};
 use crate::perf_cards::Cards;
 use crate::perf_checks::PerfChecks;
@@ -221,6 +223,7 @@ pub struct PerfPane {
     checks: PerfChecks,
     runs: Slot<Checks>,
     slow: Slow,
+    labels: Labels,
     /// The shown view asks for a read the tab has not made.
     /// The table as last built; anything that changes what it shows clears it.
     built: OnceCell<Option<Rc<Table>>>,
@@ -691,7 +694,29 @@ impl PerfPane {
             .map_or_else(Vec::new, |model| perf_runs::rows(model, self.slow))
     }
 
+    /// Returns whether to redraw.
+    pub fn set_labels(&mut self, labels: Labels) -> bool {
+        if self.labels == labels {
+            return false;
+        }
+        self.stale();
+        self.checks.labels.clone_from(&labels);
+        self.labels = labels;
+
+        true
+    }
+
     fn sheet(&self) -> Option<Sheet> {
+        let Sheet { columns, rows } = self.named_sheet()?;
+        let rows = rows
+            .into_iter()
+            .map(|(row, marks)| (titled(columns, row, &self.labels), marks))
+            .collect();
+
+        Some(Sheet { columns, rows })
+    }
+
+    fn named_sheet(&self) -> Option<Sheet> {
         if self.view == PerfView::CheckRuns {
             return Some(Sheet {
                 columns: &perf_runs::COLUMNS,
@@ -747,7 +772,7 @@ impl PerfPane {
             return None;
         }
 
-        self.perf.model().map(dashboard)
+        self.perf.model().map(|perf| dashboard(perf, &self.labels))
     }
 
     #[must_use]
@@ -1059,7 +1084,9 @@ impl PerfPane {
 
             return picked
                 .zip(self.perf.model())
-                .map_or_else(Vec::new, |(row, perf)| list.detail(perf, &row.id));
+                .map_or_else(Vec::new, |(row, perf)| {
+                    list.detail(perf, &row.id, &self.labels)
+                });
         }
         let Some(stats) = self
             .stats
@@ -1087,7 +1114,11 @@ impl PerfPane {
             ));
             out.extend(idle_rows.iter().map(|row| {
                 ViewLine::plain(
-                    format!("{:>6}d  {}", row.idle_days, clean(&row.ws)),
+                    format!(
+                        "{:>6}d  {}",
+                        row.idle_days,
+                        named(&self.labels, &clean(&row.ws))
+                    ),
                     Token::StatusAttention,
                 )
             }));
@@ -1106,6 +1137,7 @@ fn count(value: u64, token: Token) -> Cell {
         value: Some(Value::Number(value)),
         text: value.to_string(),
         token,
+        hover: None,
     }
 }
 
@@ -1114,6 +1146,7 @@ fn share(pct: Option<u8>, text: String, token: Token) -> Cell {
         value: pct.map(|pct| Value::Number(pct.into())),
         text,
         token,
+        hover: None,
     }
 }
 
@@ -1139,6 +1172,7 @@ fn stat_row(line: &StatLine<'_>) -> Row {
                 value: Some(Value::Text(key.clone())),
                 text: key,
                 token: Token::Ink,
+                hover: None,
             },
             count(row.findings, Token::InkMuted),
             count(row.actioned, Token::InkMuted),
@@ -2071,7 +2105,7 @@ mod tests {
         const FULL: &str = include_str!("../../../proto/fixtures/gui/gui-perf.full.json");
         let perf = serde_json::from_str(FULL).expect("json");
 
-        for section in dashboard(&perf).sections {
+        for section in dashboard(&perf, &Labels::default()).sections {
             let opens = section.opens.expect("every card has a table");
             let mut pane = PerfPane::default();
 

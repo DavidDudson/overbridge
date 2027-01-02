@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "`GET /view/labels`: what each workspace is called where a screen would name it, removed ones included. A workspace\nwith no title is left out.",
+  "properties": {
+    "labels": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "type": "object"
+    }
+  },
+  "required": [
+    "labels"
+  ],
+  "title": "Labels",
+  "type": "object"
+}

@@ -9,6 +9,24 @@ pub struct Headline {
     pub headline: Option<String>,
     #[serde(default)]
     pub title: Option<String>,
+    #[serde(default)]
+    pub links: Vec<HeadLink>,
+}
+
+/// One link of a top cache; only a pull request's title is read.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+pub struct HeadLink {
+    #[serde(default)]
+    pub pr: Option<HeadPr>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+pub struct HeadPr {
+    #[serde(default)]
+    pub title: Option<String>,
+    /// False on a stacked PR the workspace does not claim; unset reads as claimed.
+    #[serde(default)]
+    pub claimed: Option<bool>,
 }
 
 /// A title without its conventional-commit prefix (`feat(scope): add x` is `add x`), or itself when nothing is left.
@@ -60,18 +78,28 @@ fn headline_title(headline: &str) -> Option<String> {
     )
 }
 
-/// The title a card shows: the item's title with no id and no conventional prefix, else the workspace name.
+/// What every screen calls a workspace: the ticket's title, else a pull request's, with no id and no conventional
+/// prefix, else the workspace name.
 #[must_use]
 pub fn sidebar_label(ws: &str, cache: &Headline) -> String {
-    let title = cache
+    let ticket = cache
         .title
         .clone()
         .or_else(|| cache.headline.as_deref().and_then(headline_title));
+    let pr = || {
+        cache
+            .links
+            .iter()
+            .filter_map(|link| link.pr.as_ref())
+            .filter(|pr| pr.claimed != Some(false))
+            .filter_map(|pr| pr.title.clone())
+            .find(|title| !title.is_empty())
+    };
 
-    match title {
-        Some(text) if !text.is_empty() => strip_conventional(&text),
-        Some(_) | None => ws.to_owned(),
-    }
+    ticket
+        .filter(|text| !text.is_empty())
+        .or_else(pr)
+        .map_or_else(|| ws.to_owned(), |text| strip_conventional(&text))
 }
 
 /// The work item id a card shows: `#12` for a numeric id, else the key as written; none with no headline.
@@ -94,4 +122,25 @@ pub fn card_id(cache: &Headline) -> Option<String> {
     } else {
         id.to_owned()
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+    use rstest::rstest;
+    use serde_json::{Value, json};
+
+    use super::*;
+
+    #[rstest]
+    #[case::ticket_over_pr(json!({"title": "Ticket", "links": [{"pr": {"title": "PR"}}]}), "Ticket")]
+    #[case::pr_when_the_headline_is_only_an_id(json!({"headline": "ENG-1", "links": [{}, {"pr": {"title": "feat: PR"}}]}), "PR")]
+    #[case::pr_when_the_title_is_empty(json!({"title": "", "links": [{"pr": {"title": "PR"}}]}), "PR")]
+    #[case::claimed_pr_over_a_dependency(json!({"links": [{"pr": {"title": "Below", "claimed": false}}, {"pr": {"title": "Mine"}}]}), "Mine")]
+    #[case::name_when_no_title(json!({"links": [{"pr": {}}]}), "w1")]
+    fn a_label_is_the_ticket_then_the_pr_then_the_name(#[case] cache: Value, #[case] want: &str) {
+        let head: Headline = serde_json::from_value(cache).expect("head");
+
+        assert_eq!(sidebar_label("w1", &head), want);
+    }
 }

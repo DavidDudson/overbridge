@@ -39,6 +39,7 @@ const PERF: &str = include_str!("../../../proto/fixtures/gui/gui-perf.full.json"
 const WS_CHECKS: &str = include_str!("../../../proto/fixtures/gui/gui-ws-checks.full.json");
 const CHECK_QUEUE: &str = include_str!("../../../proto/fixtures/gui/gui-check-queue.full.json");
 const PERF_WINDOWS: [&str; 4] = ["1h", "24h", "7d", "all"];
+const LABELS: &str = include_str!("../../../proto/fixtures/gui/gui-labels.full.json");
 const REQUESTS: &str = include_str!("../../../proto/fixtures/gui/gui-requests.full.json");
 const REQUEST_KINDS: &str = include_str!("../../../proto/fixtures/gui/gui-requests.kinds.json");
 const PROPOSALS: &str = include_str!("../../../proto/fixtures/gui/gui-proposals.full.json");
@@ -871,6 +872,24 @@ fn reply(body: &Value) -> Reply {
 const MILESTONE_NEWEST_MS: u64 = 1_798_560_000_000;
 
 /// The milestone log, at constant times.
+/// The titles of the workspaces the Perf and Audit fixtures name.
+fn labels() -> Value {
+    let mut labels = load(LABELS);
+    if let Some(named) = labels.pointer_mut("/labels") {
+        for (ws, title) in [
+            ("alpha", "Fix the login redirect"),
+            ("beta", "Add dark mode"),
+            ("w1", "Speed up the search index"),
+            ("w2", "Close the menu on escape"),
+            ("w9", "Retire the old export endpoint"),
+        ] {
+            set(named, ws, json!(title));
+        }
+    }
+
+    labels
+}
+
 fn milestones() -> Value {
     let entry = |minutes: u64,
                  kind: &str,
@@ -923,6 +942,7 @@ fn serve(views: &Views) -> Table {
     }
     put("/view/perf/checks".to_owned(), &load(CHECK_QUEUE));
     put("/view/requests".to_owned(), &views.requests);
+    put("/view/labels".to_owned(), &labels());
     put("/view/proposals".to_owned(), &views.proposals);
     put(ARMADAS_PATH.to_owned(), &views.armadas);
     put("/view/milestones".to_owned(), &views.milestones);
@@ -1514,6 +1534,7 @@ mod tests {
         "/view/finished/w3",
         "/view/held/app-review-7",
         "/view/inbox/ws1",
+        "/view/labels",
         "/view/local/ws1",
         "/view/local/ws2",
         "/view/menu/ws1",

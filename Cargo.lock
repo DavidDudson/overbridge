@@ -7090,6 +7090,7 @@ version = "0.1.0-dev"
 dependencies = [
  "ob-section",
  "pretty_assertions",
+ "rstest",
  "schemars",
  "serde",
  "serde_json",

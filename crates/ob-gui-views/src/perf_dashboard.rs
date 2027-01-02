@@ -4,8 +4,10 @@ use ob_proto::gui::perf::{
 };
 
 use ob_proto::gui::Figure;
+use ob_proto::gui::Labels;
 
 use crate::cost_words;
+use crate::labels::named;
 use crate::perf_fmt::{ago, counted, duration, number, percent, split_tokens, tokens, usd};
 use crate::perf_pane::PerfView;
 
@@ -26,6 +28,8 @@ pub struct Tile {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct DashItem {
     pub name: String,
+    /// What the name stands for, shown on hover.
+    pub hover: Option<String>,
     pub value: String,
     pub detail: String,
     pub failed: String,
@@ -610,7 +614,22 @@ fn span(value: Option<Figure>) -> String {
     value.map_or_else(|| "n/a".to_owned(), |value| duration(value.get()))
 }
 
-fn reclaims(found: &PerfDashboard) -> Vec<DashItem> {
+/// An item named by its workspace's title.
+fn of_workspace(
+    labels: &Labels,
+    ws: &str,
+    value: impl Into<String>,
+    detail: impl Into<String>,
+) -> DashItem {
+    let title = labels.of(ws);
+
+    DashItem {
+        hover: (title != ws).then(|| clean(ws)),
+        ..item(title, value, detail)
+    }
+}
+
+fn reclaims(found: &PerfDashboard, labels: &Labels) -> Vec<DashItem> {
     found
         .reclaims
         .iter()
@@ -634,7 +653,8 @@ fn reclaims(found: &PerfDashboard) -> Vec<DashItem> {
                     (Resource::Cpu, number(row.cpu.get())),
                     (Resource::Memory, number(row.memory.get())),
                 ],
-                ..item(
+                ..of_workspace(
+                    labels,
                     &row.ws,
                     counted(row.count.get(), "reclaim"),
                     parts.join(" · "),
@@ -663,7 +683,7 @@ fn denials(perf: &Perf) -> Vec<DashItem> {
         .collect()
 }
 
-fn prs(found: &PerfDashboard) -> Vec<DashItem> {
+fn prs(found: &PerfDashboard, labels: &Labels) -> Vec<DashItem> {
     found
         .prs
         .iter()
@@ -686,7 +706,7 @@ fn prs(found: &PerfDashboard) -> Vec<DashItem> {
                 row.state.clone(),
                 format!(
                     "{}: {} turns, cost {cost}{unpriced}, reruns {}, loops {}, commits after open {after}; open→green {}, green→merge {}, open→merge {}; review wait {}, resolve {}",
-                    row.ws,
+                    named(labels, &row.ws),
                     number(row.turns.get()),
                     number(row.check_reruns.get()),
                     row.loops
@@ -702,7 +722,7 @@ fn prs(found: &PerfDashboard) -> Vec<DashItem> {
         .collect()
 }
 
-fn cycles(found: &PerfDashboard) -> Vec<DashItem> {
+fn cycles(found: &PerfDashboard, labels: &Labels) -> Vec<DashItem> {
     found
         .cycles
         .iter()
@@ -714,7 +734,8 @@ fn cycles(found: &PerfDashboard) -> Vec<DashItem> {
                 format!("({}) ", row.items.join(", "))
             };
 
-            item(
+            of_workspace(
+                labels,
                 &row.ws,
                 span(row.total_ms),
                 format!(
@@ -728,7 +749,7 @@ fn cycles(found: &PerfDashboard) -> Vec<DashItem> {
         .collect()
 }
 
-fn idle(found: &PerfDashboard) -> Vec<DashItem> {
+fn idle(found: &PerfDashboard, labels: &Labels) -> Vec<DashItem> {
     found
         .idle
         .iter()
@@ -740,7 +761,8 @@ fn idle(found: &PerfDashboard) -> Vec<DashItem> {
                 ""
             };
 
-            item(
+            of_workspace(
+                labels,
                 &row.ws,
                 format!("idle {}d", number(row.idle_days.get())),
                 never,
@@ -772,7 +794,7 @@ fn picks(perf: &Perf) -> Vec<DashItem> {
         .collect()
 }
 
-fn extras(perf: &Perf) -> Vec<DashSection> {
+fn extras(perf: &Perf, labels: &Labels) -> Vec<DashSection> {
     let found = &perf.dashboard;
 
     [
@@ -780,7 +802,7 @@ fn extras(perf: &Perf) -> Vec<DashSection> {
         Some(wide(section(
             "Reclaimed (a workspace held most of the machine, so its builds were stopped)",
             Some(opens(PerfView::Reclaimed, "Reclaims")),
-            reclaims(found),
+            reclaims(found, labels),
         ))),
         Some(wide(section(
             "Tool denials",
@@ -790,12 +812,12 @@ fn extras(perf: &Perf) -> Vec<DashSection> {
         Some(wide(section(
             "PRs",
             Some(opens(PerfView::Prs, "Open\u{2192}merge")),
-            prs(found),
+            prs(found, labels),
         ))),
         Some(wide(section(
             "Cycle time per item",
             Some(opens(PerfView::Cycles, "Total")),
-            cycles(found),
+            cycles(found, labels),
         ))),
         pressure(&found.pressure),
         Some(section(
@@ -804,7 +826,7 @@ fn extras(perf: &Perf) -> Vec<DashSection> {
                 number(found.idle_days.get())
             ),
             Some(opens(PerfView::Idle, "Idle days")),
-            idle(found),
+            idle(found, labels),
         )),
         Some(slowest(&found.slowest)),
         Some(section(
@@ -819,7 +841,7 @@ fn extras(perf: &Perf) -> Vec<DashSection> {
 }
 
 #[must_use]
-pub fn dashboard(perf: &Perf) -> Dashboard {
+pub fn dashboard(perf: &Perf, labels: &Labels) -> Dashboard {
     let found = &perf.dashboard;
     let summary = &found.summary;
 
@@ -912,7 +934,7 @@ pub fn dashboard(perf: &Perf) -> Dashboard {
     .into_iter()
     .flatten()
     .collect();
-    sections.extend(extras(perf));
+    sections.extend(extras(perf, labels));
     sections.retain(|found| !found.items.is_empty() || !found.notes.is_empty());
 
     Dashboard {
@@ -931,7 +953,29 @@ mod tests {
     const EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-perf.empty.json");
 
     fn built(text: &str) -> Dashboard {
-        dashboard(&serde_json::from_str(text).unwrap_or_else(|error| panic!("{error}")))
+        dashboard(
+            &serde_json::from_str(text).unwrap_or_else(|error| panic!("{error}")),
+            &Labels::default(),
+        )
+    }
+
+    #[test]
+    fn a_titled_workspace_is_listed_by_its_title_with_its_name_on_hover() {
+        let labels = Labels {
+            labels: [("alpha".to_owned(), "Add dark mode".to_owned())].into(),
+        };
+        let perf = serde_json::from_str(FULL).unwrap_or_else(|error| panic!("{error}"));
+
+        let named = dashboard(&perf, &labels)
+            .sections
+            .into_iter()
+            .flat_map(|section| section.items)
+            .find(|item| item.hover.as_deref() == Some("alpha"));
+
+        assert_eq!(
+            named.map(|item| item.name),
+            Some("Add dark mode".to_owned())
+        );
     }
 
     #[test]

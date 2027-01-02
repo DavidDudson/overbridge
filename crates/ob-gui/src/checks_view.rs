@@ -30,6 +30,7 @@ use crate::controls::view_header::{
 };
 use crate::fonts::Typeset as _;
 use crate::lines_view;
+use crate::overlays::tooltip;
 use crate::perf_machine::{self, legend_entry};
 use crate::tab_strip::{TabItem, TabStrip};
 use crate::table_view::one_axis;
@@ -495,7 +496,10 @@ fn line(
         })
         .children(row.cells.iter().enumerate().map(|(at, cell)| {
             let base = column(at, columns).text_color(paint(row.token));
-            if command == Some(at) {
+            let hover = (row.hover.as_ref())
+                .filter(|(named, _)| *named == at)
+                .map(|(_, name)| name.as_str());
+            let drawn = if command == Some(at) {
                 base.flex()
                     .items_center()
                     .gap(px(f32::from(space::S6)))
@@ -509,7 +513,9 @@ fn line(
                     )
             } else {
                 base.child(cell.clone())
-            }
+            };
+
+            tooltip::over(drawn, ("checks-cell", at), hover, theme)
         }))
         .when(acting, |line| {
             line.child(

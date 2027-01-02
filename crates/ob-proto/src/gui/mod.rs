@@ -3470,6 +3470,22 @@ pub struct Departures {
     pub departures: Vec<Departure>,
 }
 
+/// `GET /view/labels`: what each workspace is called where a screen would name it, removed ones included. A workspace
+/// with no title is left out.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct Labels {
+    pub labels: BTreeMap<String, String>,
+}
+
+impl Labels {
+    /// The title of `ws`, else its name.
+    #[must_use]
+    pub fn of<'name>(&'name self, ws: &'name str) -> &'name str {
+        self.labels.get(ws).map_or(ws, String::as_str)
+    }
+}
+
 /// The armada item a workspace works on.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]

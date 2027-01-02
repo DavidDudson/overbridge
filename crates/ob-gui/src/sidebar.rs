@@ -19,10 +19,16 @@ use crate::top_view::color_token;
 
 /// In the server's order; `arranged` puts them in list order.
 pub(crate) fn cards(sidebar: &Sidebar, prs: Option<&Prs>) -> Vec<Card> {
+    let titles: BTreeMap<&str, &str> = sidebar
+        .workspaces
+        .iter()
+        .filter_map(|row| Some((row.ws.as_str(), row.title.as_deref()?)))
+        .collect();
+
     sidebar
         .workspaces
         .iter()
-        .map(|row| card(row, prs, &sidebar.groups))
+        .map(|row| card(row, prs, &sidebar.groups, &titles))
         .collect()
 }
 
@@ -569,7 +575,12 @@ fn state_look(row: &SidebarRow, groups: &[GroupLook]) -> StateLook {
     }
 }
 
-fn card(row: &SidebarRow, prs: Option<&Prs>, groups: &[GroupLook]) -> Card {
+fn card(
+    row: &SidebarRow,
+    prs: Option<&Prs>,
+    groups: &[GroupLook],
+    titles: &BTreeMap<&str, &str>,
+) -> Card {
     Card {
         ws: row.ws.clone(),
         activity: Activity::from_name(row.agent.state.as_str()),
@@ -581,7 +592,7 @@ fn card(row: &SidebarRow, prs: Option<&Prs>, groups: &[GroupLook]) -> Card {
         waiting_since: row.waiting_since,
         face: Face {
             state_look: state_look(row, groups),
-            ..face(row)
+            ..face(row, titles)
         },
         block: if row.review {
             Some(REVIEWS.to_owned())
@@ -606,7 +617,7 @@ fn logged_out(row: &SidebarRow) -> bool {
     row.agent.state.as_str() == "login"
 }
 
-fn face(row: &SidebarRow) -> Face {
+fn face(row: &SidebarRow, titles: &BTreeMap<&str, &str>) -> Face {
     let state = row.state.as_ref();
 
     Face {
@@ -654,7 +665,11 @@ fn face(row: &SidebarRow) -> Face {
         logged_out: logged_out(row),
         task_tally: task_tally(row),
         tallies: tallies(row),
-        hold: row.hold.as_ref().map(crate::hold::words),
+        hold: row.hold.as_ref().map(|hold| {
+            let blocker = hold.workspace.as_deref();
+
+            crate::hold::words(hold, blocker.and_then(|ws| titles.get(ws).copied()))
+        }),
         idle_days: row.idle_days,
     }
 }

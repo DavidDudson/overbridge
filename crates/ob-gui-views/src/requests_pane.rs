@@ -11,6 +11,7 @@ use ob_gui_api::control_ids::{
     ANSWER_REQUEST_CHANGE, ANSWER_SEND, ANSWER_STOP, ControlId,
 };
 use ob_gui_api::{Key, KeyOutcome, Pane, Token, key_name};
+use ob_proto::gui::Labels;
 use ob_proto::gui::{
     DecidedRow, RequestHanded, RequestOutcome, RequestRow, RequestScript, RequestShown,
     RequestStatus, Requests,
@@ -19,6 +20,7 @@ use ob_proto::gui::{
 use crate::call::{ActionCall, request_stop_call};
 use crate::fetch::Fetch;
 use crate::key::ViewKey;
+use crate::labels::named;
 use crate::lines::{Span, ViewLine, error_line, step};
 use crate::requests::{
     Choice, Inbox, PromptReply, Refusal, Seen, handed, holds, is_permission, waits,
@@ -239,6 +241,7 @@ fn card(
     shown: &RequestShown,
     edited: Option<&str>,
     now_ms: u64,
+    labels: &Labels,
 ) -> Vec<ViewLine> {
     let mut out = vec![ViewLine::plain(shown.heading.clone(), Token::InkMuted)];
     let bright = |text: &str| ViewLine::plain(text.to_owned(), Token::InkBright);
@@ -278,7 +281,7 @@ fn card(
     }));
     out.extend(script_lines(shown));
     out.push(fact("folder", shown.cwd.clone(), Token::Ink));
-    out.push(fact("workspace", shown.ws.clone(), Token::Ink));
+    out.push(fact("workspace", named(labels, &shown.ws), Token::Ink));
     let origin = if row.tainted {
         Token::StatusAttention
     } else {
@@ -346,6 +349,7 @@ fn handed_card(
     shown: &RequestShown,
     handed: &RequestHanded,
     now_ms: u64,
+    labels: &Labels,
 ) -> Vec<ViewLine> {
     let heading = match row.status {
         RequestStatus::Running => "Running, as you",
@@ -386,7 +390,7 @@ fn handed_card(
             "While you decide",
             pending.then(|| "Claude is paused.".to_owned()),
         ),
-        ("Workspace", Some(shown.ws.clone())),
+        ("Workspace", Some(named(labels, &shown.ws))),
     ];
     out.extend(facts.into_iter().filter_map(|(label, text)| {
         text.map(|text| padded(format!("{label:<EFFECT_LABEL$}"), text, Token::Ink))
@@ -455,12 +459,12 @@ impl RequestScope {
     }
 }
 
-fn queued(row: &RequestRow) -> Option<ViewLine> {
+fn queued(row: &RequestRow, labels: &Labels) -> Option<ViewLine> {
     let shown = row.shown.as_ref()?;
 
     Some(ViewLine {
         spans: vec![
-            Span::new(shown.ws.clone(), Token::InkMuted),
+            Span::new(named(labels, &shown.ws), Token::InkMuted),
             Span::new(shown.line.clone(), Token::Ink),
         ],
         selected: false,
@@ -519,6 +523,7 @@ pub struct RequestsPane {
     unlanded: bool,
     scope: RequestScope,
     clock: fn(u64, u64) -> String,
+    labels: Labels,
 }
 
 const fn refusal_text(refusal: Refusal) -> &'static str {
@@ -557,6 +562,7 @@ impl RequestsPane {
             whole: false,
             call: None,
             link: None,
+            labels: Labels::default(),
             note: None,
             unlanded: false,
             scope: RequestScope::Every,
@@ -567,6 +573,14 @@ impl RequestsPane {
     #[must_use]
     pub const fn view_key() -> ViewKey {
         ViewKey::Requests
+    }
+
+    /// Returns whether to redraw.
+    pub fn set_labels(&mut self, labels: Labels) -> bool {
+        let changed = self.labels != labels;
+        self.labels = labels;
+
+        changed
     }
 
     /// Returns whether to redraw.
@@ -914,8 +928,16 @@ impl RequestsPane {
     fn request_sections(&self, row: &RequestRow, out: &mut RequestSections) {
         if let Some(shown) = &row.shown {
             out.card.extend(handed(row).map_or_else(
-                || card(row, shown, self.edited.as_deref(), self.now_ms),
-                |handed| handed_card(row, shown, handed, self.now_ms),
+                || {
+                    card(
+                        row,
+                        shown,
+                        self.edited.as_deref(),
+                        self.now_ms,
+                        &self.labels,
+                    )
+                },
+                |handed| handed_card(row, shown, handed, self.now_ms, &self.labels),
             ));
             out.script = shown.script.as_ref().map_or_else(Vec::new, script_rows);
             out.script.extend(
@@ -973,7 +995,7 @@ impl RequestsPane {
             .skip(self.cursor.saturating_add(1))
             .take(self.len().saturating_sub(1))
             .filter(|row| holds(row))
-            .filter_map(queued);
+            .filter_map(|row| queued(row, &self.labels));
         out.queue.extend(others);
         if !out.queue.is_empty() {
             out.queue
@@ -1168,6 +1190,23 @@ mod tests {
 
     fn texts(pane: &RequestsPane) -> Vec<String> {
         pane.lines().iter().map(ViewLine::text).collect()
+    }
+
+    #[test]
+    fn the_card_names_its_workspace_by_title_and_name() {
+        let mut pane = pane_with(vec![row("abcdef123456", "d1")], false);
+
+        pane.set_labels(Labels {
+            labels: [("ws1".to_owned(), "Add dark mode".to_owned())].into(),
+        });
+
+        assert!(
+            texts(&pane)
+                .iter()
+                .any(|line| line.contains("Add dark mode (ws1)")),
+            "{:?}",
+            texts(&pane)
+        );
     }
 
     #[test]

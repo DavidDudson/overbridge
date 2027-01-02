@@ -37,6 +37,8 @@ pub struct Cell {
     pub value: Option<Value>,
     pub text: String,
     pub token: Token,
+    /// What the text stands for, shown on hover and matched by a filter.
+    pub hover: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -206,6 +208,7 @@ mod tests {
             value,
             text: text.to_owned(),
             token: Token::Ink,
+            hover: None,
         };
 
         Row {

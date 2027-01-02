@@ -30,6 +30,7 @@ use crate::controls::select::{self, Select};
 use crate::controls::view_header::{Control, OnChoice};
 use crate::fonts::Typeset as _;
 use crate::overlays::context_menu::{Entry, Item};
+use crate::overlays::tooltip;
 use crate::{lines_view, status_bar};
 
 /// What the user asked of the screen.
@@ -161,7 +162,13 @@ fn link(id: ElementId, label: String, goto: Goto, theme: &Theme, on_act: &OnAct)
         .into_any_element()
 }
 
-fn entry(row: &AutomationRow, zone: &TimeZone, theme: &Theme, on_act: &OnAct) -> Div {
+fn entry(
+    pane: &AuditPane,
+    row: &AutomationRow,
+    zone: &TimeZone,
+    theme: &Theme,
+    on_act: &OnAct,
+) -> Div {
     let (word, token) = outcome_mark(row.outcome);
     let body = if row.outcome == AutomationOutcome::NoOp {
         Token::InkMuted
@@ -169,17 +176,27 @@ fn entry(row: &AutomationRow, zone: &TimeZone, theme: &Theme, on_act: &OnAct) ->
         Token::Ink
     };
     let failed = row.outcome == AutomationOutcome::Failed;
-    let ws = match &row.ws {
+    let title = row.ws.as_deref().map(|ws| pane.label(ws));
+    let name = row.ws.as_deref().filter(|ws| title != Some(*ws));
+    let ws = match title {
         None => ink(Token::InkMuted, "\u{2014}", theme).into_any_element(),
-        Some(ws) if row.live => link(
+        Some(title) if row.live => link(
             ElementId::Name(format!("audit-ws-{}", row.id).into()),
-            ws.clone(),
-            Goto::Workspace(ws.clone()),
+            title.to_owned(),
+            Goto::Workspace(row.ws.clone().unwrap_or_default()),
             theme,
             on_act,
         ),
-        Some(ws) => ink(Token::InkMuted, format!("{ws} \u{b7} removed"), theme).into_any_element(),
+        Some(title) => {
+            ink(Token::InkMuted, format!("{title} \u{b7} removed"), theme).into_any_element()
+        }
     };
+    let ws = tooltip::over(
+        div().min_w_0().truncate().child(ws),
+        ElementId::Name(format!("audit-name-{}", row.id).into()),
+        name,
+        theme,
+    );
     let target = match (&row.target, &row.url) {
         (Some(target), Some(url)) => link(
             ElementId::Name(format!("audit-pr-{}", row.id).into()),
@@ -247,6 +264,8 @@ struct Filter {
     name: &'static str,
     control: ControlId,
     choices: Vec<String>,
+    /// What each choice reads as, in the order of `choices`.
+    shown: Vec<String>,
     picked: Option<String>,
     theme: Theme,
     on_pick: OnPick,
@@ -255,7 +274,7 @@ struct Filter {
 impl RenderOnce for Filter {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let options: Vec<SharedString> = std::iter::once(format!("{}: {ALL}", self.name))
-            .chain(self.choices.iter().cloned())
+            .chain(self.shown.iter().cloned())
             .map(SharedString::from)
             .collect();
         let selected = self
@@ -268,20 +287,20 @@ impl RenderOnce for Filter {
             format!(
                 "audit-{}-{selected}-{}",
                 self.name,
-                self.choices.join("\u{1f}")
+                self.shown.join("\u{1f}")
             )
             .into(),
         );
-        let (made, on_pick, first) = (options.clone(), self.on_pick, options.first().cloned());
+        let (made, on_pick, choices) = (options.clone(), self.on_pick, self.choices);
         let control = self.control;
         let state: Entity<Entity<select::State>> = window.use_keyed_state(key, cx, |window, cx| {
             let state = Select::state(control, &made, selected, window, cx);
+            let listed = made.clone();
             cx.subscribe_in(&state, window, move |_, _, event, window, cx| {
                 let SelectEvent::Confirm(value) = event;
                 let picked = value
-                    .clone()
-                    .filter(|value| Some(value) != first.as_ref())
-                    .map(String::from);
+                    .as_ref()
+                    .and_then(|value| chosen(&listed, &choices, value));
                 on_pick(picked, window, cx);
             })
             .detach();
@@ -296,13 +315,24 @@ impl RenderOnce for Filter {
     }
 }
 
+/// The choice a select's text stands for; none for its first entry, which is every one.
+fn chosen(options: &[SharedString], choices: &[String], value: &str) -> Option<String> {
+    let at = options.iter().position(|one| one == value)?;
+
+    choices.get(at.checked_sub(1)?).cloned()
+}
+
 /// A select in the row, and its choices as entries in the menu.
 fn filter_control(filter: Filter) -> Control {
     let name = Entry::Header(filter.name.into());
-    let choices = std::iter::once(None)
-        .chain(filter.choices.iter().cloned().map(Some))
-        .map(|choice| {
-            let label = choice.clone().unwrap_or_else(|| ALL.to_owned());
+    let read = filter
+        .choices
+        .iter()
+        .cloned()
+        .zip(filter.shown.iter().cloned());
+    let choices = std::iter::once((None, ALL.to_owned()))
+        .chain(read.map(|(choice, label)| (Some(choice), label)))
+        .map(|(choice, label)| {
             let checked = choice == filter.picked;
             let pick = Rc::clone(&filter.on_pick);
             let item = Item::new(label).checked(checked);
@@ -349,6 +379,14 @@ pub(crate) fn controls(pane: &AuditPane, theme: &Theme, on_act: &OnAct) -> Vec<C
             name: "Workspace",
             control: AUDIT_WORKSPACE,
             choices: pane.workspaces(),
+            shown: pane
+                .workspaces()
+                .iter()
+                .map(|ws| match pane.label(ws) {
+                    title if title == ws => ws.clone(),
+                    title => format!("{title} ({ws})"),
+                })
+                .collect(),
             picked: picked.ws.clone(),
             theme: theme.clone(),
             on_pick: Rc::new(move |ws, window, cx| by_ws(Act::Workspace(ws), window, cx)),
@@ -357,6 +395,7 @@ pub(crate) fn controls(pane: &AuditPane, theme: &Theme, on_act: &OnAct) -> Vec<C
             name: "Action",
             control: AUDIT_ACTION,
             choices: pane.actions(),
+            shown: pane.actions(),
             picked: picked.action.clone(),
             theme: theme.clone(),
             on_pick: Rc::new(move |action, window, cx| by_action(Act::Action(action), window, cx)),
@@ -516,7 +555,7 @@ fn body(pane: &AuditPane, theme: &Theme, on_act: &OnAct) -> Vec<AnyElement> {
             });
 
             heading.into_iter().chain(std::iter::once(
-                entry(row, &zone, theme, on_act).into_any_element(),
+                entry(pane, row, &zone, theme, on_act).into_any_element(),
             ))
         })
         .chain(older)
@@ -561,6 +600,16 @@ mod tests {
     /// 2026-01-02 12:00:00 UTC.
     const NOW: u64 = 1_767_355_200_000;
     const DAY_MS: u64 = 86_400_000;
+
+    #[test]
+    fn a_titled_choice_picks_its_workspace() {
+        let options = ["Workspace: All", "Add dark mode (w1)", "w2"].map(SharedString::from);
+        let choices = ["w1".to_owned(), "w2".to_owned()];
+        let picked = ["Add dark mode (w1)", "w2", "Workspace: All"]
+            .map(|value| chosen(&options, &choices, value));
+
+        assert_eq!(picked, [Some("w1".to_owned()), Some("w2".to_owned()), None]);
+    }
 
     #[test]
     fn a_row_is_headed_by_how_long_ago_its_day_was() {

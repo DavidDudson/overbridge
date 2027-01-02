@@ -31,6 +31,7 @@
   "DepartureOutcome": [],
   "Departure": ["atMs", "outcome", "ws"],
   "Departures": ["departures"],
+  "Labels": ["labels"],
   "Feedback": ["items", "ws"],
   "FeedbackCategory": [],
   "FeedbackCounts": ["open", "settled"],

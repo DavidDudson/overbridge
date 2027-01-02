@@ -76,6 +76,7 @@ fn root_keys(name: &str) -> Vec<String> {
             "departures".to_owned(),
             "repos".to_owned(),
             "settings".to_owned(),
+            "labels".to_owned(),
             "work-index".to_owned(),
         ],
         "lineage.json" => vec!["work-index".to_owned()],
@@ -143,7 +144,11 @@ fn has_extension(name: &str, extensions: &[&str]) -> bool {
 }
 
 fn finished_keys(ws: &str) -> Vec<String> {
-    vec!["finished".to_owned(), format!("finished:{ws}")]
+    vec![
+        "finished".to_owned(),
+        format!("finished:{ws}"),
+        "labels".to_owned(),
+    ]
 }
 
 fn proposal_keys(ws: &str) -> Vec<String> {
@@ -789,7 +794,7 @@ mod tests {
     #[case(
         "",
         "state.json",
-        &["apps", "finished", "sidebar", "review", "prs:prs", "prs:reviews", "requests", "agent:@root", "departures", "repos", "settings", "work-index"]
+        &["apps", "finished", "sidebar", "review", "prs:prs", "prs:reviews", "requests", "agent:@root", "departures", "repos", "settings", "labels", "work-index"]
     )]
     #[case("", "lineage.json", &["work-index"])]
     #[case("", "silenced.json", &["worklist", "prs:prs", "prs:reviews"])]
@@ -827,8 +832,8 @@ mod tests {
     #[case("automation", "events.1.jsonl", &["automation"])]
     #[case("automation", "idle-open.json", &["automation"])]
     #[case("automation", "lock", &[])]
-    #[case("outcomes", "ws1.json", &["finished", "finished:ws1", "work-index"])]
-    #[case("outcomes", "app.v2.json", &["finished", "finished:app.v2", "work-index"])]
+    #[case("outcomes", "ws1.json", &["finished", "finished:ws1", "labels", "work-index"])]
+    #[case("outcomes", "app.v2.json", &["finished", "finished:app.v2", "labels", "work-index"])]
     #[case("propose", "ws1.json", &["proposals", "sidebar", "top:ws1"])]
     #[case("progress", "ws1.json", &["sidebar", "top:ws1", "prs:prs"])]
     #[case("phase", "ws1.json", &["sidebar", "top:ws1", "prs:prs"])]
@@ -897,6 +902,7 @@ mod tests {
         let state = keys_in(dir.path(), "", "state.json");
         assert!(state.contains(&"top:ws1".to_owned()), "{state:?}");
         assert!(state.contains(&"tasks:ws1".to_owned()), "{state:?}");
+        assert!(state.contains(&"labels".to_owned()), "{state:?}");
     }
 
     #[test]

@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Div, InteractiveElement as _, IntoElement as _, ParentElement as _,
+    AnyElement, App, Div, ElementId, InteractiveElement as _, IntoElement as _, ParentElement as _,
     ScrollHandle, StatefulInteractiveElement as _, Styled as _, Window, div, px, relative, rgb,
 };
 use ob_gui_api::control_ids::PERF_CARD_OPEN;
@@ -14,6 +14,7 @@ use ob_gui_views::{DashItem, DashSection, Dashboard, Opens, Tile};
 use crate::click_log::Press as _;
 use crate::controls::clickable::Clickable as _;
 use crate::fonts::{self, Typeset as _};
+use crate::overlays::tooltip;
 use crate::resource_icon::resource_label;
 
 const CARD_MIN: f32 = 560.0;
@@ -49,7 +50,7 @@ fn tile(found: &Tile, theme: &Theme) -> Div {
         )
 }
 
-fn row(found: &DashItem, theme: &Theme) -> Div {
+fn row(id: (usize, usize), found: &DashItem, theme: &Theme) -> Div {
     let paint = |token: Token| rgb(theme.color(token).hex());
     let ink = if found.muted {
         Token::InkMuted
@@ -62,14 +63,17 @@ fn row(found: &DashItem, theme: &Theme) -> Div {
         .items_center()
         .gap(px(f32::from(space::S8)))
         .min_h(px(f32::from(size::TOOL_ROW)))
-        .child(
+        .child(tooltip::over(
             div()
                 .w(px(NAME))
                 .flex_none()
                 .truncate()
                 .text_color(paint(ink))
                 .child(found.name.clone()),
-        )
+            ElementId::Name(format!("perf-item-{}-{}", id.0, id.1).into()),
+            found.hover.as_deref(),
+            theme,
+        ))
         .children(found.share.map(|share| {
             div()
                 .w(px(TRACK))
@@ -145,7 +149,9 @@ fn card(at: usize, found: &DashSection, picked: bool, theme: &Theme, open: &OnOp
         .border_1()
         .border_color(paint(if picked { Token::InkMuted } else { Token::Line }))
         .child(head)
-        .children(found.items.iter().map(|item| row(item, theme)))
+        .children(
+            (found.items.iter().enumerate()).map(|(index, item)| row((at, index), item, theme)),
+        )
         .children(
             found
                 .notes

@@ -21,7 +21,7 @@ use ob_proto::state_view::{self, StateError, Workspaces};
 use ob_request::{Kind, Record, Status, Store, shown};
 use ob_section::Section as _;
 use ob_shellview::check_kind;
-use ob_state::{Group, KindWords, Registry, StateSection, StepFacts};
+use ob_state::{Group, Headline, KindWords, Registry, StateSection, StepFacts};
 use serde::Deserialize as _;
 use serde_json::{Map, Value, json};
 
@@ -30,8 +30,8 @@ use crate::restart;
 use crate::sidebar::{self, AgentIn, AgentInput, CheckIn, ClaimIn, StateIn, TopIn, WorkspaceIn};
 use crate::{
     Ordered, armada_summary, armadas, automation, caches, components, cost, departures, facts,
-    feedback, find, finished, held, inbox, progress, proposals, prs, reading, releases, repos,
-    requests, script, state as card, steps, tasks, top, turns, work_index, worklist,
+    feedback, find, finished, held, inbox, labels, progress, proposals, prs, reading, releases,
+    repos, requests, script, state as card, steps, tasks, top, turns, work_index, worklist,
 };
 use ob_state::{Gauge, gauge_of};
 
@@ -576,6 +576,33 @@ fn outcomes(meta: &Path) -> BTreeMap<String, ob_fs::outcome::Outcome> {
             Some((ws, record))
         })
         .collect()
+}
+
+fn labels_view(meta: &Path, tops: &Tops) -> Result<Value, ViewError> {
+    let live = tops
+        .iter()
+        .filter_map(|(ws, cache)| Some((ws.clone(), Headline::deserialize(cache.as_ref()).ok()?)))
+        .collect();
+    let ended = outcomes(meta)
+        .into_iter()
+        .map(|(ws, record)| {
+            let title = labels::ended_title(&ws, &record);
+
+            (ws, title)
+        })
+        .collect();
+
+    let present = state_in(meta)?
+        .workspaces
+        .iter()
+        .map(|(name, _)| name.to_owned())
+        .collect();
+
+    model(&labels::labels(labels::Input {
+        ended,
+        present,
+        live,
+    }))
 }
 
 fn work_index_view(meta: &Path, settings: &Settings, now: u64) -> Result<Value, ViewError> {
@@ -1980,6 +2007,7 @@ pub fn view_with(
         )),
         ("releases", None) => releases_view(meta),
         ("departures", None) => departures_view(meta),
+        ("labels", None) => labels_view(meta, &settings.tops),
         ("work-index", None) => work_index_view(meta, settings, probe.now_ms),
         ("automation", arg) => {
             let query =

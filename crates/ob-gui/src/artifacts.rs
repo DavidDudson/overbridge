@@ -166,7 +166,8 @@ impl Model {
             | ViewKey::Releases
             | ViewKey::Settings
             | ViewKey::Repos
-            | ViewKey::Departures => false,
+            | ViewKey::Departures
+            | ViewKey::Labels => false,
         }
     }
 

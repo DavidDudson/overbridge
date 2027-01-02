@@ -87,7 +87,13 @@ impl<'model> Sources<'model> {
             ("Repo", Some(Span::new(plain(&item.repo), Token::Ink))),
             (
                 "Workspace",
-                workspace.map(|ws| Span::new(plain(ws), Token::Ink)),
+                workspace.map(|ws| {
+                    let title = self.rows.get(ws).and_then(|row| row.title.as_deref());
+                    let said =
+                        title.map_or_else(|| ws.to_owned(), |title| format!("{title} ({ws})"));
+
+                    Span::new(plain(&said), Token::Ink)
+                }),
             ),
             ("Agent", agent),
             ("Steps", steps),

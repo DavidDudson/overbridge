@@ -9,11 +9,13 @@ use crate::worklist::natural_key;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HeldWorkspaceRow {
     pub ws: String,
+    /// The ticket's or PR's, which heads the row in place of the name.
+    pub title: Option<String>,
     /// `iceboxed`, `paused`, or what it waits on.
     pub why: String,
     /// How long it has been held; empty when the server does not say.
     pub age: String,
-    /// The ticket's title, then each claim.
+    /// Each claim.
     pub detail: String,
     pub selected: bool,
 }
@@ -39,6 +41,7 @@ pub(crate) struct HeldWorkspaces {
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Entry {
     ws: String,
+    title: Option<String>,
     why: String,
     since: Option<u64>,
     detail: String,
@@ -61,21 +64,16 @@ impl Entry {
 
         Self {
             ws: card.ws.clone(),
+            title: card.face.title.clone(),
             why: hold.map_or_else(|| "iceboxed".to_owned(), |hold| hold.label.clone()),
             since: hold.and_then(|hold| hold.since),
-            detail: card
-                .face
-                .title
-                .clone()
-                .into_iter()
-                .chain(claims)
-                .collect::<Vec<_>>()
-                .join(" · "),
+            detail: claims.collect::<Vec<_>>().join(" · "),
         }
     }
 
     fn matches(&self, words: &[String]) -> bool {
-        let text = format!("{} {} {}", self.ws, self.why, self.detail).to_lowercase();
+        let title = self.title.as_deref().unwrap_or_default();
+        let text = format!("{} {title} {} {}", self.ws, self.why, self.detail).to_lowercase();
 
         words.iter().all(|word| text.contains(word.as_str()))
     }
@@ -149,6 +147,7 @@ impl HeldWorkspaces {
             .enumerate()
             .map(|(at, entry)| HeldWorkspaceRow {
                 ws: entry.ws.clone(),
+                title: entry.title.clone(),
                 why: entry.why.clone(),
                 age: entry
                     .since

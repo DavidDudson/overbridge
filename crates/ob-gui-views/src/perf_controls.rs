@@ -82,12 +82,14 @@ fn row(found: &Use<'_>, at: i64) -> Row {
             value: Some(Value::Text(text.clone())),
             text,
             token: Token::Ink,
+            hover: None,
         }
     };
     let number = |value: i64, shown: String| Cell {
         value: Some(Value::Number(u64::try_from(value).unwrap_or(0))),
         text: shown,
         token: Token::InkMuted,
+        hover: None,
     };
     let last = found.last_ms.map_or_else(
         || number(0, "never".to_owned()),

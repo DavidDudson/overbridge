@@ -9,8 +9,9 @@ use ob_gui_api::{Command, Key, KeyOutcome, Pane as _, Target};
 use ob_gui_views::{
     ActionCall, ArmadaPane, ArmadaPanel, AuditPane, ChangelogPane, ChecksPane, Fetch as _,
     FetchError, FinishedPane, Goto, HeldPane, PerfPane, PrKind, PrsPane, ReviewTarget,
-    SettingsPane, ViewKey, ViewLine, WorklistPane,
+    SettingsPane, ViewKey, ViewLine, WorklistPane, read_labels,
 };
+use ob_proto::gui::Labels;
 
 use crate::daemon::Daemon;
 use crate::overlays::context_menu::Dropped;
@@ -359,6 +360,7 @@ impl Tabs {
             },
             ViewKey::Sidebar
             | ViewKey::Departures
+            | ViewKey::Labels
             | ViewKey::Armadas
             | ViewKey::Milestones
             | ViewKey::Apps
@@ -431,6 +433,15 @@ impl Tabs {
         self.checks.take_read()
     }
 
+    /// Names every tab's workspaces by their titles. Returns whether to redraw.
+    fn label(&mut self, labels: Labels) -> bool {
+        let perf = self.perf.set_labels(labels.clone());
+        let checks = self.checks.set_labels(labels.clone());
+        let audit = self.audit.set_labels(labels);
+
+        perf || checks || audit
+    }
+
     /// Returns whether to redraw.
     pub(crate) fn apply(&mut self, key: &ViewKey, body: Result<String, FetchError>) -> bool {
         let fetch = Prefetched {
@@ -470,6 +481,11 @@ impl Tabs {
             ViewKey::ArmadaSummary(_) => self.armada.refresh_summary(&fetch, key),
             ViewKey::Sidebar => self.armada.refresh_source(&fetch, key),
             ViewKey::Releases => self.changelog.refresh(&fetch, key),
+            ViewKey::Labels => fetch
+                .body
+                .ok()
+                .and_then(|body| read_labels(&body))
+                .is_some_and(|labels| self.label(labels)),
             ViewKey::Settings => self.settings.refresh(&fetch),
             ViewKey::Repos => self.settings.refresh_repos(&fetch),
             ViewKey::Milestones

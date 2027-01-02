@@ -246,6 +246,7 @@ pub(crate) async fn answer(
             // the result is held by now, so a pane that reads it on this event sees the new value
             if got.served == Served::Fresh {
                 events.publish(&key);
+                events.publish("labels");
             }
 
             Reply::json(200, &served_body(&ws, got.served, got.error))

@@ -40,10 +40,11 @@ pub(crate) const ROUTE_PREFIX: &str = "/view/";
 
 pub(crate) const COMPONENTS: &str = "components";
 
-const BUILT: [&str; 38] = [
+const BUILT: [&str; 39] = [
     "armadas",
     "milestones",
     "departures",
+    "labels",
     "work-index",
     "repos",
     "artifacts",

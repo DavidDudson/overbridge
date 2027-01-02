@@ -583,7 +583,7 @@ mod tests {
 
         server.switch(Scenario::Waiting);
         let mut keys = Vec::new();
-        while keys.len() < 68 {
+        while keys.len() < 69 {
             let line = lines.next().and_then(Result::ok).expect("a frame line");
             if let Some(data) = line.strip_prefix("data: ") {
                 let value: Value = serde_json::from_str(data).expect("json");

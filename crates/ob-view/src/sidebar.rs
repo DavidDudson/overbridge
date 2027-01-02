@@ -9,8 +9,8 @@ use ob_proto::gui::{
     RowDecor, Sidebar, SidebarDecorator, SidebarRow, StateCard, TopJob, UsageLimits,
 };
 use ob_state::{
-    Finish, Flags, Gauge, GroupFacts, Headline, Held, Limit, Limits, busy_headline, card_id,
-    rank_of, sidebar_label, standing,
+    Finish, Flags, Gauge, GroupFacts, HeadLink, HeadPr, Headline, Held, Limit, Limits,
+    busy_headline, card_id, rank_of, sidebar_label, standing,
 };
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
@@ -203,6 +203,10 @@ pub struct LinkIn {
 pub struct LinkPrIn {
     pub repo: String,
     pub number: u64,
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default)]
+    pub claimed: Option<bool>,
     #[serde(default)]
     pub stack: Vec<u64>,
     #[serde(default)]
@@ -467,6 +471,21 @@ pub(crate) fn named(ws: &str, head: &Headline) -> (Option<String>, Option<String
     ((label != ws).then_some(label), card_id(head))
 }
 
+/// The head of a top cache, whose link rows are read apart from it.
+fn head_of(top: &TopIn) -> Headline {
+    let links = top.links.iter().map(|link| HeadLink {
+        pr: link.pr.as_ref().map(|pr| HeadPr {
+            title: pr.title.clone(),
+            claimed: pr.claimed,
+        }),
+    });
+
+    Headline {
+        links: links.collect(),
+        ..top.head.clone()
+    }
+}
+
 /// The link of the item the card names, not of one of its parents.
 fn item_url(top: &TopIn, item: &str) -> Option<String> {
     let id = item.trim_start_matches('#');
@@ -641,7 +660,7 @@ pub fn sidebar(input: &Input) -> Sidebar {
                     grouped.map_or((None, None), |(group, since)| (Some(group), since));
 
                 let top = input.tops.get(ws);
-                let (title, item) = top.map_or((None, None), |top| named(ws, &top.head));
+                let (title, item) = top.map_or((None, None), |top| named(ws, &head_of(top)));
 
                 SidebarRow {
                     armada: members.get(ws).cloned(),

@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use ob_proto::gui::{ButtonSide, StateCard, Top, TopButton, TopLink};
-use ob_state::Headline;
+use ob_state::{HeadLink, HeadPr, Headline};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -61,6 +61,16 @@ pub fn top(input: Input) -> Top {
         &Headline {
             headline: cache.headline.clone(),
             title: cache.title,
+            links: cache
+                .links
+                .iter()
+                .map(|link| HeadLink {
+                    pr: link.pr.as_ref().map(|pr| HeadPr {
+                        title: Some(pr.title.clone()),
+                        claimed: pr.claimed,
+                    }),
+                })
+                .collect(),
         },
     );
 

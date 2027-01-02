@@ -1,0 +1,7 @@
+{
+  "labels": {
+    "web-1": "Fix the login redirect",
+    "web-2": "add dark mode",
+    "web-4": "close the menu"
+  }
+}

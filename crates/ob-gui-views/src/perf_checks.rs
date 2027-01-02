@@ -1,5 +1,6 @@
 use ob_action::Action;
 use ob_gui_api::{Key, KeyOutcome, Token, key_name};
+use ob_proto::gui::Labels;
 use ob_proto::gui::check_queue::{CheckQueue, QueuedCheck};
 use ob_proto::gui::perf::{PerfChip, PerfMarks};
 use serde_json::Value as Json;
@@ -7,6 +8,7 @@ use serde_json::Value as Json;
 use crate::call::ActionCall;
 use crate::fetch::Fetch;
 use crate::key::ViewKey;
+use crate::labels::{named, titled};
 use crate::lines::{ViewLine, error_line};
 use crate::perf_narrow::{NO_MATCH, Narrow, PROBLEM};
 use crate::slot::Slot;
@@ -56,6 +58,7 @@ pub struct PerfChecks {
     call: Option<ActionCall>,
     failed: Option<String>,
     pub(crate) narrow: Narrow,
+    pub(crate) labels: Labels,
 }
 
 fn duration(ms: u64) -> String {
@@ -67,6 +70,7 @@ fn text(value: &str, token: Token) -> Cell {
         value: Some(Value::Text(value.to_owned())),
         text: value.to_owned(),
         token,
+        hover: None,
     }
 }
 
@@ -75,6 +79,7 @@ fn time(ms: Option<u64>) -> Cell {
         value: ms.map(Value::Number),
         text: ms.map_or_else(|| "?".to_owned(), duration),
         token: Token::InkMuted,
+        hover: None,
     }
 }
 
@@ -92,6 +97,7 @@ fn row(order: u64, check: &QueuedCheck) -> Row {
                 value: Some(Value::Number(order)),
                 text: order.to_string(),
                 token: Token::InkMuted,
+                hover: None,
             },
             text(state, token),
             text(&check.check, token),
@@ -169,7 +175,7 @@ impl PerfChecks {
                     chips: vec![chip],
                 };
 
-                (row(order, check), marks)
+                (titled(&COLUMNS, row(order, check), &self.labels), marks)
             })
             .collect()
     }
@@ -217,7 +223,7 @@ impl PerfChecks {
         };
 
         Some(PickedCheck {
-            title: format!("{} for {}", check.check, check.ws),
+            title: format!("{} for {}", check.check, named(&self.labels, &check.ws)),
             state,
             movable: !check.running && self.in_queue_order(),
             asking: self.asking.is_some(),

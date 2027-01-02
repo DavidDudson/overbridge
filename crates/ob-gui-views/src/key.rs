@@ -65,6 +65,8 @@ pub enum ViewKey {
     Repos,
     /// The workspaces removed lately, read while the screensaver shows.
     Departures,
+    /// What each workspace is called, removed ones included.
+    Labels,
     /// A repo's read-only checkout of its default branch.
     Checkout(String),
     Apps,
@@ -191,6 +193,7 @@ impl ViewKey {
             ("armadas", None) => Some(Self::Armadas),
             ("milestones", None) => Some(Self::Milestones),
             ("departures", None) => Some(Self::Departures),
+            ("labels", None) => Some(Self::Labels),
             ("repos", None) => Some(Self::Repos),
             ("checkout", Some(repo)) => workspace(repo).map(Self::Checkout),
             ("apps", None) => Some(Self::Apps),
@@ -242,6 +245,7 @@ impl ViewKey {
             Self::Armadas => "/view/armadas".to_owned(),
             Self::Milestones => "/view/milestones".to_owned(),
             Self::Departures => "/view/departures".to_owned(),
+            Self::Labels => "/view/labels".to_owned(),
             Self::Repos => "/view/repos".to_owned(),
             Self::Checkout(repo) => format!("/view/checkout/{repo}"),
             Self::Apps => "/view/apps".to_owned(),
@@ -317,6 +321,7 @@ mod tests {
     #[case::proposals("proposals", Some(ViewKey::Proposals))]
     #[case::procs("procs", Some(ViewKey::Procs))]
     #[case::departures("departures", Some(ViewKey::Departures))]
+    #[case::labels("labels", Some(ViewKey::Labels))]
     #[case::automation("automation", Some(ViewKey::Automation(String::new())))]
     #[case::releases("releases", Some(ViewKey::Releases))]
     #[case::settings("settings", Some(ViewKey::Settings))]
@@ -357,6 +362,7 @@ mod tests {
     #[case::proposals(ViewKey::Proposals, "/view/proposals")]
     #[case::procs(ViewKey::Procs, "/view/procs")]
     #[case::departures(ViewKey::Departures, "/view/departures")]
+    #[case::labels(ViewKey::Labels, "/view/labels")]
     #[case::automation(ViewKey::Automation("24h~failed~~~".to_owned()), "/view/automation/24h~failed~~~")]
     #[case::releases(ViewKey::Releases, "/view/releases")]
     #[case::finished(ViewKey::Finished, "/view/finished")]

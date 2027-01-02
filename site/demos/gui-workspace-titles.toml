@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data: Audit names each workspace by its ticket or pull request title."
+width = 1280
+height = 720
+video = "gui-workspace-titles-1499cf00.mp4"
+video_sha256 = "1499cf00e19d4a76078aa6cbd0898100c21dcdc34989a525218d28627c089ff2"
+poster = "gui-workspace-titles-d07260be.png"
+poster_sha256 = "d07260be41e43f2292243c4638654e0ad83254938a2cbf98643699a9e414ef13"

@@ -37,7 +37,7 @@ pub use group::{
     order, rank_of,
 };
 pub use kind::{ProblemPr, problem_count};
-pub use label::{Headline, card_id, sidebar_label};
+pub use label::{HeadLink, HeadPr, Headline, card_id, sidebar_label};
 pub use limits::{Limit, Limits};
 pub use model::{
     Agent, Blocker, CheckRun, Ci, Merge, Pending, PendingKind, Phase, Review, ReviewRun, State,

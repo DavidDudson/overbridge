@@ -92,6 +92,7 @@ fn row(run: &ChecksRow) -> Row {
         value: number(run.sort.get(at).and_then(Option::as_ref)),
         text: run.cells.get(at).cloned().unwrap_or_default(),
         token,
+        hover: None,
     };
 
     Row {
