@@ -269,7 +269,12 @@ impl Real<'_> {
             approvals: self.approvals(),
             close_fully: self.close_fully(),
             commit_style: CommitStyle::from_config(&self.config),
-            pr_open: ob_config::pr_open(&self.env.root, self.repo.as_deref(), self.env.vocabulary),
+            pr_open: ob_config::pr_open(
+                &self.env.root,
+                self.env.name.as_deref(),
+                self.repo.as_deref(),
+                self.env.vocabulary,
+            ),
             watch: self.watch(),
         }
     }
@@ -365,7 +370,12 @@ impl Lookup for Real<'_> {
             .and_then(Record::repo_names)
             .unwrap_or_default();
 
-        ob_config::needs_local_review(&self.env.root, repos, self.env.vocabulary)
+        ob_config::needs_local_review(
+            &self.env.root,
+            self.env.name.as_deref(),
+            repos,
+            self.env.vocabulary,
+        )
     }
 
     fn claimed_branch(&self, repo: &str) -> Option<String> {

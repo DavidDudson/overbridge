@@ -676,6 +676,9 @@ pub struct Workspace {
     /// Started with `--local-dir`: it may read the folders of `guard.local-dirs`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub local_dir: bool,
+    /// Agent-risk settings the user overrode for this workspace, by config key.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub overrides: BTreeMap<String, serde_json::Value>,
     /// The agent the workspace runs; Claude when unset.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<AgentKind>,

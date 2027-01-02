@@ -34,6 +34,7 @@ mod tests {
         let needs = || {
             ob_config::needs_local_review(
                 root.path(),
+                None,
                 ["app"],
                 ob_provider_all::PROVIDERS.vocabulary(),
             )

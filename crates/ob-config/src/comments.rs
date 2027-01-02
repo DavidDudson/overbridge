@@ -5,6 +5,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
+use crate::risk::{COMMENTS_MODE, Overrides};
 use crate::{load_root_layers, registry, resolve_config};
 
 pub const COMMENT_REFUSAL: &str = "comments.mode is none for a repo of this workspace: agents post no comments on GitHub or Jira. Post nothing, and tell the user what the comment would have said";
@@ -19,6 +20,16 @@ pub enum CommentMode {
 }
 
 impl CommentMode {
+    /// As `comments.mode` writes it.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::All => "all",
+            Self::Proposal => "proposal",
+            Self::None => "none",
+        }
+    }
+
     #[must_use]
     pub const fn refusal(self) -> Option<&'static str> {
         match self {
@@ -38,10 +49,20 @@ pub(crate) const fn default_mode(next_major: bool) -> &'static str {
 #[must_use]
 pub fn comment_mode<Name: AsRef<str>>(
     root: &Path,
+    ws: Option<&str>,
     repos: impl IntoIterator<Item = Name>,
     vocabulary: Vocabulary,
 ) -> CommentMode {
-    mode_on(root, repos, ob_channel::next_major(), vocabulary)
+    let Ok(overrides) = Overrides::read(root, ws) else {
+        return CommentMode::None;
+    };
+
+    match overrides.word(COMMENTS_MODE) {
+        Some("all") => CommentMode::All,
+        Some("proposal") => CommentMode::Proposal,
+        Some(_) => CommentMode::None,
+        None => mode_on(root, repos, ob_channel::next_major(), vocabulary),
+    }
 }
 
 fn mode_on<Name: AsRef<str>>(

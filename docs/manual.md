@@ -359,7 +359,7 @@ Admin, review, paused and iceboxed workspaces are skipped. A draft holds the PR.
 
 Where the repo does not allow auto-merge, the automation log says so.
 
-Turning the setting off stops new arming only. A PR already armed keeps auto-merge until you turn it off there (`overbridge prs act no-auto <owner/repo#n>`, or on GitHub).
+Turning the setting off in config stops new arming only (a workspace override (`overbridge override`) that turns it off also disarms its PRs). A PR already armed keeps auto-merge until you turn it off there (`overbridge prs act no-auto <owner/repo#n>`, or on GitHub).
 
 ## Armada
 
@@ -477,6 +477,9 @@ Each acts only for the bound workspace and is recorded in its history.
 
 | Command | Does |
 | --- | --- |
+| `overbridge override ls <ws>` | one workspace's agent-risk settings, each inherited or overridden |
+| `overbridge override set <ws> <key> <value>` | override one for that workspace, live, above every config layer. The user only; audited |
+| `overbridge override reset <ws> <key>\|--all` | go back to the inherited value. The user only; audited |
 | `overbridge repo unlock [repo]` | remove a stale `index.lock` (over 60 s old, no git process holding the worktree) of this workspace's worktree |
 | `overbridge shot gui <scenario> [--size WxH] [--bin path] [--out file.png]` | screenshot `ob-gui` on a stub scenario into the scratch folder (default `shots/<scenario>-<size>.png`; `--bin` defaults to `target/debug/ob-gui`, built first). Linux, with `cage`, `grim`, `wlr-randr` and lavapipe: run it in the dev shell |
 | `overbridge shot diff <before.png> <after.png>` | print `identical`, or the changed pixel count and the box around it (`WxH+X+Y`), for two PNGs in the workspace or its scratch folder |

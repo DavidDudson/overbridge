@@ -1,5 +1,5 @@
 use std::collections::hash_map::Entry;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, HashMap};
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex, PoisonError};
@@ -148,26 +148,24 @@ fn green_draft(row: &Value) -> bool {
 }
 
 /// A PR GitHub auto-merge could still wait on. `prs act arm` re-reads it live.
-fn armable(opted: &BTreeSet<String>, row: &Value) -> bool {
-    opted.contains(&text(row, "repo").to_ascii_lowercase())
-        && !matches!(
-            text(row, "mergeState"),
-            "CLEAN" | "HAS_HOOKS" | "UNSTABLE" | "DIRTY"
-        )
-        && text(row, "decision") != "CHANGES_REQUESTED"
+fn armable(row: &Value) -> bool {
+    !matches!(
+        text(row, "mergeState"),
+        "CLEAN" | "HAS_HOOKS" | "UNSTABLE" | "DIRTY"
+    ) && text(row, "decision") != "CHANGES_REQUESTED"
         && ["draft", "merged", "crossRepo", "queued", "autoMerge"]
             .iter()
             .all(|key| !on(row, key))
 }
 
-fn opens_on_green(root: &Path, slugs: &Slugs, row: &Value) -> bool {
+fn opens_on_green(root: &Path, ws: Option<&str>, slugs: &Slugs, row: &Value) -> bool {
     let folder = slugs.iter().find_map(|(folder, slug)| {
         slug.as_deref()
             .is_some_and(|known| known.eq_ignore_ascii_case(text(row, "repo")))
             .then_some(folder.as_str())
     });
 
-    ob_config::pr_open(root, folder, crate::providers::PROVIDERS.vocabulary())
+    ob_config::pr_open(root, ws, folder, crate::providers::PROVIDERS.vocabulary())
         == ob_config::PrOpen::ReadyOnGreen
 }
 
@@ -208,6 +206,28 @@ fn holders<'a>(
             })
             .map(move |(folder, _)| (name.as_str(), folder.as_str(), workspace))
     })
+}
+
+/// What the workspaces on the row's PR override `key` to; off wins when they differ.
+fn overridden(state: &State, slugs: &Slugs, row: &Value, key: &str) -> Option<bool> {
+    holders(state, slugs, row)
+        .map(|(name, _, _)| name)
+        .chain(watching(state, row))
+        .filter_map(|name| state.workspaces.get(name)?.overrides.get(key)?.as_bool())
+        .reduce(|held, next| held && next)
+}
+
+/// The workspace on the row's PR whose override says how it opens.
+fn opener<'a>(state: &'a State, slugs: &'a Slugs, row: &'a Value) -> Option<&'a str> {
+    holders(state, slugs, row)
+        .map(|(name, _, _)| name)
+        .chain(watching(state, row))
+        .find(|name| {
+            state
+                .workspaces
+                .get(*name)
+                .is_some_and(|workspace| workspace.overrides.contains_key(ob_config::PR_OPEN))
+        })
 }
 
 fn watching<'a>(state: &'a State, row: &'a Value) -> impl Iterator<Item = &'a str> {
@@ -266,10 +286,16 @@ pub(crate) fn candidates(
     rows.iter()
         .filter(|row| !text(row, "head").is_empty())
         .filter_map(|row| {
-            let merges = may.merge && ready(row);
-            let arms = !merges && armable(&opted, row);
-            let armed = may.disarm && on(row, "autoMerge");
-            let disarms = armed && (blocked(row) || has_findings(root, row));
+            let flag = |key| overridden(state, slugs, row, key);
+            let merges = flag(ob_config::AUTOMERGE).unwrap_or(may.merge) && ready(row);
+            let slug = text(row, "repo").to_ascii_lowercase();
+            let opts_in = flag(ob_config::AUTO_MERGE).unwrap_or_else(|| opted.contains(&slug));
+            let arms = !merges && opts_in && armable(row);
+            let armed = on(row, "autoMerge");
+            // an override that turns auto-merge off also takes back what is already armed
+            let disarms = armed
+                && (flag(ob_config::AUTO_MERGE) == Some(false)
+                    || may.disarm && (blocked(row) || has_findings(root, row)));
             if !merges && !arms && !disarms && !green_draft(row) {
                 return None;
             }
@@ -292,7 +318,9 @@ pub(crate) fn candidates(
                 _ if disarms => "disarm",
                 true => "automerge",
                 false if arms => "arm",
-                false if opens_on_green(root, slugs, row) => "ready-green",
+                false if opens_on_green(root, opener(state, slugs, row), slugs, row) => {
+                    "ready-green"
+                }
                 false => return None,
             };
 
@@ -515,6 +543,29 @@ mod tests {
     }
 
     #[test]
+    fn an_auto_merge_override_turned_off_disarms_what_is_armed() {
+        let state: State = serde_json::from_value(json!({
+            "version": 1,
+            "workspaces": { "w1": {
+                "repos": { "app": { "branch": "feat/a" } },
+                "overrides": { "agent.auto-merge": false }
+            } }
+        }))
+        .expect("state");
+
+        let found = candidates(
+            Path::new("/ws"),
+            &state,
+            &slugs(),
+            &[row("autoMerge", json!(true))],
+            merging(false),
+        );
+        let verbs: Vec<&str> = found.iter().map(|candidate| candidate.verb).collect();
+
+        assert_eq!(verbs, ["disarm"]);
+    }
+
+    #[test]
     fn a_watched_pr_is_still_picked_once_its_workspace_is_gone() {
         let state: State = serde_json::from_value(json!({
             "version": 1,
@@ -567,6 +618,34 @@ mod tests {
         let verbs: Vec<&str> = found.iter().map(|candidate| candidate.verb).collect();
 
         assert_eq!(verbs, want);
+    }
+
+    #[test]
+    fn a_watched_draft_is_not_readied_when_its_workspace_overrides_to_draft() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let yaml = "defaults:\n  agent:\n    pr-open: ready-on-green\n";
+        std::fs::write(dir.path().join(ob_config::ROOT_CONFIG_FILE), yaml).expect("config");
+        let written = json!({
+            "version": 1,
+            "workspaces": { "w1": { "repos": {}, "overrides": { "agent.pr-open": "draft" } } },
+            "watching": { "me/app#1": {
+                "repo": "app", "slug": "me/app", "branch": "feat/a", "pr": 1, "ws": "w1",
+                "since": "2026-01-01T00:00:00Z", "noticedAt": "2026-01-01T00:00:00Z"
+            } }
+        });
+        std::fs::create_dir_all(dir.path().join(".overbridge")).expect("meta");
+        std::fs::write(
+            dir.path().join(".overbridge/state.json"),
+            written.to_string(),
+        )
+        .expect("state");
+        let state: State = serde_json::from_value(written).expect("state");
+        let mut draft = row("draft", json!(true));
+        draft["mergeState"] = json!("DRAFT");
+
+        let found = candidates(dir.path(), &state, &slugs(), &[draft], merging(false));
+
+        assert_eq!(found, vec![]);
     }
 
     #[rstest]

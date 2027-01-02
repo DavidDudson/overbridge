@@ -717,6 +717,8 @@ impl<Param: WatchPort> Tick<'_, Param> {
                 || item.is_some_and(|item| item.waits.is_some())
                 // a revived workspace would not have the user's `--local-dir` grant
                 || item.is_some_and(|item| item.local_dir)
+                // removal would drop the settings the user overrode for it
+                || item.is_some_and(|item| !item.overrides.is_empty())
                 || entries.iter().any(|err| {
                     is_paused(err) || err.listed == Some(true) || self.has_pending(err, read, gates)
                 })

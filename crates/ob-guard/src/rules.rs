@@ -99,6 +99,10 @@ pub(crate) static BASH_RULES: LazyLock<Vec<(Regex, String)>> = LazyLock::new(|| 
             format!("applying or rejecting a rule change is the user's: propose it with {PROPOSE_CALL} and the user decides. When config.yml is read-only, ask the user to change the source that generates it instead"),
         ),
         (
+            r"\b(?:overbridge|ob|ws)\s+override\s+(?:set|reset)\b".to_owned(),
+            "overriding a workspace's agent-risk settings is the user's: ask them to do it from the PR header or their own shell".to_owned(),
+        ),
+        (
             r"\b(?:overbridge|ob|ws)\s+propose-ui\b".to_owned(),
             "deciding a proposal is the user's: submit it and call `propose_review`".to_owned(),
         ),

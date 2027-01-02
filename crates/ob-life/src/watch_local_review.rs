@@ -32,11 +32,12 @@ pub(crate) fn agent_at(ctx: &Ctx<'_>, ws: &str) -> Option<u64> {
     })
 }
 
-fn needs_review(ctx: &Ctx<'_>, record: &Record) -> bool {
+fn needs_review(ctx: &Ctx<'_>, ws: &str, record: &Record) -> bool {
     let repos = record.get("repos").and_then(Value::as_object);
 
     ob_config::needs_local_review(
         &ctx.env.root,
+        Some(ws),
         repos.into_iter().flat_map(Map::keys),
         ctx.env.vocabulary,
     )
@@ -53,7 +54,7 @@ fn due(ctx: &Ctx<'_>, ws: &str, record: &Record, idle_minutes: u64) -> bool {
         || present("iceboxed")
         || is_removing(record, ctx.now_ms)
         || !awaits_local_review(ctx, ws, record)
-        || !needs_review(ctx, record)
+        || !needs_review(ctx, ws, record)
     {
         return false;
     }

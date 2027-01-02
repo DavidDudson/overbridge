@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use ob_config::{get_config_value, load_config_file, load_root_layers, render_value};
+use ob_config::{Overrides, get_config_value, load_config_file, load_root_layers, render_value};
 use serde_json::Value;
 
 use ob_env::env::{Env, absolute, repo_of};
@@ -40,5 +40,10 @@ pub fn resolve(env: &Env, git: &dyn Git, path: Option<&str>) -> Option<Value> {
         None => None,
     };
 
-    load_config_file(&file, repo.as_deref(), &layers, owner.as_deref()).ok()
+    let mut config = load_config_file(&file, repo.as_deref(), &layers, owner.as_deref()).ok()?;
+    Overrides::for_folder(&env.root, env.name.as_deref(), &folder)
+        .ok()?
+        .apply(&mut config);
+
+    Some(config)
 }

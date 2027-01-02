@@ -71,6 +71,7 @@ mod viewer;
 mod whip_plan;
 mod whoami;
 
+pub use audited::Audit;
 pub use ob_cmd::{Exit, Io, NoServer, Server, private};
 pub use ob_findings::{Undecided, refusal, undecided, undecided_anywhere};
 pub use ob_review::Reviewers;

@@ -428,6 +428,26 @@
             }
           },
           {
+            "name": "override_ls",
+            "description": "A workspace's agent-risk settings, each marked inherited or override. Only the user can set or reset one.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "workspace": {
+                  "type": "string",
+                  "description": "Workspace name [string, e.g. \"ws1\"]"
+                }
+              },
+              "required": [
+                "workspace"
+              ],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": true
+            }
+          },
+          {
             "name": "task_ls",
             "description": "Every task of this workspace's list, resolved ones included.",
             "inputSchema": {

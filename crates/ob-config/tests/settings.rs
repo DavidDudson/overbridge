@@ -473,8 +473,8 @@ fn a_saved_comment_mode_changes_what_agents_may_post() -> Fallible {
     };
     let modes = || {
         (
-            comment_mode(dir, ["app"], ob_provider_all::PROVIDERS.vocabulary()),
-            comment_mode(dir, ["lib"], ob_provider_all::PROVIDERS.vocabulary()),
+            comment_mode(dir, None, ["app"], ob_provider_all::PROVIDERS.vocabulary()),
+            comment_mode(dir, None, ["lib"], ob_provider_all::PROVIDERS.vocabulary()),
         )
     };
 

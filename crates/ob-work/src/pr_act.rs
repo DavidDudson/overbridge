@@ -21,6 +21,7 @@ use crate::pr_arm;
 use crate::pr_automerge::{self, Candidate, GitCheckout};
 use crate::ship_block::{self, GitTree, PR_FIELDS, ReadError, Reads, Tree};
 use crate::{Exit, Io, Server};
+use ob_proto::state::State;
 
 /// How long one `gh` call may run.
 pub(crate) const LIMIT: Duration = Duration::from_mins(15);
@@ -559,9 +560,13 @@ impl Act<'_> {
     fn arm(&self, env: &Env, candidate: &Candidate<'_>) -> String {
         let number = candidate.number;
 
-        if !ob_config::auto_merge_slugs(&env.root, env.vocabulary)
-            .contains(&candidate.repo.to_ascii_lowercase())
-        {
+        let opted = || {
+            ob_config::auto_merge_slugs(&env.root, env.vocabulary)
+                .contains(&candidate.repo.to_ascii_lowercase())
+        };
+        let allowed = auto_merge_override(env, candidate)
+            .is_ok_and(|overridden| overridden.unwrap_or_else(opted));
+        if !allowed {
             return format!("PR #{number}: held: agent.auto-merge is off for this repo");
         }
         let target = Target {
@@ -813,6 +818,49 @@ fn digits_then(text: &str) -> Option<&str> {
     (end > 0).then(|| text.get(end..)).flatten()
 }
 
+/// What the workspaces on `candidate` override `agent.auto-merge` to; off wins. The caller's own workspace says
+/// nothing about another's PR.
+fn auto_merge_override(env: &Env, candidate: &Candidate<'_>) -> Result<Option<bool>, String> {
+    let Some(state) = crate::state::load(&env.meta()).map_err(|why| why.to_string())? else {
+        return Ok(None);
+    };
+    let state: State = serde_json::from_value(state).map_err(|why| why.to_string())?;
+    let folders: Vec<String> = ob_config::registry(&env.root)
+        .into_iter()
+        .filter(|(_, slug)| slug.eq_ignore_ascii_case(candidate.repo))
+        .map(|(folder, _)| folder)
+        .collect();
+    let claimed = state.workspaces.iter().filter(|(_, workspace)| {
+        folders.iter().any(|folder| {
+            workspace
+                .repos
+                .get(folder)
+                .is_some_and(|claim| claim.pr == Some(candidate.number))
+        })
+    });
+    let watched = state.watching.iter().flatten().filter(|(_, entry)| {
+        entry.pr == candidate.number && entry.slug.eq_ignore_ascii_case(candidate.repo)
+    });
+    let worktree = candidate
+        .worktree
+        .as_deref()
+        .and_then(|dir| dir.parent()?.file_name()?.to_str());
+
+    Ok(claimed
+        .map(|(name, _)| name.as_str())
+        .chain(watched.map(|(_, entry)| entry.ws.as_str()))
+        .chain(worktree)
+        .filter_map(|name| {
+            state
+                .workspaces
+                .get(name)?
+                .overrides
+                .get(ob_config::AUTO_MERGE)?
+                .as_bool()
+        })
+        .reduce(|held, next| held && next))
+}
+
 /// Whether a message reports success.
 fn succeeded(message: &str) -> bool {
     if message.starts_with("merged") {
@@ -906,7 +954,9 @@ fn act(
     let flag = args.get(2).copied();
 
     let worktree = match args.get(4..) {
-        Some(["--worktree", dir]) if matches!(*action, "automerge" | "ready-green" | "arm") => {
+        Some(["--worktree", dir])
+            if matches!(*action, "automerge" | "ready-green" | "arm" | "disarm") =>
+        {
             Some(std::path::PathBuf::from(dir))
         }
         _ => None,
@@ -996,6 +1046,9 @@ fn act(
             |head| run.rerun(&target, head),
         ),
         "auto" => run.auto(&target, true),
+        "disarm" if auto_merge_override(env, &candidate) == Ok(Some(false)) => {
+            run.auto(&target, false)
+        }
         "disarm" => run.disarm(&target),
         _ => run.auto(&target, false),
     })
@@ -1064,6 +1117,97 @@ mod tests {
             .collect();
 
         assert_eq!(got, want);
+    }
+
+    #[rstest::rstest]
+    #[case::claimed(None, Some(true))]
+    #[case::off_wins(Some("w2"), Some(false))]
+    fn an_arm_reads_the_override_of_the_workspaces_on_the_pr(
+        #[case] other: Option<&str>,
+        #[case] want: Option<bool>,
+    ) {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join(".overbridge")).unwrap();
+        let holding = |on: bool| {
+            serde_json::json!({
+                "repos": { "app": { "branch": "feat/a", "pr": 7 } },
+                "overrides": { "agent.auto-merge": on }
+            })
+        };
+        let mut state = serde_json::json!({ "version": 1, "workspaces": { "w1": holding(true) } });
+        if let Some(name) = other {
+            state["workspaces"][name] = holding(false);
+            state["watching"] = serde_json::json!({ "me/app#7": {
+                "repo": "app", "slug": "me/app", "branch": "feat/a", "pr": 7, "ws": name,
+                "since": "x", "noticedAt": "x"
+            } });
+        }
+        std::fs::write(dir.path().join(".overbridge/state.json"), state.to_string()).unwrap();
+        let env = Env {
+            root: dir.path().to_path_buf(),
+            cwd: dir.path().to_path_buf(),
+            name: None,
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
+        };
+        let candidate = Candidate {
+            repo: "me/app",
+            number: 7,
+            head: "abc",
+            worktree: Some(dir.path().join("w1/app")),
+        };
+
+        assert_eq!(auto_merge_override(&env, &candidate), Ok(want));
+    }
+
+    #[test]
+    fn a_disarm_reads_the_override_through_the_worktree_it_is_given() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join(".overbridge")).unwrap();
+        let state = serde_json::json!({ "version": 1, "workspaces": { "w1": {
+            "repos": { "app": { "branch": "feat/a" } },
+            "overrides": { "agent.auto-merge": false }
+        } } });
+        std::fs::write(dir.path().join(".overbridge/state.json"), state.to_string()).unwrap();
+        let env = Env {
+            root: dir.path().to_path_buf(),
+            cwd: dir.path().to_path_buf(),
+            name: None,
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
+        };
+        let script = Script {
+            replies: vec![Reply {
+                code: 0,
+                stdout: String::new(),
+                stderr: String::new(),
+            }],
+            calls: RefCell::new(Vec::new()),
+        };
+        let worktree = dir.path().join("w1/app").display().to_string();
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+
+        run(
+            (&env, crate::testkit_bots::BOTS),
+            &script,
+            (&crate::NoServer, CI.runs),
+            &[
+                "disarm",
+                "me/app#7",
+                "--head",
+                "abc",
+                "--worktree",
+                &worktree,
+            ],
+            &mut Io {
+                now_ms: 1,
+                out: &mut out,
+                err: &mut err,
+            },
+        );
+
+        assert_eq!(
+            script.calls.into_inner(),
+            vec![vec!["pr", "merge", "7", "--disable-auto", "-R", "me/app"]]
+        );
     }
 
     fn text(value: &Value, key: &str) -> String {

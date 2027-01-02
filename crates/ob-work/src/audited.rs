@@ -50,16 +50,17 @@ pub(crate) fn real_path(path: &Path) -> Option<PathBuf> {
 }
 
 /// What an audited command writes to the workspace's history. Never fails the command: a record that could not be written is said on stderr.
-pub(crate) struct Audit<'audit> {
-    pub(crate) history: PathBuf,
-    pub(crate) ws: &'audit str,
-    pub(crate) now_ms: u64,
+#[derive(Debug)]
+pub struct Audit<'audit> {
+    pub history: PathBuf,
+    pub ws: &'audit str,
+    pub now_ms: u64,
     /// The `AuditAction` this run is recorded as.
-    pub(crate) action: &'static str,
+    pub action: &'static str,
 }
 
 impl Audit<'_> {
-    pub(crate) fn record(
+    pub fn record(
         &self,
         target: &str,
         ok: bool,

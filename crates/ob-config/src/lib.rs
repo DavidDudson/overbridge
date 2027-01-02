@@ -27,6 +27,7 @@ mod repo;
 mod repo_apps;
 mod repo_browser;
 mod repo_buttons;
+mod risk;
 mod root;
 mod root_classes;
 mod root_logs;
@@ -61,6 +62,10 @@ pub use ob_section::SectionInfo;
 pub use pr_open::{PrOpen, auto_merge_slugs, pr_open};
 pub use providers::{ProviderOverrides, provider_overrides};
 pub use repo::{Options, validate_config};
+pub use risk::{
+    AUTO_MERGE, AUTOMERGE, COMMENTS_MODE, LOCAL_REVIEW, LOOP_APPROVE, Overrides, PR_OPEN,
+    RISK_SETTINGS, RiskSetting, SHIP_PR, inherited, risk_setting, risk_word,
+};
 pub use root::{EFFORTS, RootLayers, root_layers_from};
 pub use schema::unknown_key_problem;
 pub use sections::{

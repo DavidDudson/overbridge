@@ -601,14 +601,19 @@ fn an_idle_workspace_with_a_wait_is_not_removed() -> Res<()> {
     Ok(())
 }
 
-#[test]
-fn an_idle_local_dir_workspace_is_not_removed() -> Res<()> {
+#[rstest::rstest]
+#[case::local_dir("localDir", json!(true))]
+#[case::overrides("overrides", json!({ "agent.auto-merge": false }))]
+fn an_idle_workspace_holding_a_user_grant_is_not_removed(
+    #[case] key: &str,
+    #[case] value: Value,
+) -> Res<()> {
     let mut extra = watching(json!({}));
     extra["workspaces"] = json!({ "ws1": {
         "created": "2026-12-01T00:00:00.000Z",
         "repos": { "app": { "branch": "feat/1-x", "pr": 7 } },
-        "localDir": true,
     } });
+    extra["workspaces"]["ws1"][key] = value;
     let mut file = fake(state(extra)?, vec![row(json!({}))?]);
     file.now = T0 + 5 * HOUR;
 

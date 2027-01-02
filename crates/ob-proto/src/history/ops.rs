@@ -37,6 +37,8 @@ open_enum! {
         PrReceipts => "pr-receipts",
         ScratchTree => "scratch-tree",
         ScratchRemove => "scratch-remove",
+        OverrideSet => "override-set",
+        OverrideReset => "override-reset",
     }
 }
 

@@ -59,6 +59,7 @@ mod next;
 mod notes;
 mod opening;
 mod order;
+mod overrides;
 mod pr_labels;
 mod pr_record;
 mod progress_facts;
@@ -159,6 +160,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["pr"],
     &["gh", "pr"],
     &["gh", "stack"],
+    &["override"],
     &["review", "approve"],
     &["review", "dismiss"],
     &["top", "sweep"],
@@ -270,6 +272,9 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
 
     if let ["review", "dismiss", rest @ ..] = words.as_slice() {
         return Some(review_dismiss::run(env, rest, io));
+    }
+    if let ["override", rest @ ..] = words.as_slice() {
+        return Some(overrides::run(env, rest, io));
     }
     if let ["review", "approve", rest @ ..] = words.as_slice() {
         return Some(review_approve::run(env, rest, io));
