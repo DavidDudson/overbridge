@@ -574,7 +574,7 @@ mod tests {
                 core.pane().is_some(),
                 core.tickets().is_some(),
             ),
-            (true, true, true, true, true, true, true, true)
+            (true, true, true, true, true, true, true, true, true)
         );
     }
 }
