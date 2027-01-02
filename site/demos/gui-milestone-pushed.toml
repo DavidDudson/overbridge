@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data. The milestone log behind the signpost button lists a push to a pull request beside the other milestones."
+width = 1280
+height = 720
+video = "gui-milestone-pushed-dffd9520.mp4"
+video_sha256 = "dffd95201ffe62776b362ca96f1f1817890ca55b7f4030f7759fbfdcbec42bc4"
+poster = "gui-milestone-pushed-68d503cf.png"
+poster_sha256 = "68d503cf5fc7ac75966764e22cc4b40a595bdd8747a213320cad981d9ac4fafd"

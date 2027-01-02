@@ -320,7 +320,7 @@ The bell in the title bar counts what waits on you: agents, pull requests to mer
 
 A new milestone widens the signpost button across the title bar's free space: it says what happened, then which item, such as `PR opened` then `app#123`, and narrows again. Several play in turn, the five newest at most. Press it then to open that item. Reduced motion changes the width at once.
 
-The signpost button beside the bell opens a timestamped log across workspaces: a pull request of yours opened, merged or approved by a reviewer, and a review asked of you. Click an entry to open its workspace, or the pull request once the workspace is removed. The server records an entry when a refresh of the pull request lists shows the change, so one that comes and goes between two refreshes is missed. It keeps the newest 500, with the pull request's title and no prompt or command text.
+The signpost button beside the bell opens a timestamped log across workspaces: a pull request of yours opened, merged or approved by a reviewer, a review asked of you, and new commits pushed to any of these. Several pushes between two refreshes make one entry. Click an entry to open its workspace, or the pull request once the workspace is removed. The server records an entry when a refresh of the pull request lists shows the change, so one that comes and goes between two refreshes is missed. It keeps the newest 500, with the pull request's title and no prompt or command text.
 
 ## Held workspaces
 

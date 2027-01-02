@@ -1,6 +1,15 @@
 {
   "entries": [
     {
+      "atMs": 3000,
+      "kind": "pushed",
+      "repo": "o/app",
+      "number": 7,
+      "title": "feat: a",
+      "url": "https://github.com/o/app/pull/7",
+      "ws": "w1"
+    },
+    {
       "atMs": 2000,
       "kind": "approved",
       "repo": "o/app",

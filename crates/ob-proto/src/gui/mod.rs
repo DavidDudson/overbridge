@@ -3301,6 +3301,7 @@ wire_enum! {
         Merged => "merged",
         Approved => "approved",
         ReviewRequested => "review-requested",
+        Pushed => "pushed",
     }
 }
 
