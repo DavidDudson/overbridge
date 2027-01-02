@@ -248,7 +248,7 @@ impl Builder {
     fn plan(&mut self, focused: bool) {
         let id = "plan-pane".to_owned();
         let reason = (!focused).then(|| NO_WORKSPACE.to_owned());
-        self.actions.push(entry(&id, "Show plan", None, reason));
+        self.action(&id, "Show plan", None, reason);
         self.choices.insert(id, Choice::Plan);
     }
 
